@@ -156,6 +156,38 @@ else
   fail block_special_chars_verbatim "sync failed"
 fi
 
+r=$(fresh unlisted_block_fails)
+printf 'orphan\n' > "$r/shared/blocks/y.md"
+expect_error unlisted_block_fails "$r" 'shared/blocks/y.md'
+
+r=$(fresh listed_block_without_file_fails)
+printf 'z\n' >> "$r/shared/required-blocks"
+expect_error listed_block_without_file_fails "$r" 'shared/blocks/z.md'
+
+r=$(fresh empty_required_list_fails)
+printf '# nothing listed\n' > "$r/shared/required-blocks"
+expect_error empty_required_list_fails "$r" 'required-blocks'
+
+# reject_args NAME ARGS...: the script exits non-zero and changes no file.
+reject_args() {
+  name=$1
+  shift
+  cp -R "$r/skills" "$r/before"
+  if sh "$SYNC" "$@" > /dev/null 2>&1; then
+    fail "$name" "exited 0"
+  elif ! diff -r "$r/before" "$r/skills" > /dev/null; then
+    fail "$name" "files changed"
+  else
+    pass "$name"
+  fi
+}
+
+r=$(fresh check_after_root_rejected)
+reject_args check_after_root_rejected "$r" --check
+
+r=$(fresh unknown_option_rejected)
+reject_args unknown_option_rejected --chek "$r"
+
 r="$work/with space"
 make_fixture "$r"
 if sync "$r" && check "$r" > /dev/null 2>&1; then

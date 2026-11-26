@@ -13,24 +13,42 @@
 # exits 1 if a sync would change anything. Any error exits 1.
 set -eu
 
-check=0
-if [ "${1:-}" = "--check" ]; then
-  check=1
-  shift
-fi
-root=$(cd "${1:-$(dirname "$0")/..}" && pwd)
-
 die() {
   echo "sync-shared: $*" >&2
   exit 1
 }
+
+check=0
+root_arg=
+for arg in "$@"; do
+  case $arg in
+    --check) check=1 ;;
+    -*) die "unknown option $arg (usage: sync-shared.sh [--check] [ROOT])" ;;
+    *)
+      [ -z "$root_arg" ] || die "more than one ROOT given (usage: sync-shared.sh [--check] [ROOT])"
+      root_arg=$arg
+      ;;
+  esac
+done
+root=$(cd "${root_arg:-$(dirname "$0")/..}" && pwd)
 
 # sync_tree ROOT: syncs ROOT/shared into ROOT/skills in place.
 sync_tree() {
   r=$1
   [ -f "$r/shared/required-blocks" ] || die "missing shared/required-blocks"
   required="$scratch/required"
-  sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$r/shared/required-blocks" | grep -v '^$' > "$required" || true
+  sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$r/shared/required-blocks" > "$scratch/required-raw"
+  grep -v '^$' "$scratch/required-raw" > "$required" || [ $? -eq 1 ]
+  [ -s "$required" ] || die "shared/required-blocks lists no blocks"
+  # The list and shared/blocks/ must match exactly, so no block goes unenforced.
+  while IFS= read -r name; do
+    [ -f "$r/shared/blocks/$name.md" ] || die "shared/required-blocks lists $name, but shared/blocks/$name.md does not exist"
+  done < "$required"
+  for b in "$r"/shared/blocks/*.md; do
+    [ -f "$b" ] || continue
+    name=$(basename "$b" .md)
+    grep -qxF -- "$name" "$required" || die "shared/blocks/$name.md is not listed in shared/required-blocks"
+  done
   count=0
   for skill in "$r"/skills/*/; do
     [ -d "$skill" ] || continue
