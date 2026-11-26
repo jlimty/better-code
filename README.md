@@ -6,11 +6,11 @@ Each skill adds only what an agent leaves out by default. Agents already write i
 
 ## Skills
 
-| Skill | For |
-|---|---|
-| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools: repository setup, quality gates, CI/CD and `AGENTS.md` |
+| Skill | For | Status |
+|---|---|---|
+| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools: repository setup, quality gates, CI/CD and `AGENTS.md` | stable |
 
-Other languages will follow, either as their own skills or by splitting the language-neutral process out of `better-code-go`.
+Python and TypeScript are next, as stable skills reviewed by a maintainer fluent in each. Rust, Java/Kotlin and C# will follow as experimental skills until someone fluent reviews them.
 
 ## What `better-code-go` adds
 
@@ -42,3 +42,14 @@ Claude Code loads the skill when a task matches its description, for example sta
 ## Changing a skill
 
 Treat a skill edit like a code change: run the scenario that motivated it without the change, make the change, and run it again. Record what changed and why in the commit message.
+
+### Shared text
+
+The language-neutral parts of every skill live once in `shared/`. Text between `<!-- shared:NAME -->` and `<!-- /shared:NAME -->` in a skill is generated from `shared/blocks/NAME.md`, and each skill's `templates/` gets a copy of every file in `shared/templates/`. Edit the files in `shared/`, not the copies, then run:
+
+```sh
+make sync
+make check
+```
+
+CI runs `make check` and fails when a skill is out of date with `shared/`. A shared change that alters what agents are told to do, rather than only its wording, means rerunning the plain-prompt test for each stable skill.
