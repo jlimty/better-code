@@ -1,0 +1,7 @@
+# Every skill must place each of these blocks (see scripts/sync-shared.sh).
+agents-md-sections
+ci-rules
+verify-report
+common-mistakes
+report-only-principle
+deploy-gating
