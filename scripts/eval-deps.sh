@@ -59,10 +59,13 @@ if [ -f pyproject.toml ]; then
   fi
   # The sandbox cannot install ruff either, so an agent there never formats.
   # Formatting is mechanical: fill it in, and the report says the project
-  # needed it (changed=true, with the diff stat).
+  # needed it (changed=true, with the diff stat). ruff needs only its own
+  # wheel: the agent's project is not installed and nothing is built from
+  # source, so no setup script of theirs runs here.
   if grep -q '"ruff' pyproject.toml; then
-    echo "eval-deps: uv run ruff format ."
-    uv run ruff format .
+    echo "eval-deps: ruff format . (locked wheels only, project not installed)"
+    uv sync --no-install-project --no-build
+    uv run --no-sync ruff format .
   fi
 fi
 

@@ -287,7 +287,7 @@ export FAKE_UV_CHECK
 run_deps "$p"
 unset FAKE_UV_CHECK
 P=$(cd "$p" && pwd -P)
-want=$(printf '%s lock --check\n%s run ruff format .' "$P" "$P")
+want=$(printf '%s lock --check\n%s sync --no-install-project --no-build\n%s run --no-sync ruff format .' "$P" "$P" "$P")
 if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$want" ]; then
   pass deps_formats_ruff_project
 else
