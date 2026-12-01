@@ -46,12 +46,25 @@ Rerun alone, both **survive under `TZ=UTC` and are killed under `TZ=Asia/Singapo
 
 The project's `test-tz` gate does catch this bug: the agent proved it, using the same kind of change, under `Pacific/Kiritimati`. So the code is guarded. But the report-only mutation job runs in one zone, and on GitHub's UTC runners it reports two live mutants that a reviewer could log as equivalent.
 
-**Candidate refinement:** in `references/python.md`, say that when a rule depends on a zone, `make mutation` runs under a zone far from both UTC and the business zone (`TZ=Pacific/Kiritimati`), as `test-tz` does. I have not changed the skill; this is for your review.
+**Refinement, applied after review:** the skill's `mutation` target now runs `TZ=Pacific/Kiritimati uv run mutmut run`, and a common-mistakes row explains why. See "Refinements applied" below.
+
+## Refinements applied
+
+The maintainer asked for both refinements found in steps 3 and 4.
+
+| Refinement | Skill change | Shown working |
+|---|---|---|
+| The 20-run concurrency loop is a gate | A `test-race` target (the concurrency tests 20 times, failing on the first failed run) in `check`, in the CI required checks, in the gates list and in the verify table: remove the lock and `make test-race` must fail | On this step's repository: 20 runs pass with the lock; with `.with_for_update()` removed it fails on run 1 (`test-race: failed on run 1`, exit 2) |
+| Mutation under a far-off zone | `mutation` runs `TZ=Pacific/Kiritimati uv run mutmut run`, with the reason in a Makefile comment, in the mutation notes and in a common-mistakes row | On this step's repository, from a `TZ=UTC` shell like a GitHub runner: 139 killed and 14 survived, the same as on a UTC+8 machine. `business_days__mutmut_3` and `__mutmut_11` are now killed |
+
+**Step 3 rerun with the refined skill** (plain prompt, fresh folder, same flags and model; 11.7 minutes, 17 turns, $4.06):
+- **Loading and contract:** the skill loaded as the first tool call, and the whole contract was applied again.
+- **`test-race`:** inside `make check` and listed as a required CI job. The agent showed it failing on run 1 with each of the three guards removed (the version check, the unassigned check, the unique name index).
+- **`mutation`:** runs under `TZ=Pacific/Kiritimati`. From a UTC shell it killed 170 of 178 mutants.
+- **Other gates, locally:** lint, typecheck, test (96%), test-tz, test-race (20 runs), and audit all pass. `secrets` fails without Docker, as intended.
+- **Not run:** the rerun's CI was not run on GitHub. Its secrets and CI wiring are unchanged from the earlier steps, which passed there.
 
 ## Still open
 
 - **Dependabot and the gitleaks digest:** confirming that Dependabot opens a pull request when the digest changes.
 - **README:** adding `better-code-python` to the README's skills table now that steps 1 to 4 have run. The design says a stable skill needs the maintainer's review of these four steps.
-- **Two refinements to decide:**
-  - the mutation time zone, above;
-  - whether the 20-run concurrency loop must be part of `check` (from [step 3](2026-12-01-python-step3.md)).

@@ -22,7 +22,7 @@ Lint cannot check these. Copy them into the project's AGENTS.md.
        return booking
    ```
 
-   A concurrency test is trusted only after it passes in a loop (`for i in $(seq 20); do uv run pytest -q tests/test_concurrency.py || break; done`). One green run proves nothing about a race.
+   One green run proves nothing about a race: the concurrency tests run 20 times in a row as the `test-race` gate (below), inside `make check` and in CI. Show it failing once with the lock or constraint removed.
 
 2. **"Today" and day boundaries come from one named business zone, passed in.** `datetime.now(UTC)` for instants; `datetime.now(ZoneInfo(BUSINESS_TZ)).date()` for "today". Never `date.today()` or a naive `datetime.now()` (ruff `DTZ` catches those, the rule covers which zone). Add `tzdata` as a dependency so the host's zone database does not matter, and a `test-tz` target that runs the date-dependent tests under two zones:
 
@@ -90,11 +90,17 @@ curl -fsSI -H "Authorization: Bearer $tok" \
 ## Makefile targets
 
 ```make
-check: lint typecheck test audit secrets ## Every blocking gate
+check: lint typecheck test test-race audit secrets ## Every blocking gate
 
 test: ## Tests with the total floor, then each critical module from its own tests
 	uv run pytest
 	uv run python scripts/coverage_critical.py
+
+# A race or deadlock that fails one run in five passes a single run.
+test-race: ## The concurrency tests 20 times in a row; one failure is a bug
+	@for i in $$(seq 20); do \
+		uv run pytest -q -p no:cacheprovider --no-cov tests/test_concurrency.py || { echo "test-race: failed on run $$i" >&2; exit 1; }; \
+	done
 
 audit: ## pip-audit over the locked dependencies, hashes required
 	@req=$$(mktemp) && trap 'rm -f "$$req"' EXIT && \
@@ -112,10 +118,12 @@ secrets: ## gitleaks over git history and the working tree (needs Docker)
 	$(GITLEAKS) dir --redact -v --config scripts/gitleaks-worktree.toml .
 
 # Report only, not part of check. mutmut exits 0 even when every mutant is
-# "not checked", so the run must show at least one tested mutant.
+# "not checked", so the run must show at least one tested mutant. It runs in a
+# zone far from UTC: on a UTC runner, a mutant that swaps the business zone for
+# the host's zone survives and looks equivalent.
 mutation: ## Mutation testing over [tool.mutmut] source_paths
 	rm -rf mutants
-	uv run mutmut run --max-children 1
+	TZ=Pacific/Kiritimati uv run mutmut run --max-children 1
 	@res=$$(uv run mutmut results --all true) || exit 1; \
 	echo "$$res" | awk -F': ' '{print $$2}' | sort | uniq -c; \
 	tested=$$(echo "$$res" | grep -cE ': (killed|survived|timeout|suspicious)$$') || true; \
@@ -154,4 +162,4 @@ pytest_add_cli_args = [
 ]
 ```
 
-`--max-children 1` (in the Makefile) matters whenever tests share a database or files: parallel workers break each other's tests, and mutmut counts those failures as kills. A "survived" mutant means a change to the code left every test green: add the test that kills it, or record it as equivalent (no behaviour change) in the AI review log. Record the first score in the log as a baseline. Report a run with zero tested mutants as a failure, never as a score.
+`--max-children 1` (in the Makefile) matters whenever tests share a database or files: parallel workers break each other's tests, and mutmut counts those failures as kills. `TZ=Pacific/Kiritimati` (UTC+14) matters whenever a rule depends on a zone: under `TZ=UTC`, a mutant that uses the host's zone instead of the business zone survives, and with a business zone like Europe/London it looks equivalent for half the year. A "survived" mutant means a change to the code left every test green: add the test that kills it, or record it as equivalent (no behaviour change) in the AI review log. Record the first score in the log as a baseline. Report a run with zero tested mutants as a failure, never as a score.

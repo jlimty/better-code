@@ -42,7 +42,8 @@ On top of `ruff format --check`, `ruff check`, `mypy --strict` and pytest with a
 - **`audit`**: pip-audit over the locked dependencies, with hashes required. It is blocking.
 - **Coverage gate with critical modules**: a total minimum, plus a higher bar for the modules where a bug costs most (billing, auth, scheduling rules), each measured from that module's own tests only. Use `templates/coverage_critical.py`. Keep each critical rule in a small module of its own: a module that mixes rooms and bookings can only be measured by both sets of tests.
 - **Lint additions**: the ruff rules in [references/python.md](references/python.md) (`BLE`, `PGH`, a `TID251` ban on `contextlib.suppress`), merged into your `[tool.ruff.lint]`.
-- **`mutation`** (not in `check`; report-only in CI): mutmut over the critical modules that hold logic (comparisons, arithmetic, boundaries). A run that tests zero mutants is a failure, not a score.
+- **`test-race`**: the concurrency tests 20 times in a row, inside `check` and as its own CI job. A race or deadlock that fails one run in five passes a single run.
+- **`mutation`** (not in `check`; report-only in CI): mutmut over the critical modules that hold logic (comparisons, arithmetic, boundaries), run under `TZ=Pacific/Kiritimati`. A run that tests zero mutants is a failure, not a score.
 
 Details, commands and tool pinning: [references/python.md](references/python.md).
 
@@ -81,7 +82,7 @@ Run `make check` and show each new gate failing once, then restore:
 | `audit` | the same pip-audit command over a scratch requirements file holding `jinja2==3.1.2` |
 | coverage gate | raise a critical module's `min` above its current figure |
 | lint additions | `except Exception: return None` and `contextlib.suppress(OSError)` in a scratch file |
-| concurrency tests | run them 20 times in a loop; one failure is a bug, not noise |
+| `test-race` | remove the lock or constraint the concurrency tests protect; `make test-race` must fail |
 | report-only job | reason through it: a failing step still ends the job as success |
 
 If Docker is not available where you work, say so and show the `secrets` gate in CI instead. Do not remove the gate from `check`.
@@ -99,7 +100,8 @@ Report what you ran and what each printed. If a gate could not be shown failing,
 | ruff `S105` treated as the secrets gate | It matches variable names in `.py` files only; a token in `.env.example` or under a neutral name passes | gitleaks over history and working tree |
 | mutmut run in parallel against one shared test database | Workers wipe each other's data, tests fail for unrelated reasons, and those mutants count as killed: the score is inflated | `--max-children 1`, or one database per worker |
 | mutmut with the default copy | It copies only `source_paths`, so imports, `alembic.ini` or fixtures are missing and nothing is tested | `also_copy` lists everything the tests read |
-| A concurrency test run once | A race or deadlock that fails one run in five passes review | Run it in a loop before trusting it; see the concurrency rule in references/python.md |
+| A concurrency test run once | A race or deadlock that fails one run in five passes review | `make test-race` (20 runs) inside `check` and in CI |
+| Mutation run on a UTC host | A mutant that uses the host's zone instead of the business zone survives on CI runners (London is on UTC half the year) and gets logged as equivalent | `TZ=Pacific/Kiritimati` on the mutation run |
 | uv unpinned in CI | A new uv changes resolution or a preview command under you | `required-version` and setup-uv `version:` |
 
 <!-- shared:common-mistakes -->
