@@ -1,0 +1,80 @@
+# Eval gate check: runs `make check` on each project an agent built in a
+# `claude plugin eval` run. scripts/eval-push.sh pushes the projects, with
+# this file and scripts/eval-deps.sh, to a short-lived eval/<timestamp>
+# branch, reads the result and deletes the branch. Not a required check.
+#
+# The projects are agent-written code: this workflow has read-only
+# permissions, no secrets, and keeps no git credentials.
+name: eval-gates
+
+on:
+  push:
+    branches: ['eval/**']
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      projects: ${{ steps.manifest.outputs.projects }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: manifest
+        run: echo "projects=$(jq -c . runs/manifest.json)" >> "$GITHUB_OUTPUT"
+
+  gates:
+    needs: list
+    name: gates (${{ matrix.id }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.list.outputs.projects) }}
+    env:
+      PROJECT: ${{ matrix.path }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A fresh repository with one commit, so the secrets gate's history scan
+      # has a history and eval-deps.sh can report what it changed.
+      - name: Copy project
+        run: |
+          cp -R "$PROJECT" "$RUNNER_TEMP/p"
+          cd "$RUNNER_TEMP/p"
+          git init -q
+          git add -A
+          git -c user.name=eval -c user.email=eval@invalid commit -qm "agent output"
+      # The go line in go.mod is a minimum. Install the newest patch of that
+      # minor version: the eval sandbox only has the host's Go and no network,
+      # so an agent cannot move off a patch release that has since had a
+      # standard-library CVE, which govulncheck would then fail on.
+      - id: gover
+        name: Go version
+        working-directory: ${{ runner.temp }}/p
+        run: |
+          minor=$(sed -n 's/^go \([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' go.mod)
+          [ -n "$minor" ] || { echo "no go line in go.mod" >&2; exit 1; }
+          echo "minor=$minor" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ steps.gover.outputs.minor }}
+          check-latest: true
+          cache: false
+      - id: deps
+        name: deps
+        working-directory: ${{ runner.temp }}/p
+        run: sh "$GITHUB_WORKSPACE/scripts/eval-deps.sh"
+      - name: CI filled in dependencies
+        if: steps.deps.outputs.changed == 'true'
+        working-directory: ${{ runner.temp }}/p
+        run: git status --short
+      - name: make check
+        working-directory: ${{ runner.temp }}/p
+        run: make check

@@ -1,0 +1,302 @@
+#!/bin/sh
+# Fixture tests for the eval scripts (eval-collect, eval-deps, eval-report,
+# eval-push's dry run). Each case builds its own fixture, runs one script, and
+# prints PASS or FAIL. Exits 1 if any case failed. Nothing here calls Claude or
+# GitHub. Run from anywhere: sh scripts/test-eval-scripts.sh
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+COLLECT="$here/eval-collect.sh"
+work=$(mktemp -d)
+trap 'chmod -R u+rwx "$work" 2>/dev/null; rm -rf "$work"' EXIT
+failures=0
+
+pass() { echo "PASS $1"; }
+fail() { echo "FAIL $1: $2"; failures=$((failures + 1)); }
+
+# --- eval-collect ---
+
+# make_kept DIR: a kept run directory as `claude plugin eval --keep-temp`
+# leaves it, with the agent's workspace sealed (mode 000).
+make_kept() {
+  mkdir -p "$1/out" "$1/sealed/home/cwd/sub dir" "$1/sealed/home/cwd/.git"
+  : > "$1/out/trace.jsonl"
+  printf '# agents\n' > "$1/sealed/home/cwd/AGENTS.md"
+  printf 'x\n' > "$1/sealed/home/cwd/sub dir/file with space.txt"
+  printf 'ref: refs/heads/main\n' > "$1/sealed/home/cwd/.git/HEAD"
+  chmod 000 "$1/sealed"
+}
+
+# make_result DIR: DIR/result.json with case a (one with-run, one baseline run)
+# and case b (an errored with-run, then a good one).
+make_result() {
+  for k in a-with a-without b-with; do make_kept "$1/$k"; done
+  jq -n --arg d "$1" '{partial: true, cases: [
+    {name: "a", arms: {with: [{tracePath: ($d + "/a-with/out/trace.jsonl")}],
+                       without: [{tracePath: ($d + "/a-without/out/trace.jsonl")}]}},
+    {name: "b", arms: {with: [{tracePath: null},
+                              {tracePath: ($d + "/b-with/out/trace.jsonl")}]}}]}' > "$1/result.json"
+}
+
+# collect NAME [OUT]: fixture + collect run; sets r, out, err, status.
+collect() {
+  r="$work/$1"
+  mkdir -p "$r"
+  make_result "$r"
+  out=${2:-"$r/out"}
+  status=0
+  err=$(sh "$COLLECT" "$r/result.json" "$out" 2>&1 > /dev/null) || status=$?
+}
+
+collect collect_copies_with_arm_only
+if [ "$status" -eq 0 ] && [ -f "$out/runs/a/1/AGENTS.md" ] \
+  && [ "$(jq -c . "$out/runs/manifest.json")" = '[{"id":"a-1","path":"runs/a/1"},{"id":"b-2","path":"runs/b/2"}]' ] \
+  && [ "$(find "$out/runs" -mindepth 2 -maxdepth 2 -type d | wc -l | tr -d ' ')" -eq 2 ]; then
+  pass collect_copies_with_arm_only
+else
+  fail collect_copies_with_arm_only "status $status, err: $err"
+fi
+
+collect collect_unseals_sealed_dir
+if [ "$status" -eq 0 ] && [ -f "$out/runs/b/2/AGENTS.md" ]; then
+  pass collect_unseals_sealed_dir
+else
+  fail collect_unseals_sealed_dir "sealed workspace not copied: $err"
+fi
+
+collect collect_strips_git_dirs
+if [ "$status" -eq 0 ] && [ -z "$(find "$out/runs" -name .git)" ]; then
+  pass collect_strips_git_dirs
+else
+  fail collect_strips_git_dirs ".git left behind or collect failed: $err"
+fi
+
+collect collect_skips_run_without_workspace
+if [ "$status" -eq 0 ] && echo "$err" | grep -q 'skipping b-1'; then
+  pass collect_skips_run_without_workspace
+else
+  fail collect_skips_run_without_workspace "status $status, err: $err"
+fi
+
+collect collect_handles_spaces "$work/collect_handles_spaces/out dir"
+if [ "$status" -eq 0 ] && [ -f "$out/runs/a/1/sub dir/file with space.txt" ]; then
+  pass collect_handles_spaces
+else
+  fail collect_handles_spaces "status $status, err: $err"
+fi
+
+r="$work/collect_fails_when_nothing_collected"
+mkdir -p "$r"
+jq -n '{cases: [{name: "a", arms: {with: [{tracePath: null}]}}]}' > "$r/result.json"
+if err=$(sh "$COLLECT" "$r/result.json" "$r/out" 2>&1 > /dev/null); then
+  fail collect_fails_when_nothing_collected "exited 0"
+elif echo "$err" | grep -q '^eval-collect: .*nothing'; then
+  pass collect_fails_when_nothing_collected
+else
+  fail collect_fails_when_nothing_collected "stderr does not say nothing was collected: $err"
+fi
+
+r="$work/collect_refuses_existing_runs"
+mkdir -p "$r/out/runs"
+make_result "$r"
+if err=$(sh "$COLLECT" "$r/result.json" "$r/out" 2>&1 > /dev/null); then
+  fail collect_refuses_existing_runs "exited 0"
+elif echo "$err" | grep -q '^eval-collect: .*already exists'; then
+  pass collect_refuses_existing_runs
+else
+  fail collect_refuses_existing_runs "stderr does not say runs/ already exists: $err"
+fi
+
+r="$work/collect_skips_symlinked_workspace"
+mkdir -p "$r/outside" "$r/k/out" "$r/k/sealed/home"
+printf 'host secret\n' > "$r/outside/key"
+: > "$r/k/out/trace.jsonl"
+ln -s "$r/outside" "$r/k/sealed/home/cwd"
+jq -n --arg d "$r" '{cases: [{name: "a", arms: {with: [{tracePath: ($d + "/k/out/trace.jsonl")}]}}]}' > "$r/result.json"
+status=0
+err=$(sh "$COLLECT" "$r/result.json" "$r/out" 2>&1 > /dev/null) || status=$?
+if [ ! -e "$r/out/runs/a/1/key" ] && echo "$err" | grep -q 'skipping a-1: .*symlink'; then
+  pass collect_skips_symlinked_workspace
+else
+  fail collect_skips_symlinked_workspace "status $status, copied: $(ls "$r/out/runs/a/1" 2>/dev/null), err: $err"
+fi
+
+# --- eval-deps ---
+
+DEPS="$here/eval-deps.sh"
+mkdir -p "$work/bin"
+cat > "$work/bin/go" <<'GO'
+#!/bin/sh
+# Fake go: records where and how it was called; FAKE_GO_WRITES makes it edit go.sum.
+echo "$(pwd -P) $*" >> "$LOG"
+if [ -n "${FAKE_GO_WRITES:-}" ]; then echo "fake 1" >> go.sum; fi
+exit 0
+GO
+chmod +x "$work/bin/go"
+
+# deps_project NAME: a git repo with a root module and tools/a, tools/b.
+deps_project() {
+  d="$work/$1/proj"
+  mkdir -p "$d/tools/a" "$d/tools/b"
+  printf 'module example.com/p\n' > "$d/go.mod"
+  printf 'module example.com/p/tools/a\n' > "$d/tools/a/go.mod"
+  printf 'module example.com/p/tools/b\n' > "$d/tools/b/go.mod"
+  printf 'lint:\n\tgo tool -modfile=tools/a/go.mod a\n' > "$d/Makefile"
+  git -C "$d" init -q
+  git -C "$d" add -A
+  git -C "$d" -c user.name=t -c user.email=t@invalid commit -qm fixture
+  echo "$d"
+}
+
+# run_deps DIR: runs eval-deps.sh in DIR with the fake go; sets status, stdout, err.
+run_deps() {
+  LOG="$work/$(basename "$(dirname "$1")").log"
+  : > "$LOG"
+  status=0
+  stdout=$(cd "$1" && PATH="$work/bin:$PATH" LOG="$LOG" sh "$DEPS" 2> "$LOG.err") || status=$?
+  err=$(cat "$LOG.err")
+}
+
+p=$(deps_project deps_runs_bootstrap_script)
+mkdir -p "$p/scripts"
+printf 'mkdir -p tools/lint\nprintf "module example.com/p/tools/lint\\n" > tools/lint/go.mod\n' > "$p/scripts/bootstrap-tools.sh"
+printf 'lint:\n\tgo tool -modfile=tools/lint/go.mod golangci-lint run\n' > "$p/Makefile"
+git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm bootstrap
+run_deps "$p"
+if [ "$status" -eq 0 ] && [ -f "$p/tools/lint/go.mod" ]; then
+  pass deps_runs_bootstrap_script
+else
+  fail deps_runs_bootstrap_script "status $status, err: $err"
+fi
+
+p=$(deps_project deps_tidies_root_and_tool_modules)
+run_deps "$p"
+P=$(cd "$p" && pwd -P)
+want=$(printf '%s mod tidy\n%s/tools/a mod tidy\n%s/tools/b mod tidy' "$P" "$P" "$P")
+if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$want" ]; then
+  pass deps_tidies_root_and_tool_modules
+else
+  fail deps_tidies_root_and_tool_modules "status $status, go calls: $(cat "$LOG") err: $err"
+fi
+
+p=$(deps_project deps_fails_on_missing_tool_module)
+printf 'secrets:\n\tgo tool -modfile=tools/gitleaks/go.mod gitleaks git\n' > "$p/Makefile"
+run_deps "$p"
+if [ "$status" -ne 0 ] && echo "$err" | grep -q '^eval-deps: .*tools/gitleaks/go.mod'; then
+  pass deps_fails_on_missing_tool_module
+else
+  fail deps_fails_on_missing_tool_module "status $status, err: $err"
+fi
+
+p=$(deps_project deps_fails_on_two_bootstrap_scripts)
+mkdir -p "$p/scripts"
+: > "$p/scripts/bootstrap-a.sh"
+: > "$p/scripts/bootstrap-b.sh"
+run_deps "$p"
+if [ "$status" -ne 0 ] && echo "$err" | grep -q '^eval-deps: .*bootstrap'; then
+  pass deps_fails_on_two_bootstrap_scripts
+else
+  fail deps_fails_on_two_bootstrap_scripts "status $status, err: $err"
+fi
+
+p=$(deps_project deps_reports_changed)
+GITHUB_OUTPUT="$work/deps_reports_changed/gh-output"
+export GITHUB_OUTPUT
+FAKE_GO_WRITES=1
+export FAKE_GO_WRITES
+run_deps "$p"
+unset GITHUB_OUTPUT FAKE_GO_WRITES
+if [ "$status" -eq 0 ] && echo "$stdout" | grep -qx 'changed=true' \
+  && grep -qx 'changed=true' "$work/deps_reports_changed/gh-output"; then
+  pass deps_reports_changed
+else
+  fail deps_reports_changed "status $status, stdout: $stdout err: $err"
+fi
+
+p=$(deps_project deps_reports_unchanged)
+run_deps "$p"
+if [ "$status" -eq 0 ] && echo "$stdout" | grep -qx 'changed=false'; then
+  pass deps_reports_unchanged
+else
+  fail deps_reports_unchanged "status $status, stdout: $stdout err: $err"
+fi
+
+# --- eval-report ---
+
+REPORT="$here/eval-report.sh"
+
+# job NAME CONCLUSION FILLED: one job object; FILLED=success marks the
+# "CI filled in dependencies" step as run, anything else as skipped.
+job() {
+  jq -n --arg n "$1" --arg c "$2" --arg f "$3" '{name: $n, conclusion: $c,
+    steps: [{name: "deps", conclusion: "success"},
+            {name: "CI filled in dependencies", conclusion: $f},
+            {name: "make check", conclusion: $c}]}'
+}
+# jobs FILE JOB...: a `gh run view --json jobs` document.
+jobs() {
+  f=$1
+  shift
+  printf '%s\n' "$@" | jq -s '{jobs: .}' > "$f"
+}
+# run_report NAME JOB...: sets status, stdout.
+run_report() {
+  f="$work/$1.json"
+  shift
+  jobs "$f" "$@"
+  status=0
+  stdout=$(sh "$REPORT" "$f" 2>&1) || status=$?
+}
+
+run_report report_all_pass "$(job list success skipped)" "$(job 'gates (a-1)' success success)" "$(job 'gates (b-1)' success skipped)"
+if [ "$status" -eq 0 ] && echo "$stdout" | grep -q '^a-1 .*pass.*filled-in' \
+  && echo "$stdout" | grep -q '^b-1 .*pass' && ! echo "$stdout" | grep -q '^b-1 .*filled-in' \
+  && echo "$stdout" | grep -qx '2 passed, 0 failed'; then
+  pass report_all_pass
+else
+  fail report_all_pass "status $status: $stdout"
+fi
+
+run_report report_one_fail_exits_1 "$(job list success skipped)" "$(job 'gates (a-1)' success skipped)" "$(job 'gates (b-1)' failure skipped)"
+if [ "$status" -eq 1 ] && echo "$stdout" | grep -q '^b-1 .*FAIL' && echo "$stdout" | grep -qx '1 passed, 1 failed'; then
+  pass report_one_fail_exits_1
+else
+  fail report_one_fail_exits_1 "status $status: $stdout"
+fi
+
+run_report report_fails_on_failed_list_job "$(job list failure skipped)" "$(job 'gates (a-1)' success skipped)"
+if [ "$status" -eq 1 ] && echo "$stdout" | grep -q 'list'; then
+  pass report_fails_on_failed_list_job
+else
+  fail report_fails_on_failed_list_job "status $status: $stdout"
+fi
+
+run_report report_no_gates_jobs_fails "$(job list success skipped)"
+if [ "$status" -eq 1 ] && echo "$stdout" | grep -q '^eval-report: '; then
+  pass report_no_gates_jobs_fails
+else
+  fail report_no_gates_jobs_fails "status $status: $stdout"
+fi
+
+# --- eval-push (dry run only: nothing is pushed) ---
+
+r="$work/push_commit_contains_workflow"
+mkdir -p "$r/runs/a/1"
+printf 'module example.com/a\n' > "$r/runs/a/1/go.mod"
+printf '[{"id":"a-1","path":"runs/a/1"}]\n' > "$r/runs/manifest.json"
+status=0
+stdout=$(EVAL_PUSH_DRY_RUN=1 sh "$here/eval-push.sh" "$r" 2>&1) || status=$?
+repo=$(printf '%s\n' "$stdout" | tail -1)
+if [ "$status" -eq 0 ] && [ -d "$repo/.git" ] \
+  && [ "$(git -C "$repo" ls-files | sort | tr '\n' ' ')" = ".github/workflows/eval-gates.yml runs/a/1/go.mod runs/manifest.json scripts/eval-deps.sh " ]; then
+  pass push_commit_contains_workflow
+else
+  fail push_commit_contains_workflow "status $status: $stdout"
+fi
+[ -d "$repo" ] && case $repo in /*) rm -rf "$repo" ;; esac
+
+if [ "$failures" -gt 0 ]; then
+  echo "$failures failed"
+  exit 1
+fi
+echo "all passed"

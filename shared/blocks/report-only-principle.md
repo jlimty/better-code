@@ -1,0 +1,1 @@
+A report-only job must end as success whatever happens inside it, or it blocks merges and deploys like a required gate. Each step that can fail gets `continue-on-error`, and a final step writes the outcome to the step summary and exits 0. Never report a failed run as a score.

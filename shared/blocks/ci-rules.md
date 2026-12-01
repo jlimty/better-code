@@ -1,0 +1,3 @@
+- **Blocking vs report-only is explicit.** AGENTS.md or the workflow header lists which jobs are required checks. A report-only job (mutation, Trivy, e2e while it stabilises) uses `continue-on-error` on its steps and always exits 0, or it blocks the deploy like a failed gate. Promote it to required once it has been stable.
+- Job ids are the required check names: keep them stable and do not add `name:` to those jobs.
+- **Deploy only after every required check passes on `main`.**

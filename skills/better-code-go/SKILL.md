@@ -15,16 +15,22 @@ Set the repository up the way you normally would: layout, Makefile, golangci-lin
 
 ### 1. AGENTS.md has these sections
 
+<!-- shared:agents-md-sections -->
+<!-- generated from shared/blocks/agents-md-sections.md: edit it there, then run scripts/sync-shared.sh -->
 `CLAUDE.md` contains only `@AGENTS.md`. Besides your usual commands, layout and conventions, `AGENTS.md` contains each of these, worded for the project:
 
 | Section | What it must say |
 |---|---|
 | **Spec and rule IDs** | Where the spec lives. Behaviour rules carry IDs (`BOOK-1`, `AUTH-3`). If there is no spec yet, say rules get IDs as they are written. |
-| **Tests from rules** | Tests are written from the rule IDs, not from the implementation, and each test names the rule it checks in its name or a comment (`TestCreateBooking_BOOK3_RejectsOverlap`). A test that only restates the code proves nothing. |
+| **Tests from rules** | Tests are written from the rule IDs, not from the implementation, and each test names the rule it checks in its name or a comment (`TestCreateBooking_BOOK3_RejectsOverlap`, `test_create_booking_book3_rejects_overlap`). A test that only restates the code proves nothing. |
 | **Gates are proven** | A new or changed gate is shown failing on a deliberate violation before it is trusted, including when its own tool is missing or crashes. |
 | **High-risk changes** | Agents flag these for the human to read line by line before commit: money or numeric arithmetic (overflow, rounding), time and time zones, concurrency, SQL and transactions, auth and input validation, CI gates and deploy settings, new dependencies, any departure from the spec. |
 | **AI review log** | Every AI mistake found goes in `docs/ai-review-log.md`: what went wrong, what caught it, the fix, and a guardrail decision. Prefer the strongest guardrail that fits: a lint rule, then a test, then an AGENTS.md rule, or "none" with a reason. |
 | **Decisions** | `README.md` is the primary documentation, updated in the same change. A decision whose reasoning must survive goes in `docs/adr/NNNN-title.md` (context, decision, consequences). |
+<!-- /shared:agents-md-sections -->
+
+| Section | What it must say |
+|---|---|
 | **Errors** | Never ignore an error. Handle it or return it with context. `_ = f()` is not handling it, and neither is a comment saying nothing can be done. |
 | **Go rules lint cannot check** | The rules in [references/go.md](references/go.md) under "Rules for AGENTS.md". Copy them in. |
 
@@ -42,9 +48,12 @@ Details, commands and tool pinning: [references/go.md](references/go.md).
 ### 3. CI/CD follows these rules
 
 - CI runs the same `make` targets as local, one job per gate.
+<!-- shared:ci-rules -->
+<!-- generated from shared/blocks/ci-rules.md: edit it there, then run scripts/sync-shared.sh -->
 - **Blocking vs report-only is explicit.** AGENTS.md or the workflow header lists which jobs are required checks. A report-only job (mutation, Trivy, e2e while it stabilises) uses `continue-on-error` on its steps and always exits 0, or it blocks the deploy like a failed gate. Promote it to required once it has been stable.
 - Job ids are the required check names: keep them stable and do not add `name:` to those jobs.
 - **Deploy only after every required check passes on `main`.**
+<!-- /shared:ci-rules -->
 - Tools are built from source through the Go module proxy and pinned in go.mod files (no GitHub release downloads, which fail during outages and skip checksum verification).
 - Dependabot covers the root module, every `tools/*` module, and `github-actions`.
 - Optional, by situation: SonarQube/SonarCloud when an organisation and token exist; Trivy with an SBOM, report-only, when licences or a supply-chain inventory matter (govulncheck stays the blocking vulnerability gate); browser tests, report-only until stable, when there is a UI.
@@ -71,15 +80,24 @@ Run `make check` and show each new gate failing once, then restore:
 | lint additions | `_ = os.Remove("x")` in a scratch file (errcheck with `check-blank`) |
 | report-only job | reason through it: a failing step still ends the job as success |
 
+<!-- shared:verify-report -->
+<!-- generated from shared/blocks/verify-report.md: edit it there, then run scripts/sync-shared.sh -->
 Report what you ran and what each printed. If a gate could not be shown failing, say so.
+<!-- /shared:verify-report -->
 
 ## Common mistakes
 
 | Mistake | Effect | Fix |
 |---|---|---|
-| A report-only job exits non-zero | It blocks merges and deploys like a required gate | `continue-on-error` on each step that can fail; the summary step ends with `exit 0` |
 | A critical package's coverage measured with `-coverpkg=./...` | Other packages' tests meet its bar for it | A separate profile from that package's own tests |
 | `gitleaks dir` with no config | Scans ignored build output and coverage files | `--config scripts/gitleaks-worktree.toml` with an allowlist |
 | A gate that ignores its tool's exit status (`out=$(gofmt -l .)` alone) | Passes when the tool is missing or crashes | `out=$(gofmt -l .) \|\| exit 1`, then test the output |
-| Tests named after functions only | No way to see which rule is untested | Rule ID in the name or a comment |
 | Mutation run with the default timeout | Every mutant "times out" and the score reads 0% | `--timeout-coefficient` (see go.md) |
+
+<!-- shared:common-mistakes -->
+<!-- generated from shared/blocks/common-mistakes.md: edit it there, then run scripts/sync-shared.sh -->
+| Mistake | Effect | Fix |
+|---|---|---|
+| A report-only job exits non-zero | It blocks merges and deploys like a required gate | `continue-on-error` on each step that can fail; the summary step ends with `exit 0` |
+| Tests named after functions only | No way to see which rule is untested | Rule ID in the name or a comment |
+<!-- /shared:common-mistakes -->
