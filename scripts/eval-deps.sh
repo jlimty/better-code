@@ -9,9 +9,14 @@
 #   1. runs the project's own bootstrap script, if exactly one file matches
 #      scripts/*bootstrap*.sh;
 #   2. runs `go mod tidy` in the root module and in each tools/*/ module;
-#   3. fails if the Makefile names a tools/<x>/go.mod that still does not
+#   3. for a Python project (pyproject.toml), runs `uv lock` unless uv.lock
+#      exists and `uv lock --check` says it is current (an offline sandbox
+#      cannot resolve, so agents there often leave no lock or a stale one),
+#      then `ruff format .` when ruff is a dependency (the sandbox cannot
+#      install it, so the agent could not format);
+#   4. fails if the Makefile names a tools/<x>/go.mod that still does not
 #      exist: CI does not invent tool pins;
-#   4. prints changed=true (with a diff stat) or changed=false, and appends
+#   5. prints changed=true (with a diff stat) or changed=false, and appends
 #      the same line to $GITHUB_OUTPUT when it is set.
 #
 # Runs only on CI runners: the project is agent-written code.
@@ -44,6 +49,25 @@ for d in tools/*/; do
   echo "eval-deps: go mod tidy (${d%/})"
   (cd "$d" && go mod tidy)
 done
+
+if [ -f pyproject.toml ]; then
+  if [ -f uv.lock ] && uv lock --check > /dev/null 2>&1; then
+    echo "eval-deps: uv.lock is current"
+  else
+    echo "eval-deps: uv lock"
+    uv lock
+  fi
+  # The sandbox cannot install ruff either, so an agent there never formats.
+  # Formatting is mechanical: fill it in, and the report says the project
+  # needed it (changed=true, with the diff stat). ruff needs only its own
+  # wheel: the agent's project is not installed and nothing is built from
+  # source, so no setup script of theirs runs here.
+  if grep -q '"ruff' pyproject.toml; then
+    echo "eval-deps: ruff format . (locked wheels only, project not installed)"
+    uv sync --no-install-project --no-build
+    uv run --no-sync ruff format .
+  fi
+fi
 
 if [ -f Makefile ]; then
   for m in $(grep -o 'modfile=tools/[^ ]*/go.mod' Makefile | sed 's/^modfile=//' | sort -u); do

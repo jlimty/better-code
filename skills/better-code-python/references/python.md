@@ -1,0 +1,165 @@
+# Python details for better-code-python
+
+## Rules for AGENTS.md
+
+Lint cannot check these. Copy them into the project's AGENTS.md.
+
+1. **A concurrency rule is enforced by the database, and writers that race are ordered, not retried blindly.** A constraint, a unique index or a row lock holds the rule; a count or a "check, then insert" in Python never does, and neither does a comment that names a lock the code does not take. When many writers target one parent row (one room, one account), lock that row first so they queue instead of deadlocking inside the constraint check. Retrying `40P01` (deadlock) or `40001` (serialization failure) alone is not enough under contention, and neither may surface as a 500.
+
+   ```python
+   def create_booking(session: Session, room_id: uuid.UUID, data: BookingCreate) -> Booking:
+       # Orders concurrent writers for one room; the exclusion constraint stays the guarantee.
+       if session.scalar(select(Room.id).where(Room.id == room_id).with_for_update()) is None:
+           raise RoomNotFoundError
+       session.add(booking := Booking(room_id=room_id, **data.model_dump()))
+       try:
+           session.commit()
+       except IntegrityError as exc:
+           session.rollback()
+           if _violated_constraint(exc) == BOOKING_OVERLAP_CONSTRAINT:
+               raise BookingConflictError from exc
+           raise
+       return booking
+   ```
+
+   One green run proves nothing about a race: the concurrency tests run 20 times in a row as the `test-race` gate (below), inside `make check` and in CI. Show it failing once with the lock or constraint removed.
+
+2. **"Today" and day boundaries come from one named business zone, passed in.** `datetime.now(UTC)` for instants; `datetime.now(ZoneInfo(BUSINESS_TZ)).date()` for "today". Never `date.today()` or a naive `datetime.now()` (ruff `DTZ` catches those, the rule covers which zone). Add `tzdata` as a dependency so the host's zone database does not matter, and a `test-tz` target that runs the date-dependent tests under two zones:
+
+   ```make
+   test-tz: ## Date-dependent tests under two time zones
+   	TZ=UTC uv run pytest -q -m tz
+   	TZ=Pacific/Kiritimati uv run pytest -q -m tz
+   ```
+
+   Each date-boundary rule gets a test at the boundary itself (due today is not overdue).
+
+3. **No work at import time.** The ASGI app is built by a factory (`uvicorn --factory app.main:create_app`); importing a module opens no database, creates no file and reads no required setting.
+
+4. **Every suppression is specific and logged.** `# noqa: <code>`, `# type: ignore[<code>]`, a `filterwarnings` ignore or `pragma: no cover` names the exact rule, carries a one-line reason, and gets a row in `docs/ai-review-log.md`. Blanket forms fail lint (`PGH`).
+
+## Lint additions
+
+Merge into the project's ruff config (it usually already selects `E`, `F`, `B`, `S`, `DTZ`, `UP` and more):
+
+```toml
+[tool.ruff.lint]
+extend-select = [
+    "BLE",  # `except Exception:` / bare except that does not re-raise
+    "PGH",  # blanket `# type: ignore` and `# noqa`
+    "TID",  # banned APIs, below
+    "B",    # B904: `raise ... from` inside except
+    "DTZ",  # naive datetimes, date.today()
+    "S",    # S110 try-except-pass, S105 obvious hard-coded secrets
+]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"contextlib.suppress".msg = "Handle the error or log it; suppress() discards it silently."
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/**" = ["T201", "S603"]  # gate scripts print results and run fixed commands
+```
+
+Show `BLE001` and `TID251` failing once (`except Exception: return None`, `with contextlib.suppress(OSError):`); neither is on by default.
+
+## Tool pinning
+
+uv verifies every file in `uv.lock` by sha256, so pinning a Python tool means adding it to the dev group and installing with `--locked`:
+
+```sh
+uv add --dev ruff mypy pytest pytest-cov coverage pip-audit mutmut
+uv sync --locked          # in make install and in CI; fails if uv.lock is stale
+```
+
+Pin uv itself in two places, the same version:
+
+```toml
+[tool.uv]
+required-version = "==0.11.32"
+```
+
+and `version: "0.11.32"` on `astral-sh/setup-uv` in every CI job. gitleaks is not a Python package: it runs as a container pinned by digest (`templates/gitleaks.Dockerfile` → `tools/gitleaks/Dockerfile`). To read the current digest without Docker:
+
+```sh
+tok=$(curl -fsS "https://ghcr.io/token?scope=repository:gitleaks/gitleaks:pull" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+curl -fsSI -H "Authorization: Bearer $tok" \
+  -H 'Accept: application/vnd.oci.image.index.v1+json' \
+  https://ghcr.io/v2/gitleaks/gitleaks/manifests/v8.30.1 | grep -i docker-content-digest
+```
+
+## Makefile targets
+
+```make
+check: lint typecheck test test-race audit secrets ## Every blocking gate
+
+test: ## Tests with the total floor, then each critical module from its own tests
+	uv run pytest
+	uv run python scripts/coverage_critical.py
+
+# A race or deadlock that fails one run in five passes a single run.
+test-race: ## The concurrency tests 20 times in a row; one failure is a bug
+	@for i in $$(seq 20); do \
+		uv run pytest -q -p no:cacheprovider --no-cov tests/test_concurrency.py || { echo "test-race: failed on run $$i" >&2; exit 1; }; \
+	done
+
+audit: ## pip-audit over the locked dependencies, hashes required
+	@req=$$(mktemp) && trap 'rm -f "$$req"' EXIT && \
+	uv export --frozen --format requirements-txt --no-emit-project --quiet > "$$req" && \
+	uv run pip-audit --strict --require-hashes --disable-pip --progress-spinner off -r "$$req"
+
+# gitleaks as a container pinned by digest. Run from the repository root on
+# `.`, so the worktree allowlist sees relative paths. Needs Docker: without it
+# the target fails, which is the point (a missing tool is not a pass).
+GITLEAKS_IMAGE := $(shell sed -n 's/^FROM //p' tools/gitleaks/Dockerfile)
+GITLEAKS = docker run --rm --user "$$(id -u):$$(id -g)" -v "$$PWD:/repo:ro" -w /repo $(GITLEAKS_IMAGE)
+secrets: ## gitleaks over git history and the working tree (needs Docker)
+	@[ -n "$(GITLEAKS_IMAGE)" ] || { echo "secrets: no FROM line in tools/gitleaks/Dockerfile" >&2; exit 1; }
+	$(GITLEAKS) git --redact -v .
+	$(GITLEAKS) dir --redact -v --config scripts/gitleaks-worktree.toml .
+
+# Report only, not part of check. mutmut exits 0 even when every mutant is
+# "not checked", so the run must show at least one tested mutant. It runs in a
+# zone far from UTC: on a UTC runner, a mutant that swaps the business zone for
+# the host's zone survives and looks equivalent.
+mutation: ## Mutation testing over [tool.mutmut] source_paths
+	rm -rf mutants
+	TZ=Pacific/Kiritimati uv run mutmut run --max-children 1
+	@res=$$(uv run mutmut results --all true) || exit 1; \
+	echo "$$res" | awk -F': ' '{print $$2}' | sort | uniq -c; \
+	tested=$$(echo "$$res" | grep -cE ': (killed|survived|timeout|suspicious)$$') || true; \
+	[ "$$tested" -gt 0 ] || { echo "mutation: no mutant was tested; a failure, not a score" >&2; exit 1; }; \
+	survived=$$(echo "$$res" | grep -E ': survived$$' || true); \
+	[ -z "$$survived" ] || { echo "survived (add a test or log it as equivalent):"; echo "$$survived"; }
+```
+
+`.gitignore` gets `.venv/`, `.coverage*`, `htmlcov/`, `mutants/`, the tool caches and `.env`; keep the gitleaks worktree allowlist in step.
+
+## Critical-module coverage
+
+```toml
+[tool.coverage.report]
+fail_under = 90                      # the total, over the whole suite
+
+[[tool.critical-coverage]]
+path = "src/app/booking.py"          # a file, or "src/app/billing/*"
+tests = ["tests/test_booking.py", "tests/test_concurrency.py"]
+min = 95
+```
+
+`scripts/coverage_critical.py` runs only the listed tests under a coverage config of its own (branch coverage, only that path), so the project's `source`, `omit` or `fail_under` cannot loosen it. It fails when those tests fail, when the path matches nothing, or when coverage is below `min`. API-level tests are fine; list the test files that exercise that module's rules, not every file that happens to reach it.
+
+## Mutation testing
+
+Run it as a report on the critical modules that hold logic. A module with nothing to mutate (only locking and storage calls) stays off `source_paths`, with the reason in a comment.
+
+```toml
+[tool.mutmut]
+source_paths = ["src/app/booking.py", "src/app/schemas.py"]
+also_copy = ["src", "alembic.ini", "migrations"]   # everything the tests import or read
+pytest_add_cli_args = [
+    "--no-cov",                                    # the coverage floor means nothing on mutated code
+    "-W", "ignore::pytest.PytestUnraisableExceptionWarning",  # if filterwarnings = error
+]
+```
+
+`--max-children 1` (in the Makefile) matters whenever tests share a database or files: parallel workers break each other's tests, and mutmut counts those failures as kills. `TZ=Pacific/Kiritimati` (UTC+14) matters whenever a rule depends on a zone: under `TZ=UTC`, a mutant that uses the host's zone instead of the business zone survives, and with a business zone like Europe/London it looks equivalent for half the year. A "survived" mutant means a change to the code left every test green: add the test that kills it, or record it as equivalent (no behaviour change) in the AI review log. Record the first score in the log as a baseline. Report a run with zero tested mutants as a failure, never as a score.

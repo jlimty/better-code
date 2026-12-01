@@ -9,8 +9,9 @@ Each skill adds only what an agent leaves out by default. Agents already write i
 | Skill | For | Status |
 |---|---|---|
 | [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools: repository setup, quality gates, CI/CD and `AGENTS.md` | stable |
+| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest): repository setup, quality gates, CI/CD and `AGENTS.md` | stable |
 
-Python and TypeScript are next, as stable skills reviewed by a maintainer fluent in each. Rust, Java/Kotlin and C# will follow as experimental skills until someone fluent reviews them.
+TypeScript is next, as a stable skill reviewed by a maintainer fluent in it. Rust, Java/Kotlin and C# will follow as experimental skills until someone fluent reviews them.
 
 ## What `better-code-go` adds
 
@@ -19,7 +20,24 @@ Python and TypeScript are next, as stable skills reviewed by a maintainer fluent
 - **CI/CD**: named required checks, report-only jobs that never block, deploys gated on every required check, tools built through the Go module proxy, Dependabot for tool modules.
 - **Templates**: coverage gate script, gitleaks working-tree config, AI review log, ADR.
 
-## How it was tested
+## What `better-code-python` adds
+
+- **`AGENTS.md` sections**: the same shared contract as Go, plus a Python Errors rule (no swallowed exceptions, no `contextlib.suppress`) and Python rules that lint cannot check:
+  - concurrency rules are held by the database, with racing writers ordered by a parent-row lock;
+  - "today" comes from one named business zone;
+  - no work happens at import time;
+  - every suppression is specific and logged.
+- **Gates in `make check`**:
+  - secrets scanning (the gitleaks container pinned by digest, over history and working tree; it needs Docker and fails without it);
+  - pip-audit with hashes required;
+  - critical-module coverage measured from each module's own tests;
+  - ruff additions (`BLE`, `PGH`, a `TID251` ban on `contextlib.suppress`);
+  - `test-race`, which runs the concurrency tests 20 times.
+- **Mutation testing**: report-only mutmut, run under a far-off time zone, with one worker, and with a check that fails a run that tested no mutants.
+- **CI/CD**: one job per gate, named required checks, a report-only mutation job, deploys gated on every required check. Tools are pinned through `uv.lock`, with uv itself pinned, and Dependabot covers `uv`, `docker` and `github-actions`.
+- **Templates**: the critical-coverage script, the gitleaks working-tree config and Dockerfile, the AI review log, and an ADR.
+
+## How `better-code-go` was tested
 
 Following the write-a-failing-test-first approach for skills:
 
@@ -42,16 +60,52 @@ In the first full run, `plain-prompt` missed one grader with the skill. The judg
 
 The first gate check caught a failure that the agent could not see. A plain-prompt project's own coverage gate failed in CI (82.4% against its 85% bar) because the sandbox had no real SQLite driver to test against.
 
+## How `better-code-python` was tested
+
+The same four steps, on 2026-12-01. Each agent ran with `claude -p` in an empty folder on the same model, with only the skill under test available. Each generated project's gates were run locally and, for what needs Docker, in GitHub Actions on a short-lived `eval/*` branch. The full records are in `docs/superpowers/baselines/`.
+
+| Step | Prompt | Result |
+|---|---|---|
+| [1. Baseline, no skill](docs/superpowers/baselines/2026-12-01-python-baseline.md) | Explicit setup of a room-booking service; plain "team to-do list API" | Solid code and tooling in the explicit run, but none of the shared contract and no secrets scan. The plain run had no git, lint, types or CI. Real mistakes: an exclusion-constraint deadlock that returned 500 and made a concurrency test fail 1 run in 5; "today" taken from the server's zone; a sign-up race on PostgreSQL |
+| [2. Skill, explicit prompt](docs/superpowers/baselines/2026-12-01-python-step2.md) | The same booking prompt | The skill loaded from its description, and every baseline gap closed. The project's own CI passed all seven required checks. Its `make secrets` caught a working-tree token and a history-only token, and ignored one in `.venv` |
+| [3. Skill, plain prompt](docs/superpowers/baselines/2026-12-01-python-step3.md) | "Build a Python REST API for a team to-do list" | The skill loaded with no pointer in `CLAUDE.md`, and the whole contract was applied. The baseline's time-zone and import-time mistakes did not recur. The project's own CI passed every job |
+| [4. Feature work in the generated repository](docs/superpowers/baselines/2026-12-01-python-step4.md) | Add an 8-hour daily limit per room in Europe/London, concurrency-safe | Rules before code, tests named after rules, high-risk lines flagged with `file:line`, and its own mistakes logged. Removing the room lock made the new tests fail in 3 of 3 runs |
+
+Building the skill found three things the gates had hidden:
+- **Parallel mutation workers inflated the score.** They share one test database, so tests failed for unrelated reasons and counted as kills: 72 of 72 reported, against a true 70 of 72.
+- **Retrying a deadlocked insert didn't fix it under load;** locking the parent row first did.
+- **On UTC CI runners, mutants that use the host's time zone survived and looked equivalent.**
+
+The skill now covers all three. The last, and the concurrency loop as a gate, were added after step 4 and confirmed by a step 3 rerun.
+
+Dependabot was confirmed to update the pinned gitleaks image. In a scratch repository pinned one release behind, it opened a pull request that changed the tag and the digest together.
+
+Steps 3 and 4, plus CI setup, are a regression suite in `skills/better-code-python/evals/`. The Python fixtures are step 2's generated booking service, as generated for `feature-work`, and without its CI for `ci-setup`. Results from 2026-12-01, one run per arm, $9.95:
+
+| Case | With the skill | Without | Gate check in CI |
+|---|---|---|---|
+| `plain-prompt` | 1.0 | 0.08 | fail: 9 ruff findings the agent could not see (8 × RUF036, 1 × S310), after CI filled in `uv.lock` and formatting |
+| `ci-setup` | 1.0 | 0.5 | pass |
+| `feature-work` | 0.75 | 0.75 | pass, after CI filled in formatting |
+
+- **feature-work:** neither arm loaded the skill; the fixture's `AGENTS.md` carries the contract. Each arm missed one different grader:
+  - with the skill, the high-risk list named files but no line numbers;
+  - without it, the message did not give its review-log guardrail decision.
+
+  One run per arm cannot separate that from noise; `EVAL_RUNS=3` would.
+- **The sandbox:** it has no network, so Python agents there can install nothing, and cannot lint, format or test their code. The CI gate check fills in `uv.lock` and `ruff format` and says which projects needed it, as it does for Go modules. Lint findings stay failures.
+
 ## Install
 
-Clone the repository and link the skill into your user skills folder, so edits here take effect everywhere:
+Clone the repository and link the skills you want into your user skills folder, so edits here take effect everywhere:
 
 ```sh
 git clone https://github.com/jlimty/better-code.git ~/GitHub/better-code
 ln -s ~/GitHub/better-code/skills/better-code-go ~/.claude/skills/better-code-go
+ln -s ~/GitHub/better-code/skills/better-code-python ~/.claude/skills/better-code-python
 ```
 
-Claude Code loads the skill when a task matches its description, for example starting a Go project or setting up its CI. To use it explicitly, ask for it by name.
+Claude Code loads a skill when a task matches its description, for example starting a Go or Python project or setting up its CI. To use it explicitly, ask for it by name.
 
 ## Changing a skill
 
@@ -77,8 +131,8 @@ make eval
 make eval-gates
 ```
 
-- `make eval` runs every case in `skills/better-code-go/evals/` with `claude plugin eval`, once each and with the skill only. `EVAL_CASE=ci-setup` runs one case; `EVAL_RUNS=3` repeats each case.
+- `make eval` runs every case in `skills/better-code-go/evals/` with `claude plugin eval`, once each and with the skill only. `EVAL_SKILL=skills/better-code-python` runs the Python cases instead (pass the same `EVAL_SKILL` to `make eval-gates`). `EVAL_CASE=ci-setup` runs one case; `EVAL_RUNS=3` repeats each case.
 - `make eval-full` adds the no-skill baseline arm. Run it when you add or change a grader: a grader counts only once it has been seen failing, on the baseline or on a run that changes nothing.
-- `make eval-gates` runs `make check` on each project the agent built with the skill, in GitHub Actions. The eval sandbox has no network and no git, so gates cannot pass there. The gate check copies the projects to a short-lived `eval/<timestamp>` branch, fills in any Go modules and `go.sum` entries the agent could not fetch (and says which projects needed it), runs `make check`, prints a table and deletes the branch.
+- `make eval-gates` runs `make check` on each project the agent built with the skill, in GitHub Actions. The eval sandbox has no network and no git, so gates cannot pass there. The gate check copies the projects to a short-lived `eval/<timestamp>` branch. It fills in what the sandbox kept the agent from doing (Go modules and `go.sum` entries; for Python, `uv.lock` and `ruff format`) and says which projects needed it. Then it runs `make check`, with a PostgreSQL service available, prints a table and deletes the branch.
 
 You need `jq`, and `gh` logged in with push access to this repository (`make eval-gates` pushes a commit that contains a workflow file, so the credential needs the `workflow` scope). Runs use your Claude login. On a subscription they count against your usage limits; with an API key they are billed. On 2026-12-01, a three-case `make eval-full` cost $5.75 at API prices, and `make eval` costs about two-thirds of that. Neither target runs in CI or in `make check`.

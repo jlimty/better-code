@@ -221,6 +221,79 @@ else
   fail deps_reports_unchanged "status $status, stdout: $stdout err: $err"
 fi
 
+# Python projects: a fake uv. `uv lock --check` exits FAKE_UV_CHECK (default 1,
+# a stale or missing lock); `uv lock` writes uv.lock.
+cat > "$work/bin/uv" <<'UV'
+#!/bin/sh
+echo "$(pwd -P) $*" >> "$LOG"
+if [ "$*" = "lock --check" ]; then exit "${FAKE_UV_CHECK:-1}"; fi
+if [ "$*" = "lock" ]; then echo "version = 1" > uv.lock; fi
+exit 0
+UV
+chmod +x "$work/bin/uv"
+
+# py_project NAME [LOCK]: a git repo with a pyproject.toml, and a uv.lock when LOCK is set.
+py_project() {
+  d="$work/$1/proj"
+  mkdir -p "$d"
+  printf '[project]\nname = "p"\nversion = "0"\n' > "$d/pyproject.toml"
+  [ -z "${2:-}" ] || printf 'version = 1\n' > "$d/uv.lock"
+  git -C "$d" init -q
+  git -C "$d" add -A
+  git -C "$d" -c user.name=t -c user.email=t@invalid commit -qm fixture
+  echo "$d"
+}
+
+p=$(py_project deps_locks_python_project)
+run_deps "$p"
+P=$(cd "$p" && pwd -P)
+if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$P lock" ] && [ -f "$p/uv.lock" ] \
+  && echo "$stdout" | grep -qx 'changed=true'; then
+  pass deps_locks_python_project
+else
+  fail deps_locks_python_project "status $status, uv calls: $(cat "$LOG") stdout: $stdout err: $err"
+fi
+
+p=$(py_project deps_keeps_current_python_lock lock)
+FAKE_UV_CHECK=0
+export FAKE_UV_CHECK
+run_deps "$p"
+unset FAKE_UV_CHECK
+P=$(cd "$p" && pwd -P)
+if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$P lock --check" ] \
+  && echo "$stdout" | grep -qx 'changed=false'; then
+  pass deps_keeps_current_python_lock
+else
+  fail deps_keeps_current_python_lock "status $status, uv calls: $(cat "$LOG") stdout: $stdout err: $err"
+fi
+
+p=$(py_project deps_relocks_stale_python_lock lock)
+printf 'version = 0\n' > "$p/uv.lock"
+git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm stale
+run_deps "$p"
+P=$(cd "$p" && pwd -P)
+want=$(printf '%s lock --check\n%s lock' "$P" "$P")
+if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$want" ] && echo "$stdout" | grep -qx 'changed=true'; then
+  pass deps_relocks_stale_python_lock
+else
+  fail deps_relocks_stale_python_lock "status $status, uv calls: $(cat "$LOG") stdout: $stdout err: $err"
+fi
+
+p=$(py_project deps_formats_ruff_project lock)
+printf '[dependency-groups]\ndev = ["ruff>=0.17"]\n' >> "$p/pyproject.toml"
+git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm ruff
+FAKE_UV_CHECK=0
+export FAKE_UV_CHECK
+run_deps "$p"
+unset FAKE_UV_CHECK
+P=$(cd "$p" && pwd -P)
+want=$(printf '%s lock --check\n%s sync --no-install-project --no-build\n%s run --no-sync ruff format .' "$P" "$P" "$P")
+if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$want" ]; then
+  pass deps_formats_ruff_project
+else
+  fail deps_formats_ruff_project "status $status, uv calls: $(cat "$LOG") stdout: $stdout err: $err"
+fi
+
 # --- eval-report ---
 
 REPORT="$here/eval-report.sh"
