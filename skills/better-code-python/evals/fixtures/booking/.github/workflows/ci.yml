@@ -1,0 +1,188 @@
+# Required checks on main (branch protection and `publish` wait on these):
+#   lint, typecheck, test, test-race, audit, secrets, image
+# Do not rename them or add `name:` to them: the job id is the check name.
+# Report-only (never blocks, always ends green): mutation
+# Each job runs the same `make` target a developer or agent runs locally.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1" # weekly: new advisories and leaked-secret rules without a code change
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  UV_VERSION: "0.11.32" # the same as [tool.uv] required-version in pyproject.toml
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: make install
+      - run: make lint
+
+  typecheck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: make install
+      - run: make typecheck
+
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: make install
+      - run: make db-up
+      - run: make test
+
+  test-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: make install
+      - run: make db-up
+      - run: make test-race
+
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: make install
+      - run: make audit
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the whole history, which gitleaks scans
+          persist-credentials: false
+      # gitleaks runs as the image pinned by digest in tools/gitleaks/Dockerfile:
+      # no release download, and the digest is the checksum.
+      - run: make secrets
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make image
+      # The image must start and answer without a database (SVC-1).
+      - name: Smoke test
+        run: |
+          docker run -d --name smoke -p 127.0.0.1:8000:8000 \
+            -e DATABASE_URL=postgresql+psycopg://nobody@127.0.0.1:1/none roombooking:dev
+          for _ in $(seq 30); do
+            if curl -fsS http://127.0.0.1:8000/healthz; then exit 0; fi
+            sleep 1
+          done
+          docker logs smoke
+          exit 1
+
+  mutation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: make install
+      - run: make db-up
+        continue-on-error: true
+      - name: Mutation report
+        run: |
+          status=0
+          make mutation > "$RUNNER_TEMP/mutation.txt" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/mutation.txt"
+          {
+            echo "## Mutation report (report-only)"
+            if [ "$status" -eq 0 ] && grep -qE '^ +[0-9]+ (killed|survived)' "$RUNNER_TEMP/mutation.txt"; then
+              echo '```'
+              grep -E '^ +[0-9]+ [a-z ]+$|: survived$' "$RUNNER_TEMP/mutation.txt"
+              echo '```'
+            else
+              echo "**The mutation run failed (exit $status), so there is no score.**"
+              echo '```'; tail -n 20 "$RUNNER_TEMP/mutation.txt"; echo '```'
+              echo "::warning::mutation run failed"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 0   # report only: never fail the job
+
+  # Delivery: the image is published only from main, only on a push, and only
+  # after every required check has passed. Publishing counts as a deploy.
+  publish:
+    needs: [lint, typecheck, test, test-race, audit, secrets, image]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production # add required reviewers in the repository settings
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and push to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker build -t "$image:$GITHUB_SHA" -t "$image:latest" .
+          docker push "$image:$GITHUB_SHA"
+          docker push "$image:latest"

@@ -1,0 +1,17 @@
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directory: /tools/gitleaks # the pinned gitleaks digest
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directory: / # the service Dockerfile (Python base image, uv)
+    schedule: { interval: weekly }
+  - package-ecosystem: docker-compose
+    directory: / # the PostgreSQL image used locally and in CI
+    schedule: { interval: weekly }

@@ -64,7 +64,8 @@ The maintainer asked for both refinements found in steps 3 and 4.
 - **Other gates, locally:** lint, typecheck, test (96%), test-tz, test-race (20 runs), and audit all pass. `secrets` fails without Docker, as intended.
 - **Not run:** the rerun's CI was not run on GitHub. Its secrets and CI wiring are unchanged from the earlier steps, which passed there.
 
-## Still open
+## Followed up
 
-- **Dependabot and the gitleaks digest:** confirming that Dependabot opens a pull request when the digest changes.
-- **README:** adding `better-code-python` to the README's skills table now that steps 1 to 4 have run. The design says a stable skill needs the maintainer's review of these four steps.
+- **Dependabot and the gitleaks digest:** confirmed in a scratch repository; see [step 2](2026-12-01-python-step2.md#followed-up).
+- **README:** `better-code-python` is in the skills table as stable, with these results.
+- **Regression evals:** this step's prompt and fixture are now the `feature-work` case in `skills/better-code-python/evals/`.

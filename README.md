@@ -78,7 +78,22 @@ Building the skill found three things the gates had hidden:
 
 The skill now covers all three. The last, and the concurrency loop as a gate, were added after step 4 and confirmed by a step 3 rerun.
 
-Not yet confirmed: that Dependabot opens a pull request when the gitleaks image digest changes. The Python skill has no regression eval suite yet; the regression evals below are Go's.
+Dependabot was confirmed to update the pinned gitleaks image. In a scratch repository pinned one release behind, it opened a pull request that changed the tag and the digest together.
+
+Steps 3 and 4, plus CI setup, are a regression suite in `skills/better-code-python/evals/`. The Python fixtures are step 2's generated booking service, as generated for `feature-work`, and without its CI for `ci-setup`. Results from 2026-12-01, one run per arm, $9.95:
+
+| Case | With the skill | Without | Gate check in CI |
+|---|---|---|---|
+| `plain-prompt` | 1.0 | 0.08 | fail: 9 ruff findings the agent could not see (8 × RUF036, 1 × S310), after CI filled in `uv.lock` and formatting |
+| `ci-setup` | 1.0 | 0.5 | pass |
+| `feature-work` | 0.75 | 0.75 | pass, after CI filled in formatting |
+
+- **feature-work:** neither arm loaded the skill; the fixture's `AGENTS.md` carries the contract. Each arm missed one different grader:
+  - with the skill, the high-risk list named files but no line numbers;
+  - without it, the message did not give its review-log guardrail decision.
+
+  One run per arm cannot separate that from noise; `EVAL_RUNS=3` would.
+- **The sandbox:** it has no network, so Python agents there can install nothing, and cannot lint, format or test their code. The CI gate check fills in `uv.lock` and `ruff format` and says which projects needed it, as it does for Go modules. Lint findings stay failures.
 
 ## Install
 
@@ -116,8 +131,8 @@ make eval
 make eval-gates
 ```
 
-- `make eval` runs every case in `skills/better-code-go/evals/` with `claude plugin eval`, once each and with the skill only. `EVAL_CASE=ci-setup` runs one case; `EVAL_RUNS=3` repeats each case.
+- `make eval` runs every case in `skills/better-code-go/evals/` with `claude plugin eval`, once each and with the skill only. `EVAL_SKILL=skills/better-code-python` runs the Python cases instead (pass the same `EVAL_SKILL` to `make eval-gates`). `EVAL_CASE=ci-setup` runs one case; `EVAL_RUNS=3` repeats each case.
 - `make eval-full` adds the no-skill baseline arm. Run it when you add or change a grader: a grader counts only once it has been seen failing, on the baseline or on a run that changes nothing.
-- `make eval-gates` runs `make check` on each project the agent built with the skill, in GitHub Actions. The eval sandbox has no network and no git, so gates cannot pass there. The gate check copies the projects to a short-lived `eval/<timestamp>` branch, fills in any Go modules and `go.sum` entries the agent could not fetch (and says which projects needed it), runs `make check`, prints a table and deletes the branch.
+- `make eval-gates` runs `make check` on each project the agent built with the skill, in GitHub Actions. The eval sandbox has no network and no git, so gates cannot pass there. The gate check copies the projects to a short-lived `eval/<timestamp>` branch. It fills in what the sandbox kept the agent from doing (Go modules and `go.sum` entries; for Python, `uv.lock` and `ruff format`) and says which projects needed it. Then it runs `make check`, with a PostgreSQL service available, prints a table and deletes the branch.
 
 You need `jq`, and `gh` logged in with push access to this repository (`make eval-gates` pushes a commit that contains a workflow file, so the credential needs the `workflow` scope). Runs use your Claude login. On a subscription they count against your usage limits; with an API key they are billed. On 2026-12-01, a three-case `make eval-full` cost $5.75 at API prices, and `make eval` costs about two-thirds of that. Neither target runs in CI or in `make check`.

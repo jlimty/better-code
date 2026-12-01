@@ -1,0 +1,98 @@
+[project]
+name = "roombooking"
+version = "0.1.0"
+description = "REST API for booking meeting rooms without overlaps"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "alembic>=1.20.1",
+    "fastapi>=0.165.0",
+    "psycopg[binary]>=3.3.9",
+    "sqlalchemy>=2.1.9",
+    "uvicorn>=0.55.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.32,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+# Also pinned in .github/workflows/ci.yml (setup-uv `version:`) and the Dockerfile.
+required-version = "==0.11.32"
+
+[dependency-groups]
+dev = [
+    "coverage>=7.18.0",
+    "httpx2>=2.17.0",
+    "mutmut>=3.9.0",
+    "mypy>=2.4.1",
+    "pip-audit>=2.10.1",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "F", "W", "I", "N", "UP", "C4", "SIM", "PT", "RUF", "ARG", "T20", "ASYNC",
+    "B",    # includes B904: `raise ... from` inside except
+    "S",    # security; S110 try-except-pass
+    "DTZ",  # naive datetimes, date.today()
+    "BLE",  # `except Exception:` that does not re-raise
+    "PGH",  # blanket `# type: ignore` and `# noqa`
+    "TID",  # banned APIs, below
+]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"contextlib.suppress".msg = "Handle the error or log it; suppress() discards it silently."
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]             # pytest asserts
+"scripts/**" = ["T201", "S603"]   # gate scripts print results and run fixed commands
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends"]
+
+[tool.mypy]
+strict = true
+python_version = "3.14"
+files = ["src", "tests", "scripts", "migrations"]
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --strict-config --cov --cov-report=term-missing"
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+source = ["roombooking"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 90   # the total, over the whole suite
+show_missing = true
+skip_covered = true
+
+# Critical modules: each is measured from its own tests only, with branch
+# coverage, by scripts/coverage_critical.py (part of `make test`).
+[[tool.critical-coverage]]
+path = "src/roombooking/booking.py"
+tests = ["tests/test_booking.py", "tests/test_concurrency.py"]
+min = 100
+
+[[tool.critical-coverage]]
+path = "src/roombooking/schemas.py"
+tests = ["tests/test_booking.py", "tests/test_rooms.py"]
+min = 100
+
+[tool.mutmut]
+# The modules that hold rule logic. rooms.py follows the same pattern as
+# booking.py and is not critical; models.py and config.py have nothing to mutate.
+source_paths = ["src/roombooking/booking.py", "src/roombooking/schemas.py"]
+also_copy = ["src", "alembic.ini", "migrations"]   # everything the tests import or read
+pytest_add_cli_args = ["--no-cov"]                 # the coverage floor means nothing on mutated code
+pytest_add_cli_args_test_selection = ["tests/test_booking.py", "tests/test_concurrency.py", "tests/test_rooms.py"]

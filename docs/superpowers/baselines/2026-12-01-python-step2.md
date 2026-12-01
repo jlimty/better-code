@@ -55,8 +55,7 @@ These were found while proving the gates on a copy of run A, before the skill wa
 - **mutmut needed three settings for a typical service:** `also_copy` for everything the tests read, `--no-cov`, and the warning filter. It also exits 0 when nothing was tested, so the Makefile checks the count itself.
 - **Critical coverage from own tests showed a real difference.** Run A's `service.py` measured 88% from its booking tests against 95% from the whole suite, because room tests covered room code in the same module. The skill now asks for critical rules in a small module of their own.
 
-## Still open
+## Followed up
 
-- **Dependabot and the gitleaks digest.** The design asks to confirm that Dependabot actually opens a pull request when the digest changes. That needs a repository with Dependabot enabled and an outdated digest, which this run did not have.
-- **README entry.** The skill is not in the README's skills table yet. The design adds it with its status once steps 3 and 4 have run.
-- **Steps 3 and 4** (the plain prompt, then feature work in the generated repository) are next.
+- **Dependabot and the gitleaks digest: confirmed.** A private scratch repository held only the template's `tools/gitleaks/Dockerfile`, pinned one release behind (`v8.30.0@sha256:691af3c7…`), and a `docker` Dependabot entry for `/tools/gitleaks`. About a minute after the config landed, Dependabot opened "Bump gitleaks/gitleaks from v8.30.0 to v8.30.1 in /tools/gitleaks". It changed the tag and the digest together, to `v8.30.1@sha256:c00b6bd0…`, the digest the template pins.
+- **README entry and steps 3 and 4:** done; see the [step 3](2026-12-01-python-step3.md) and [step 4](2026-12-01-python-step4.md) records.

@@ -49,4 +49,4 @@ Step 3 of the testing protocol for `better-code-python`: the plain prompt from t
 
 - **Its local `make check` leaves out `test-concurrency`; its CI `test` job runs it.** Step 2's agent put the 20-run loop inside `check`. The skill says to trust a concurrency test only after a loop, but not where the loop lives. If it should always be a gate, the skill can say "the loop is part of `check`". **Applied later:** the skill now has a `test-race` gate in `check` and CI, and a rerun of this step put it there (see [step 4](2026-12-01-python-step4.md#refinements-applied)).
 - **Both agents left the repository uncommitted** after `git init`. That matches the baseline's run B, and the contract doesn't ask for a commit.
-- **Still open from step 2:** confirming that Dependabot opens a pull request for the gitleaks digest, and the README entry. Step 4 (feature work in the generated repository) is next.
+- **Followed up:** Dependabot was confirmed to open a pull request for the gitleaks digest (see [step 2](2026-12-01-python-step2.md#followed-up)), and step 4 ran.
