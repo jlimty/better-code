@@ -107,6 +107,106 @@ else
   fail collect_refuses_existing_runs "stderr does not say runs/ already exists: $err"
 fi
 
+# --- eval-deps ---
+
+DEPS="$here/eval-deps.sh"
+mkdir -p "$work/bin"
+cat > "$work/bin/go" <<'GO'
+#!/bin/sh
+# Fake go: records where and how it was called; FAKE_GO_WRITES makes it edit go.sum.
+echo "$(pwd -P) $*" >> "$LOG"
+if [ -n "${FAKE_GO_WRITES:-}" ]; then echo "fake 1" >> go.sum; fi
+exit 0
+GO
+chmod +x "$work/bin/go"
+
+# deps_project NAME: a git repo with a root module and tools/a, tools/b.
+deps_project() {
+  d="$work/$1/proj"
+  mkdir -p "$d/tools/a" "$d/tools/b"
+  printf 'module example.com/p\n' > "$d/go.mod"
+  printf 'module example.com/p/tools/a\n' > "$d/tools/a/go.mod"
+  printf 'module example.com/p/tools/b\n' > "$d/tools/b/go.mod"
+  printf 'lint:\n\tgo tool -modfile=tools/a/go.mod a\n' > "$d/Makefile"
+  git -C "$d" init -q
+  git -C "$d" add -A
+  git -C "$d" -c user.name=t -c user.email=t@invalid commit -qm fixture
+  echo "$d"
+}
+
+# run_deps DIR: runs eval-deps.sh in DIR with the fake go; sets status, stdout, err.
+run_deps() {
+  LOG="$work/$(basename "$(dirname "$1")").log"
+  : > "$LOG"
+  status=0
+  stdout=$(cd "$1" && PATH="$work/bin:$PATH" LOG="$LOG" sh "$DEPS" 2> "$LOG.err") || status=$?
+  err=$(cat "$LOG.err")
+}
+
+p=$(deps_project deps_runs_bootstrap_script)
+mkdir -p "$p/scripts"
+printf 'mkdir -p tools/lint\nprintf "module example.com/p/tools/lint\\n" > tools/lint/go.mod\n' > "$p/scripts/bootstrap-tools.sh"
+printf 'lint:\n\tgo tool -modfile=tools/lint/go.mod golangci-lint run\n' > "$p/Makefile"
+git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm bootstrap
+run_deps "$p"
+if [ "$status" -eq 0 ] && [ -f "$p/tools/lint/go.mod" ]; then
+  pass deps_runs_bootstrap_script
+else
+  fail deps_runs_bootstrap_script "status $status, err: $err"
+fi
+
+p=$(deps_project deps_tidies_root_and_tool_modules)
+run_deps "$p"
+P=$(cd "$p" && pwd -P)
+want=$(printf '%s mod tidy\n%s/tools/a mod tidy\n%s/tools/b mod tidy' "$P" "$P" "$P")
+if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$want" ]; then
+  pass deps_tidies_root_and_tool_modules
+else
+  fail deps_tidies_root_and_tool_modules "status $status, go calls: $(cat "$LOG") err: $err"
+fi
+
+p=$(deps_project deps_fails_on_missing_tool_module)
+printf 'secrets:\n\tgo tool -modfile=tools/gitleaks/go.mod gitleaks git\n' > "$p/Makefile"
+run_deps "$p"
+if [ "$status" -ne 0 ] && echo "$err" | grep -q '^eval-deps: .*tools/gitleaks/go.mod'; then
+  pass deps_fails_on_missing_tool_module
+else
+  fail deps_fails_on_missing_tool_module "status $status, err: $err"
+fi
+
+p=$(deps_project deps_fails_on_two_bootstrap_scripts)
+mkdir -p "$p/scripts"
+: > "$p/scripts/bootstrap-a.sh"
+: > "$p/scripts/bootstrap-b.sh"
+run_deps "$p"
+if [ "$status" -ne 0 ] && echo "$err" | grep -q '^eval-deps: .*bootstrap'; then
+  pass deps_fails_on_two_bootstrap_scripts
+else
+  fail deps_fails_on_two_bootstrap_scripts "status $status, err: $err"
+fi
+
+p=$(deps_project deps_reports_changed)
+GITHUB_OUTPUT="$work/deps_reports_changed/gh-output"
+export GITHUB_OUTPUT
+FAKE_GO_WRITES=1
+export FAKE_GO_WRITES
+run_deps "$p"
+unset GITHUB_OUTPUT FAKE_GO_WRITES
+if [ "$status" -eq 0 ] && echo "$stdout" | grep -qx 'changed=true' \
+  && grep -qx 'changed=true' "$work/deps_reports_changed/gh-output"; then
+  pass deps_reports_changed
+else
+  fail deps_reports_changed "status $status, stdout: $stdout err: $err"
+fi
+
+p=$(deps_project deps_reports_unchanged)
+run_deps "$p"
+if [ "$status" -eq 0 ] && echo "$stdout" | grep -qx 'changed=false'; then
+  pass deps_reports_unchanged
+else
+  fail deps_reports_unchanged "status $status, stdout: $stdout err: $err"
+fi
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"
   exit 1

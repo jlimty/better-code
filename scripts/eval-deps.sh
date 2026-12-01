@@ -1,0 +1,66 @@
+#!/bin/sh
+# Fills in the Go dependencies an eval sandbox kept an agent from fetching,
+# before the CI gate check runs `make check` on the agent's project.
+#
+#   sh eval-deps.sh        (run with the project as the working directory)
+#
+# The project must be a git repository with one commit of the agent's files,
+# so the step can report what it changed. In order:
+#   1. runs the project's own bootstrap script, if exactly one file matches
+#      scripts/*bootstrap*.sh;
+#   2. runs `go mod tidy` in the root module and in each tools/*/ module;
+#   3. fails if the Makefile names a tools/<x>/go.mod that still does not
+#      exist: CI does not invent tool pins;
+#   4. prints changed=true (with a diff stat) or changed=false, and appends
+#      the same line to $GITHUB_OUTPUT when it is set.
+#
+# Runs only on CI runners: the project is agent-written code.
+set -eu
+
+die() {
+  echo "eval-deps: $*" >&2
+  exit 1
+}
+
+boots=
+n=0
+for f in scripts/*bootstrap*.sh; do
+  [ -f "$f" ] || continue
+  boots="$boots $f"
+  n=$((n + 1))
+done
+[ "$n" -le 1 ] || die "more than one bootstrap script:$boots"
+if [ "$n" -eq 1 ]; then
+  echo "eval-deps: running${boots}"
+  sh $boots
+fi
+
+if [ -f go.mod ]; then
+  echo "eval-deps: go mod tidy (root)"
+  go mod tidy
+fi
+for d in tools/*/; do
+  [ -f "$d/go.mod" ] || continue
+  echo "eval-deps: go mod tidy (${d%/})"
+  (cd "$d" && go mod tidy)
+done
+
+if [ -f Makefile ]; then
+  for m in $(grep -o 'modfile=tools/[^ ]*/go.mod' Makefile | sed 's/^modfile=//' | sort -u); do
+    [ -f "$m" ] || die "Makefile names $m, which does not exist and no bootstrap script created it"
+  done
+fi
+
+if [ -n "$(git status --porcelain)" ]; then
+  line=changed=true
+  echo "$line"
+  git add -A
+  git diff --cached --stat
+  git reset -q
+else
+  line=changed=false
+  echo "$line"
+fi
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  echo "$line" >> "$GITHUB_OUTPUT"
+fi
