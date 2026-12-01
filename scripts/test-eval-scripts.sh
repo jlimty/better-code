@@ -207,6 +207,80 @@ else
   fail deps_reports_unchanged "status $status, stdout: $stdout err: $err"
 fi
 
+# --- eval-report ---
+
+REPORT="$here/eval-report.sh"
+
+# job NAME CONCLUSION FILLED: one job object; FILLED=success marks the
+# "CI filled in dependencies" step as run, anything else as skipped.
+job() {
+  jq -n --arg n "$1" --arg c "$2" --arg f "$3" '{name: $n, conclusion: $c,
+    steps: [{name: "deps", conclusion: "success"},
+            {name: "CI filled in dependencies", conclusion: $f},
+            {name: "make check", conclusion: $c}]}'
+}
+# jobs FILE JOB...: a `gh run view --json jobs` document.
+jobs() {
+  f=$1
+  shift
+  printf '%s\n' "$@" | jq -s '{jobs: .}' > "$f"
+}
+# run_report NAME JOB...: sets status, stdout.
+run_report() {
+  f="$work/$1.json"
+  shift
+  jobs "$f" "$@"
+  status=0
+  stdout=$(sh "$REPORT" "$f" 2>&1) || status=$?
+}
+
+run_report report_all_pass "$(job list success skipped)" "$(job 'gates (a-1)' success success)" "$(job 'gates (b-1)' success skipped)"
+if [ "$status" -eq 0 ] && echo "$stdout" | grep -q '^a-1 .*pass.*filled-in' \
+  && echo "$stdout" | grep -q '^b-1 .*pass' && ! echo "$stdout" | grep -q '^b-1 .*filled-in' \
+  && echo "$stdout" | grep -qx '2 passed, 0 failed'; then
+  pass report_all_pass
+else
+  fail report_all_pass "status $status: $stdout"
+fi
+
+run_report report_one_fail_exits_1 "$(job list success skipped)" "$(job 'gates (a-1)' success skipped)" "$(job 'gates (b-1)' failure skipped)"
+if [ "$status" -eq 1 ] && echo "$stdout" | grep -q '^b-1 .*FAIL' && echo "$stdout" | grep -qx '1 passed, 1 failed'; then
+  pass report_one_fail_exits_1
+else
+  fail report_one_fail_exits_1 "status $status: $stdout"
+fi
+
+run_report report_fails_on_failed_list_job "$(job list failure skipped)" "$(job 'gates (a-1)' success skipped)"
+if [ "$status" -eq 1 ] && echo "$stdout" | grep -q 'list'; then
+  pass report_fails_on_failed_list_job
+else
+  fail report_fails_on_failed_list_job "status $status: $stdout"
+fi
+
+run_report report_no_gates_jobs_fails "$(job list success skipped)"
+if [ "$status" -eq 1 ] && echo "$stdout" | grep -q '^eval-report: '; then
+  pass report_no_gates_jobs_fails
+else
+  fail report_no_gates_jobs_fails "status $status: $stdout"
+fi
+
+# --- eval-push (dry run only: nothing is pushed) ---
+
+r="$work/push_commit_contains_workflow"
+mkdir -p "$r/runs/a/1"
+printf 'module example.com/a\n' > "$r/runs/a/1/go.mod"
+printf '[{"id":"a-1","path":"runs/a/1"}]\n' > "$r/runs/manifest.json"
+status=0
+stdout=$(EVAL_PUSH_DRY_RUN=1 sh "$here/eval-push.sh" "$r" 2>&1) || status=$?
+repo=$(printf '%s\n' "$stdout" | tail -1)
+if [ "$status" -eq 0 ] && [ -d "$repo/.git" ] \
+  && [ "$(git -C "$repo" ls-files | sort | tr '\n' ' ')" = ".github/workflows/eval-gates.yml runs/a/1/go.mod runs/manifest.json scripts/eval-deps.sh " ]; then
+  pass push_commit_contains_workflow
+else
+  fail push_commit_contains_workflow "status $status: $stdout"
+fi
+[ -d "$repo" ] && case $repo in /*) rm -rf "$repo" ;; esac
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"
   exit 1
