@@ -116,10 +116,11 @@ Graders:
 
 ### Commands
 
-- **`make eval`** runs `claude plugin eval skills/better-code-go` with `--scaffold`, `--allow-tools Bash Write Edit`, `--keep-temp`, `--no-publish`, `--trust-plugin`, `--runs 1`, `-j 3`, `--max-cost-usd 30` and `--json`. It is never part of `make check` or CI. `EVAL_RUNS` overrides the run count.
+- **`make eval`** is the routine regression run. It runs `claude plugin eval skills/better-code-go` with `--ablation none` (no baseline arm), `--scaffold`, `--allow-tools Bash Write Edit`, `--keep-temp`, `--no-publish`, `--trust-plugin`, `--runs 1`, `-j 3`, `--max-cost-usd 30` and `--json`. `EVAL_RUNS` overrides the run count and `EVAL_CASE` limits it to cases matching a glob, so a change can run only the case it touches.
+- **`make eval-full`** is the same with the baseline arm (`--ablation with-without`). Run it when a grader is added or changed, since the baseline arm is how a grader is shown failing. It also gives the with/without delta. Both targets are manual: never part of `make check` or CI.
 - **`make eval-gates RESULT=<path>`** runs the gate check. It is a separate step because it pushes a branch.
-- **A regression passes** when `make eval` exits 0 (every scored grader passes in the with-skill arm, threshold 1.0) and `make eval-gates` exits 0. The with/without delta is reported, not gated.
-- Expected cost: about $15–20 per regression run at one run per arm, based on the spike.
+- **A regression passes** when `make eval` (or `make eval-full`) exits 0, meaning every scored grader passes in the with-skill arm at threshold 1.0, and `make eval-gates` exits 0. The with/without delta from `make eval-full` is reported, not gated.
+- Expected usage, from the spike: about $13–15 at API prices for a three-case `make eval`, and $15–20 for `make eval-full`. On a subscription this counts against usage limits instead of being billed; with an API key it is billed.
 
 ### Repo changes
 
@@ -132,6 +133,7 @@ Graders:
 - Approach C: plugin eval for the contract, plus a real `make check` on each produced project.
 - The gate check runs in GitHub Actions, not in a local container or on the host.
 - Regression first; the README benchmark comes later.
+- Routine runs skip the baseline arm (`make eval`); `make eval-full` adds it for new or changed graders.
 - CI fills in the dependencies the sandbox could not fetch, and reports where it did. An offline module cache inside the sandbox can come later without changing the cases.
 
 ## Builder's calls (made in this design, open to correction)
