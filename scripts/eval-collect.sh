@@ -45,6 +45,12 @@ while IFS="$tab" read -r case run trace; do
     chmod 700 "$kept" "$kept/sealed"
   fi
   ws="$kept/sealed/home/cwd"
+  # The agent could replace its workspace (or home) with a symlink to a host
+  # path; cp would follow it and the gate check would push host files.
+  if [ -L "$kept/sealed/home" ] || [ -L "$ws" ]; then
+    echo "eval-collect: skipping $id: the workspace is a symlink" >&2
+    continue
+  fi
   if [ ! -d "$ws" ]; then
     echo "eval-collect: skipping $id: no workspace at $ws" >&2
     continue

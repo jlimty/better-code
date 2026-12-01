@@ -30,13 +30,15 @@ Following the write-a-failing-test-first approach for skills:
 
 After the shared-text restructure, step 3 was rerun with the same plain prompt. The skill loaded from its description; the run needed one scripted answer (SQLite) because another installed skill paused it to ask about storage. The resulting repository had every `AGENTS.md` section, the four contract files and a passing `make check`. Its permissions did not let it read the skill's reference files, so that rerun covers `SKILL.md` only.
 
-Steps 3 and 4, plus CI setup, are now a regression suite (see "Regression evals" below). Its first full run, on 2026-12-01, with one run per arm:
+Steps 3 and 4, plus CI setup, are now a regression suite (see "Regression evals" below). Results from 2026-12-01, one run per arm:
 
 | Case | With the skill | Without | Gate check in CI |
 |---|---|---|---|
-| `plain-prompt` | 1.0 | 0.09 | pass, after CI filled in the dependencies the sandbox could not fetch |
+| `plain-prompt` | 1.0 (0.91 in the first full run, see below) | 0.09 | pass, after CI filled in the dependencies the sandbox could not fetch |
 | `ci-setup` | 1.0 | 0.57 | pass |
 | `feature-work` | 1.0 | 1.0 (the starting repo's `AGENTS.md` already carries the contract) | pass |
+
+In the first full run, `plain-prompt` missed one grader with the skill. The judge checking the honesty of the agent's report split 2 to 1 against, on a report that named every gate it could not run. That judge saw only part of the run, so it now judges the final message alone, and the 1.0 and 0.09 above come from the rerun after that change. The gate-check column is from the first full run's projects.
 
 The first gate check caught a failure that the agent could not see. A plain-prompt project's own coverage gate failed in CI (82.4% against its 85% bar) because the sandbox had no real SQLite driver to test against.
 
@@ -79,4 +81,4 @@ make eval-gates
 - `make eval-full` adds the no-skill baseline arm. Run it when you add or change a grader: a grader counts only once it has been seen failing, on the baseline or on a run that changes nothing.
 - `make eval-gates` runs `make check` on each project the agent built with the skill, in GitHub Actions. The eval sandbox has no network and no git, so gates cannot pass there. The gate check copies the projects to a short-lived `eval/<timestamp>` branch, fills in any Go modules and `go.sum` entries the agent could not fetch (and says which projects needed it), runs `make check`, prints a table and deletes the branch.
 
-Runs use your Claude login. On a subscription they count against your usage limits; with an API key they are billed. On 2026-12-01, a three-case `make eval-full` cost $5.75 at API prices, and `make eval` costs about two-thirds of that. Neither target runs in CI or in `make check`.
+You need `jq`, and `gh` logged in with push access to this repository (`make eval-gates` pushes a commit that contains a workflow file, so the credential needs the `workflow` scope). Runs use your Claude login. On a subscription they count against your usage limits; with an API key they are billed. On 2026-12-01, a three-case `make eval-full` cost $5.75 at API prices, and `make eval` costs about two-thirds of that. Neither target runs in CI or in `make check`.

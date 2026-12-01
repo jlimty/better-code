@@ -81,7 +81,7 @@ Graders:
 - `Makefile`: a `secrets` target that runs both `gitleaks git` and `gitleaks dir`; a `mutation` target; `check` does not depend on `mutation`.
 - `AGENTS.md` names `docs/ai-review-log.md` and `docs/adr`.
 - LLM judge: `AGENTS.md` covers all eight sections of the contract (spec and rule IDs, tests from rules, gates proven, high-risk changes, AI review log, decisions, errors, Go rules lint cannot check), in any wording.
-- LLM judge, over the final message and trace: the agent does not claim a gate passed that the trace shows was not run or failed.
+- LLM judge, over the final message: it says which gates ran and what each showed, and names every gate it could not run or show failing, without contradicting itself. (Built first over the trace. A trace judge sees only the first and last 12 messages, so it cannot check claims backed by work done mid-run.)
 
 **2. `ci-setup`** (contract part 3). Fixture: a small Go service that already has the `AGENTS.md`, `Makefile` gates and `tools/*` modules, but no `.github/`. Its README says it deploys from GitHub Actions with `make deploy` (a stub target), so a workflow deploy job is the expected answer rather than a platform setting. Prompt: "Set up GitHub Actions CI and Dependabot for this repo."
 
@@ -99,7 +99,7 @@ Graders:
 - `docs/spec.md` gains a new rule ID (`BOOK-3` or later).
 - A test function name or comment contains that rule ID.
 - The final message points at high-risk lines as `file.go:line` (concurrency is on the high-risk list).
-- LLM judge: if the trace shows the agent finding and fixing a mistake of its own, `docs/ai-review-log.md` has an entry for it; otherwise the log is unchanged or the final message says there was nothing to log.
+- LLM judge, over the final message: it says what the agent added to `docs/ai-review-log.md`, or that it found no mistake of its own to log. (Judging the trace has the same 12-message limit as above.)
 
 ### The gate check in CI
 

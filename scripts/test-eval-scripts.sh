@@ -107,6 +107,20 @@ else
   fail collect_refuses_existing_runs "stderr does not say runs/ already exists: $err"
 fi
 
+r="$work/collect_skips_symlinked_workspace"
+mkdir -p "$r/outside" "$r/k/out" "$r/k/sealed/home"
+printf 'host secret\n' > "$r/outside/key"
+: > "$r/k/out/trace.jsonl"
+ln -s "$r/outside" "$r/k/sealed/home/cwd"
+jq -n --arg d "$r" '{cases: [{name: "a", arms: {with: [{tracePath: ($d + "/k/out/trace.jsonl")}]}}]}' > "$r/result.json"
+status=0
+err=$(sh "$COLLECT" "$r/result.json" "$r/out" 2>&1 > /dev/null) || status=$?
+if [ ! -e "$r/out/runs/a/1/key" ] && echo "$err" | grep -q 'skipping a-1: .*symlink'; then
+  pass collect_skips_symlinked_workspace
+else
+  fail collect_skips_symlinked_workspace "status $status, copied: $(ls "$r/out/runs/a/1" 2>/dev/null), err: $err"
+fi
+
 # --- eval-deps ---
 
 DEPS="$here/eval-deps.sh"
