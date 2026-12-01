@@ -30,6 +30,16 @@ Following the write-a-failing-test-first approach for skills:
 
 After the shared-text restructure, step 3 was rerun with the same plain prompt. The skill loaded from its description; the run needed one scripted answer (SQLite) because another installed skill paused it to ask about storage. The resulting repository had every `AGENTS.md` section, the four contract files and a passing `make check`. Its permissions did not let it read the skill's reference files, so that rerun covers `SKILL.md` only.
 
+Steps 3 and 4, plus CI setup, are now a regression suite (see "Regression evals" below). Its first full run, on 2026-12-01, with one run per arm:
+
+| Case | With the skill | Without | Gate check in CI |
+|---|---|---|---|
+| `plain-prompt` | 1.0 | 0.09 | pass, after CI filled in the dependencies the sandbox could not fetch |
+| `ci-setup` | 1.0 | 0.57 | pass |
+| `feature-work` | 1.0 | 1.0 (the starting repo's `AGENTS.md` already carries the contract) | pass |
+
+The first gate check caught a failure that the agent could not see. A plain-prompt project's own coverage gate failed in CI (82.4% against its 85% bar) because the sandbox had no real SQLite driver to test against.
+
 ## Install
 
 Clone the repository and link the skill into your user skills folder, so edits here take effect everywhere:
@@ -54,4 +64,19 @@ make sync
 make check
 ```
 
-CI runs `make check` and fails when a skill is out of date with `shared/`. A shared change that alters what agents are told to do, rather than only its wording, means rerunning the plain-prompt test for each stable skill.
+CI runs `make check` and fails when a skill is out of date with `shared/`. A shared change that alters what agents are told to do, rather than only its wording, means running the regression evals for each stable skill.
+
+### Regression evals
+
+Before merging a change that alters what agents are told to do, run the skill's eval cases and then check the projects they produced:
+
+```sh
+make eval
+make eval-gates
+```
+
+- `make eval` runs every case in `skills/better-code-go/evals/` with `claude plugin eval`, once each and with the skill only. `EVAL_CASE=ci-setup` runs one case; `EVAL_RUNS=3` repeats each case.
+- `make eval-full` adds the no-skill baseline arm. Run it when you add or change a grader: a grader counts only once it has been seen failing, on the baseline or on a run that changes nothing.
+- `make eval-gates` runs `make check` on each project the agent built with the skill, in GitHub Actions. The eval sandbox has no network and no git, so gates cannot pass there. The gate check copies the projects to a short-lived `eval/<timestamp>` branch, fills in any Go modules and `go.sum` entries the agent could not fetch (and says which projects needed it), runs `make check`, prints a table and deletes the branch.
+
+Runs use your Claude login. On a subscription they count against your usage limits; with an API key they are billed. On 2026-12-01, a three-case `make eval-full` cost $5.75 at API prices, and `make eval` costs about two-thirds of that. Neither target runs in CI or in `make check`.
