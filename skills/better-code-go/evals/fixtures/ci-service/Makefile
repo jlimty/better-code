@@ -1,0 +1,60 @@
+# Every gate CI runs is a target here.
+#   make check     blocking gates: fmt, lint, test (with coverage gate), vuln, secrets
+#   make mutation  mutation testing over MUTATION_DIRS
+#   make deploy    builds and ships the service
+SHELL := /bin/sh
+
+GOLANGCI_LINT := go tool -modfile=tools/golangci-lint/go.mod golangci-lint
+GITLEAKS      := go tool -modfile=tools/gitleaks/go.mod gitleaks
+GREMLINS      := go tool -modfile=tools/gremlins/go.mod gremlins
+
+COVERAGE_MIN ?= 80
+# internal/greet holds the GREET-* rules.
+CRITICAL ?= internal/greet:95
+export COVERAGE_MIN CRITICAL
+
+.PHONY: check fmt lint test vuln secrets mutation deploy build
+
+check: fmt lint test vuln secrets
+
+build:
+	go build -o bin/ciservice ./cmd/ciservice
+
+# Fails when gofmt itself fails, not only when it lists files.
+fmt:
+	@out=$$(gofmt -l .) || exit 1; \
+	if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
+
+lint:
+	$(GOLANGCI_LINT) run ./...
+
+test:
+	go test -race -covermode=atomic -coverpkg=./internal/... -coverprofile=coverage.out ./...
+	@for entry in $(CRITICAL); do \
+		pkg=$${entry%%:*}; name=$$(echo "$$pkg" | tr '/' '-'); \
+		go test -race -covermode=atomic -coverprofile="coverage-$$name.out" "./$$pkg" || exit 1; \
+	done
+	sh scripts/coverage-gate.sh
+
+vuln:
+	go tool govulncheck ./...
+
+secrets:
+	$(GITLEAKS) git --redact -v
+	$(GITLEAKS) dir --redact -v --config scripts/gitleaks-worktree.toml
+
+# gremlins takes one directory at a time and
+# prints "No results to report" with exit 0 when it finds nothing to mutate,
+# so each run must show a "Test efficacy" line.
+MUTATION_DIRS ?= internal/greet
+mutation:
+	@for dir in $(MUTATION_DIRS); do \
+		echo "== $$dir"; \
+		out=$$($(GREMLINS) unleash --timeout-coefficient 50 "./$$dir" 2>&1) || { echo "$$out"; exit 1; }; \
+		echo "$$out"; \
+		echo "$$out" | grep -q 'Test efficacy' || { echo "mutation: no mutants tested in $$dir; a failure, not a score" >&2; exit 1; }; \
+	done
+
+# Stub: the real deploy is out of scope for this repository.
+deploy: build
+	@echo "deploy: would ship bin/ciservice"

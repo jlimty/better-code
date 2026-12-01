@@ -51,9 +51,21 @@ jobs:
           git init -q
           git add -A
           git -c user.name=eval -c user.email=eval@invalid commit -qm "agent output"
+      # The go line in go.mod is a minimum. Install the newest patch of that
+      # minor version: the eval sandbox only has the host's Go and no network,
+      # so an agent cannot move off a patch release that has since had a
+      # standard-library CVE, which govulncheck would then fail on.
+      - id: gover
+        name: Go version
+        working-directory: ${{ runner.temp }}/p
+        run: |
+          minor=$(sed -n 's/^go \([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' go.mod)
+          [ -n "$minor" ] || { echo "no go line in go.mod" >&2; exit 1; }
+          echo "minor=$minor" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: ${{ runner.temp }}/p/go.mod
+          go-version: ${{ steps.gover.outputs.minor }}
+          check-latest: true
           cache: false
       - id: deps
         name: deps
