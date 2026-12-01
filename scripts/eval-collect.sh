@@ -1,0 +1,61 @@
+#!/bin/sh
+# Copies the projects agents built in an eval's with-skill arm out of the
+# directories `claude plugin eval --keep-temp` kept.
+#
+#   sh scripts/eval-collect.sh RESULT_JSON OUT_DIR
+#
+# RESULT_JSON is the eval's --json output. For case C, with-skill run i
+# (1-based), the agent's workspace is <kept>/sealed/home/cwd, where <kept> is
+# two levels above the run's tracePath. It is copied to OUT_DIR/runs/C/i/
+# without any .git directories, and OUT_DIR/runs/manifest.json lists every
+# copy as {"id": "C-i", "path": "runs/C/i"}.
+#
+# Nothing from a workspace is run, sourced or entered: it is agent-written
+# code, and runs only on CI runners (see scripts/eval-push.sh).
+set -eu
+
+die() {
+  echo "eval-collect: $*" >&2
+  exit 1
+}
+
+[ $# -eq 2 ] || die "usage: eval-collect.sh RESULT_JSON OUT_DIR"
+result=$1
+out=$2
+[ -f "$result" ] || die "no such file: $result"
+[ ! -e "$out/runs" ] || die "$out/runs already exists"
+mkdir -p "$out/runs"
+
+list=$(mktemp)
+trap 'rm -f "$list"' EXIT
+jq -r '.cases[] | .name as $c | (.arms.with // []) | to_entries[]
+  | [$c, (.key + 1 | tostring), (.value.tracePath // "")] | @tsv' "$result" > "$list"
+
+manifest='[]'
+tab=$(printf '\t')
+while IFS="$tab" read -r case run trace; do
+  id="$case-$run"
+  if [ -z "$trace" ]; then
+    echo "eval-collect: skipping $id: the run has no trace (it errored or timed out)" >&2
+    continue
+  fi
+  kept=$(dirname "$(dirname "$trace")")
+  if [ -d "$kept/sealed" ] && [ ! -r "$kept/sealed" ]; then
+    # The documented way to open a kept directory.
+    chmod 700 "$kept" "$kept/sealed"
+  fi
+  ws="$kept/sealed/home/cwd"
+  if [ ! -d "$ws" ]; then
+    echo "eval-collect: skipping $id: no workspace at $ws" >&2
+    continue
+  fi
+  dest="$out/runs/$case/$run"
+  mkdir -p "$dest"
+  cp -R "$ws/." "$dest/"
+  find "$dest" -name .git -prune -exec rm -rf {} +
+  manifest=$(printf '%s' "$manifest" | jq -c --arg id "$id" --arg p "runs/$case/$run" '. + [{id: $id, path: $p}]')
+done < "$list"
+
+[ "$manifest" != '[]' ] || die "nothing collected from $result"
+printf '%s\n' "$manifest" > "$out/runs/manifest.json"
+echo "eval-collect: $(printf '%s' "$manifest" | jq length) projects in $out/runs"

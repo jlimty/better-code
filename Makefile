@@ -1,9 +1,33 @@
-# Repo gates: the sync tests, then drift between shared/ and the skills.
-.PHONY: check sync
+# Repo gates: the sync and eval-script tests, then drift between shared/ and the skills.
+#   make check      repo gates (CI runs this)
+#   make eval       regression evals, no baseline arm (manual; uses your Claude login)
+#   make eval-full  the same with the no-skill baseline arm, for new or changed graders
+.PHONY: check sync eval eval-full
 
 check:
 	sh scripts/test-sync-shared.sh
+	sh scripts/test-eval-scripts.sh
 	sh scripts/sync-shared.sh --check
 
 sync:
 	sh scripts/sync-shared.sh
+
+EVAL_SKILL  ?= skills/better-code-go
+EVAL_RUNS   ?= 1
+EVAL_CASE   ?= *
+EVAL_RESULT ?= $(EVAL_SKILL)/evals/results/latest.json
+# WebFetch domain grants open these hosts to the sandbox's shell commands, so
+# the agent can resolve Go modules itself.
+EVAL_FLAGS = --scaffold \
+	--allow-tools Bash Write Edit 'WebFetch(domain:proxy.golang.org)' 'WebFetch(domain:sum.golang.org)' \
+	--keep-temp --no-publish --trust-plugin \
+	--runs $(EVAL_RUNS) -j 3 --max-cost-usd 30 \
+	--case '$(EVAL_CASE)' --json $(EVAL_RESULT)
+
+eval:
+	mkdir -p $(dir $(EVAL_RESULT))
+	claude plugin eval $(EVAL_SKILL) --ablation none $(EVAL_FLAGS)
+
+eval-full:
+	mkdir -p $(dir $(EVAL_RESULT))
+	claude plugin eval $(EVAL_SKILL) --ablation with-without $(EVAL_FLAGS)
