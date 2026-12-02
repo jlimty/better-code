@@ -1,8 +1,17 @@
 #!/bin/sh
-# Fills the run's npm cache with the tools the skill tells agents to install, so
-# an agent in the offline sandbox can still `npm install --save-dev eslint ...`
-# and run its own lint, type, test and coverage gates. Without this it can
-# install nothing and never sees its lint findings until the CI gate check.
+# Makes npm runnable in the eval sandbox and fills the run's npm cache with the
+# tools the skill tells agents to install, so an agent there can still
+# `npm install --save-dev eslint ...` offline and run its own lint, type, test
+# and coverage gates. Without this it can install nothing and never sees its
+# lint findings until the CI gate check.
+#
+# npm itself: the sandbox passes the operator's PATH through but cannot read
+# outside it, and a Node install's `bin/npm` is a symlink into
+# `lib/node_modules/npm`, which the sandbox refuses ("Cannot find module").
+# So this copies the operator's npm into <home>/.local/lib/npm, writes `npm`
+# and `npx` shims to <home>/.local/bin, and puts that first on PATH through the
+# run's own shell rc files (the agent's shell starts from <home>). Checked with
+# a probe case: `command -v npm` is the shim and `npm -v` runs.
 #
 #   sh seed-npm-cache.sh      (from a case's scaffold, in the run's workspace)
 #
@@ -56,8 +65,20 @@ if [ -f "$ws/package-lock.json" ]; then
   (cd "$tmp/ws" && npm ci --loglevel=error > /dev/null)
 fi
 
+npm_dir=$(npm root -g)/npm
+[ -f "$npm_dir/bin/npm-cli.js" ] || { echo "seed-npm-cache: no npm at $npm_dir" >&2; exit 1; }
+mkdir -p "$home/.local/lib" "$home/.local/bin"
+cp -R "$npm_dir" "$home/.local/lib/npm"
+for tool in npm npx; do
+  printf '#!/bin/sh\nexec node "%s/.local/lib/npm/bin/%s-cli.js" "$@"\n' "$home" "$tool" > "$home/.local/bin/$tool"
+  chmod +x "$home/.local/bin/$tool"
+done
+for rc in .zshenv .zshrc .bashrc .bash_profile .profile; do
+  printf 'export PATH="%s/.local/bin:$PATH"\n' "$home" >> "$home/$rc"
+done
+
 # The sandbox blocks the network without telling npm, which then retries and
 # times out instead of reading the cache. The real host is offline, so say so
 # in the run's user-level npm config (outside the workspace, never collected).
 printf 'offline=true\naudit=false\nfund=false\nupdate-notifier=false\n' > "$home/.npmrc"
-echo "seed-npm-cache: seeded $npm_config_cache; npm is offline in this run"
+echo "seed-npm-cache: npm $(node "$home/.local/lib/npm/bin/npm-cli.js" -v) in $home/.local/bin; seeded $npm_config_cache; npm is offline in this run"

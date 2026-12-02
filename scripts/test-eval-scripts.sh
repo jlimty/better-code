@@ -294,11 +294,13 @@ else
   fail deps_formats_ruff_project "status $status, uv calls: $(cat "$LOG") stdout: $stdout err: $err"
 fi
 
-# TypeScript projects: a fake npm. FAKE_NPM_WRITES makes it write package-lock.json.
+# TypeScript projects: a fake npm. `npm ls` exits FAKE_NPM_LS (default 1, a stale
+# lock); FAKE_NPM_WRITES makes `npm install` write package-lock.json.
 cat > "$work/bin/npm" <<'NPM'
 #!/bin/sh
 echo "$(pwd -P) $*" >> "$LOG"
-if [ -n "${FAKE_NPM_WRITES:-}" ]; then echo '{"lockfileVersion": 3}' > package-lock.json; fi
+case "$1" in ls) exit "${FAKE_NPM_LS:-1}" ;; esac
+if [ -n "${FAKE_NPM_WRITES:-}" ]; then echo '{"lockfileVersion": 3, "relocked": true}' > package-lock.json; fi
 exit 0
 NPM
 chmod +x "$work/bin/npm"
@@ -329,13 +331,31 @@ else
 fi
 
 p=$(ts_project deps_keeps_current_npm_lock lock)
+FAKE_NPM_LS=0
+export FAKE_NPM_LS
+FAKE_NPM_WRITES=1
+export FAKE_NPM_WRITES
 run_deps "$p"
+unset FAKE_NPM_LS FAKE_NPM_WRITES
 P=$(cd "$p" && pwd -P)
-if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$P install --package-lock-only --ignore-scripts --no-audit --no-fund" ] \
+if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$P ls --package-lock-only --all" ] \
   && echo "$stdout" | grep -qx 'changed=false'; then
   pass deps_keeps_current_npm_lock
 else
   fail deps_keeps_current_npm_lock "status $status, npm calls: $(cat "$LOG") stdout: $stdout err: $err"
+fi
+
+p=$(ts_project deps_relocks_stale_npm_lock lock)
+FAKE_NPM_WRITES=1
+export FAKE_NPM_WRITES
+run_deps "$p"
+unset FAKE_NPM_WRITES
+P=$(cd "$p" && pwd -P)
+want=$(printf '%s ls --package-lock-only --all\n%s install --package-lock-only --ignore-scripts --no-audit --no-fund' "$P" "$P")
+if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$want" ] && echo "$stdout" | grep -qx 'changed=true'; then
+  pass deps_relocks_stale_npm_lock
+else
+  fail deps_relocks_stale_npm_lock "status $status, npm calls: $(cat "$LOG") stdout: $stdout err: $err"
 fi
 
 # --- eval-report ---

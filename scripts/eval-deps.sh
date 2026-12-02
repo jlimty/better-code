@@ -16,7 +16,8 @@
 #      then `ruff format .` when ruff is a dependency (the sandbox cannot
 #      install it, so the agent could not format);
 #   4. for a TypeScript project (package.json), runs
-#      `npm install --package-lock-only --ignore-scripts`: the sandbox's npm
+#      `npm install --package-lock-only --ignore-scripts` unless
+#      package-lock.json exists and `npm ls --package-lock-only` accepts it: the sandbox's npm
 #      cache holds only the seeded tools, so an agent there may leave no
 #      package-lock.json, or one that misses a runtime dependency it could not
 #      install. Nothing is installed and no script of the project runs;
@@ -76,8 +77,14 @@ if [ -f pyproject.toml ]; then
 fi
 
 if [ -f package.json ]; then
-  echo "eval-deps: npm install --package-lock-only --ignore-scripts"
-  npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+  # Only a missing or stale lock is rewritten: a newer npm reformats a current
+  # lock wholesale, which would mark a clean project as filled in.
+  if [ -f package-lock.json ] && npm ls --package-lock-only --all > /dev/null 2>&1; then
+    echo "eval-deps: package-lock.json is current"
+  else
+    echo "eval-deps: npm install --package-lock-only --ignore-scripts"
+    npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+  fi
 fi
 
 if [ -f Makefile ]; then

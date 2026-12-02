@@ -10,8 +10,9 @@ Each skill adds only what an agent leaves out by default. Agents already write i
 |---|---|---|
 | [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools: repository setup, quality gates, CI/CD and `AGENTS.md` | stable |
 | [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest): repository setup, quality gates, CI/CD and `AGENTS.md` | stable |
+| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, TypeScript 6.0, ESLint with typescript-eslint, Vitest, StrykerJS): repository setup, quality gates, CI/CD and `AGENTS.md` | stable |
 
-TypeScript is next, as a stable skill reviewed by a maintainer fluent in it. Rust, Java/Kotlin and C# will follow as experimental skills until someone fluent reviews them.
+Rust, Java/Kotlin and C# will follow as experimental skills until someone fluent reviews them.
 
 ## What `better-code-go` adds
 
@@ -36,6 +37,24 @@ TypeScript is next, as a stable skill reviewed by a maintainer fluent in it. Rus
 - **Mutation testing**: report-only mutmut, run under a far-off time zone, with one worker, and with a check that fails a run that tested no mutants.
 - **CI/CD**: one job per gate, named required checks, a report-only mutation job, deploys gated on every required check. Tools are pinned through `uv.lock`, with uv itself pinned, and Dependabot covers `uv`, `docker` and `github-actions`.
 - **Templates**: the critical-coverage script, the gitleaks working-tree config and Dockerfile, the AI review log, and an ADR.
+
+## What `better-code-typescript` adds
+
+- **`AGENTS.md` sections**: the same shared contract, plus a TypeScript Errors rule (every promise awaited or handled, every `catch` binds and uses its error) and TypeScript rules that lint cannot check:
+  - concurrency rules are held by the database, and their tests race against the real engine, 20 times; PGlite, SQLite `:memory:` or a mock has one connection and cannot race;
+  - an intentional fallback names the expected case and keeps the error;
+  - there is no usable default secret in example config, docs or fixtures;
+  - data crossing a boundary is parsed with a schema, never asserted with `as`.
+- **TypeScript 6.0, not 7**: typescript-eslint supports only `<6.1`, and its type-aware rules are the error-handling gate. An ADR records the choice, and Dependabot ignores TypeScript majors until that changes.
+- **Gates in `npm run check`**:
+  - ESLint with typescript-eslint `strictTypeChecked` plus rules against the unbound `catch`, the unused caught error, `.catch(() => …)` and a rethrow without `{ cause }`. It flags all 10 error-handling shapes from the baseline probe, where Biome flags 2;
+  - secrets scanning (the gitleaks container pinned by digest, over history and working tree, through `scripts/secrets.sh`; it needs Docker and fails without it);
+  - `npm audit` over production dependencies at `moderate` and the whole tree at `high`, plus `npm audit signatures`;
+  - critical-module coverage measured from each module's own tests;
+  - `test:race`, which runs the concurrency tests 20 times and fails without a real database.
+- **Mutation testing**: report-only StrykerJS with one worker, and a report script that fails a run that tested no mutants.
+- **CI/CD**: one job per gate, named required checks, a report-only mutation job, deploys gated on every required check. Tools are exact versions in `package-lock.json`, installed with `npm ci` and install scripts off; Node comes from `.nvmrc`; Dependabot covers `npm`, `docker` and `github-actions`.
+- **Templates**: the ESLint config, the critical-coverage and mutation-report scripts, the secrets script, the gitleaks working-tree config and Dockerfile, the AI review log, and an ADR.
 
 ## How `better-code-go` was tested
 
@@ -126,6 +145,25 @@ Earlier single seeded runs on 2026-12-02 (before `EVAL_RUNS=3`): `plain-prompt` 
   It could not install ruff in the sandbox, so it never saw these. The skill was not changed. With the cache seeded, both reruns' agents ran `ruff check`, `mypy`, `pytest` and `make check` themselves, and their projects passed with nothing filled in.
 - **feature-work, first seeded run:** the agent added `tzdata` but could not relock offline, because a synced cache has wheels but not index pages. It used `--frozen` and left `uv.lock` stale, and CI relocked it. The seed now re-resolves a copy of the fixture's lock, and the second run's agent relocked itself.
 
+## How `better-code-typescript` was tested
+
+The same four steps, on 2026-12-02, as Python's: `claude -p` in an empty folder on the same model, with only the skill under test available. Unlike the Python runs, the agents worked inside Claude Code's macOS sandbox: writes only to their own folder, network only to npm and GitHub, and no git, PostgreSQL or Docker. Nothing an agent wrote ran on the maintainer's machine. Each project's gates, and the probes that planted tokens or removed guards, ran in GitHub Actions on a short-lived `eval/*` branch. The full records are in `docs/superpowers/baselines/`.
+
+| Step | Prompt | Result |
+|---|---|---|
+| [1. Baseline, no skill](docs/superpowers/baselines/2026-12-02-typescript-baseline.md) | Explicit setup of a room-booking service; plain "team to-do list API" | Solid code in the explicit run, whose overlap design held 20 of 20 races in CI, but none of the shared contract and no secrets scan. The plain run had no git, lint or CI. Real mistakes: concurrency verified only on single-connection PGlite; TypeScript 7 chosen, which drops type-aware lint (Biome caught 2 of 10 error-handling shapes); a placeholder API key in `.env.example` that the server accepted; untested input limits in both runs |
+| [2. Skill, explicit prompt](docs/superpowers/baselines/2026-12-02-typescript-step2.md) | The same booking prompt | The skill loaded from its description, and every baseline gap closed. In CI every gate job passed. `npm run secrets` caught a working-tree and a history-only token. Removing the row lock or the constraint failed `test:race`. Mutation killed 72 of 76 |
+| [3. Skill, plain prompt](docs/superpowers/baselines/2026-12-02-typescript-step3.md) | "Build a TypeScript REST API for a team to-do list" | The skill loaded with no pointer in `CLAUDE.md`, and the whole contract was applied. Its concurrency tests race worker threads on a SQLite file. Every job of its own CI passed; mutation killed 108 of 111 |
+| [4. Feature work in the generated repository](docs/superpowers/baselines/2026-12-02-typescript-step4.md) | Add an 8-hour daily limit per room in Europe/London, concurrency-safe | Rules before code, tests named after rules, high-risk lines flagged, and its own mistake logged. Disabling the limit or removing the room lock made the tests fail. One new test passed on PGlite in the sandbox but fails on PostgreSQL 18 in CI |
+
+Building the skill found four things:
+- **TypeScript 7 and typescript-eslint don't mix.** typescript-eslint supports TypeScript `<6.1`, and both baseline agents installed 7.0.2.
+- **A whole-tree `npm audit` at `moderate` fails on a fresh install**, because of Stryker's own dependencies (`minimatch`, with no fix). The skill audits production at `moderate` and the whole tree at `high`.
+- **Vitest file filters are substrings.** A crashed Stryker run's `.stryker-tmp/` copies ran alongside the real test file, so the critical-coverage script now checks exactly which files ran.
+- **The first ESLint template failed when `tsconfig.json` includes `vitest.config.ts`.** Step 2's run found it, and the template now uses plain `projectService`.
+
+<!-- typescript-eval-results -->
+
 ## Install
 
 Clone the repository and link the skills you want into your user skills folder, so edits here take effect everywhere:
@@ -134,9 +172,10 @@ Clone the repository and link the skills you want into your user skills folder, 
 git clone https://github.com/jlimty/better-code.git ~/GitHub/better-code
 ln -s ~/GitHub/better-code/skills/better-code-go ~/.claude/skills/better-code-go
 ln -s ~/GitHub/better-code/skills/better-code-python ~/.claude/skills/better-code-python
+ln -s ~/GitHub/better-code/skills/better-code-typescript ~/.claude/skills/better-code-typescript
 ```
 
-Claude Code loads a skill when a task matches its description, for example starting a Go or Python project or setting up its CI. To use it explicitly, ask for it by name.
+Claude Code loads a skill when a task matches its description, for example starting a Go, Python or TypeScript project or setting up its CI. To use it explicitly, ask for it by name.
 
 ## Changing a skill
 
@@ -162,8 +201,13 @@ make eval
 make eval-gates
 ```
 
-- `make eval` runs every case in `skills/better-code-go/evals/` with `claude plugin eval`, once each and with the skill only. `EVAL_SKILL=skills/better-code-python` runs the Python cases instead (pass the same `EVAL_SKILL` to `make eval-gates`). `EVAL_CASE=ci-setup` runs one case; `EVAL_RUNS=3` repeats each case.
+- `make eval` runs every case in `skills/better-code-go/evals/` with `claude plugin eval`, once each and with the skill only. `EVAL_SKILL=skills/better-code-python` or `EVAL_SKILL=skills/better-code-typescript` runs that skill's cases instead (pass the same `EVAL_SKILL` to `make eval-gates`). `EVAL_CASE=ci-setup` runs one case; `EVAL_RUNS=3` repeats each case.
 - `make eval-full` adds the no-skill baseline arm. Run it when you add or change a grader: a grader counts only once it has been seen failing, on the baseline or on a run that changes nothing.
-- `make eval-gates` runs `make check` on each project the agent built with the skill, in GitHub Actions. The eval sandbox has no network and no git, so gates cannot pass there. The gate check copies the projects to a short-lived `eval/<timestamp>` branch. It fills in what the sandbox kept the agent from doing (Go modules and `go.sum` entries; for Python, `uv.lock` and `ruff format`, which seeded Python runs usually do themselves) and says which projects needed it. Then it runs `make check`, with a PostgreSQL service available, prints a table and deletes the branch.
+- `make eval-gates` runs the check command (`make check`, or `npm ci` and `npm run check` for TypeScript) on each project the agent built with the skill, in GitHub Actions. The eval sandbox has no network and no git, so gates cannot pass there. The gate check copies the projects to a short-lived `eval/<timestamp>` branch. It fills in what the sandbox kept the agent from doing and says which projects needed it:
+  - for Go, modules and `go.sum` entries;
+  - for Python, `uv.lock` and `ruff format`, which seeded Python runs usually do themselves;
+  - for TypeScript, `package-lock.json` (`npm install --package-lock-only --ignore-scripts`), for runtime packages the offline cache did not hold.
+
+  Then it runs the check, with a PostgreSQL service available (and `DATABASE_URL` set for TypeScript projects that depend on `pg`), prints a table and deletes the branch.
 
 You need `jq`, and `gh` logged in with push access to this repository (`make eval-gates` pushes a commit that contains a workflow file, so the credential needs the `workflow` scope). Runs use your Claude login. On a subscription they count against your usage limits; with an API key they are billed. On 2026-12-01, a three-case `make eval-full` cost $5.75 at API prices, and `make eval` costs about two-thirds of that. Neither target runs in CI or in `make check`.
