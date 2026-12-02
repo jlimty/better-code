@@ -39,6 +39,11 @@ home=$(cd .. && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export npm_config_cache="$home/.npm"
+# The eval harness runs scaffolds with NODE_ENV=production, which makes npm
+# omit devDependencies: the tools below would resolve but never be fetched.
+unset NODE_ENV
+export npm_config_include=dev
+export npm_config_omit=
 export npm_config_ignore_scripts=true
 export npm_config_audit=false
 export npm_config_fund=false
