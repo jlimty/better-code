@@ -88,7 +88,7 @@ Graders:
 Graders:
 - A workflow lists the required checks in its header comment or in `AGENTS.md`.
 - A mutation job uses `continue-on-error`.
-- A deploy job `needs:` every other blocking job and runs only on `main`.
+- A deploy job `needs:` every other blocking job and runs only on `main`. Changed 2026-12-02: since `make deploy` is a stub, a workflow comment that states this gating for a future job also passes, because a job wired to a stub looks like gating while doing nothing.
 - The required jobs have no `name:` key.
 - `.github/dependabot.yml` covers `gomod` at `/`, `/tools/*` (or each tool directory), and `github-actions`.
 - No step downloads a release binary (`curl`/`wget` against `github.com/.../releases`).
