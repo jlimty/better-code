@@ -1,4 +1,5 @@
-# Eval gate check: runs `make check` on each Go or Python project an agent built in a
+# Eval gate check: runs the check command (`make check`, or `npm run check` for
+# TypeScript) on each Go, Python or TypeScript project an agent built in a
 # `claude plugin eval` run. scripts/eval-push.sh pushes the projects, with
 # this file and scripts/eval-deps.sh, to a short-lived eval/<timestamp>
 # branch, reads the result and deletes the branch. Not a required check.
@@ -38,8 +39,8 @@ jobs:
         include: ${{ fromJSON(needs.list.outputs.projects) }}
     env:
       PROJECT: ${{ matrix.path }}
-    # For Python projects that test against PostgreSQL (the default
-    # postgres:postgres@localhost:5432 the booking fixture expects). Go
+    # For Python and TypeScript projects that test against PostgreSQL (the
+    # default postgres:postgres@localhost:5432 the booking fixtures expect). Go
     # projects ignore it.
     services:
       postgres:
@@ -72,7 +73,8 @@ jobs:
         run: |
           if [ -f go.mod ]; then lang=go
           elif [ -f pyproject.toml ]; then lang=python
-          else echo "neither go.mod nor pyproject.toml" >&2; exit 1
+          elif [ -f package.json ]; then lang=typescript
+          else echo "no go.mod, pyproject.toml or package.json" >&2; exit 1
           fi
           echo "lang=$lang" | tee -a "$GITHUB_OUTPUT"
       # The go line in go.mod is a minimum. Install the newest patch of that
@@ -107,6 +109,19 @@ jobs:
         if: steps.lang.outputs.lang == 'python'
         with:
           version: ${{ steps.uvver.outputs.version }}
+      # Node at the version the project pins in .nvmrc, so the project's own pin
+      # decides; projects without one get the current LTS.
+      - id: nodever
+        name: Node version
+        if: steps.lang.outputs.lang == 'typescript'
+        working-directory: ${{ runner.temp }}/p
+        run: |
+          v=$(tr -d '[:space:]v' < .nvmrc 2>/dev/null || true)
+          echo "version=${v:-24}" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.lang.outputs.lang == 'typescript'
+        with:
+          node-version: ${{ steps.nodever.outputs.version }}
       - id: deps
         name: deps
         working-directory: ${{ runner.temp }}/p
@@ -116,5 +131,18 @@ jobs:
         working-directory: ${{ runner.temp }}/p
         run: git status --short
       - name: make check
+        if: steps.lang.outputs.lang != 'typescript'
         working-directory: ${{ runner.temp }}/p
         run: make check
+      # npm ci installs from the lock; DATABASE_URL points at the service above
+      # unless the project's own environment says otherwise, and only for a
+      # project that depends on a PostgreSQL client.
+      - name: npm run check
+        if: steps.lang.outputs.lang == 'typescript'
+        working-directory: ${{ runner.temp }}/p
+        run: |
+          npm ci
+          if [ -z "${DATABASE_URL:-}" ] && grep -qE '"(pg|postgres)"[[:space:]]*:' package.json; then
+            export DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres
+          fi
+          npm run check

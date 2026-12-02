@@ -1,6 +1,7 @@
 #!/bin/sh
-# Fills in the Go dependencies an eval sandbox kept an agent from fetching,
-# before the CI gate check runs `make check` on the agent's project.
+# Fills in the dependencies an eval sandbox kept an agent from fetching, before
+# the CI gate check runs the agent's check command (`make check`, or
+# `npm run check` for a TypeScript project).
 #
 #   sh eval-deps.sh        (run with the project as the working directory)
 #
@@ -14,9 +15,14 @@
 #      cannot resolve, so agents there often leave no lock or a stale one),
 #      then `ruff format .` when ruff is a dependency (the sandbox cannot
 #      install it, so the agent could not format);
-#   4. fails if the Makefile names a tools/<x>/go.mod that still does not
+#   4. for a TypeScript project (package.json), runs
+#      `npm install --package-lock-only --ignore-scripts`: the sandbox's npm
+#      cache holds only the seeded tools, so an agent there may leave no
+#      package-lock.json, or one that misses a runtime dependency it could not
+#      install. Nothing is installed and no script of the project runs;
+#   5. fails if the Makefile names a tools/<x>/go.mod that still does not
 #      exist: CI does not invent tool pins;
-#   5. prints changed=true (with a diff stat) or changed=false, and appends
+#   6. prints changed=true (with a diff stat) or changed=false, and appends
 #      the same line to $GITHUB_OUTPUT when it is set.
 #
 # Runs only on CI runners: the project is agent-written code.
@@ -67,6 +73,11 @@ if [ -f pyproject.toml ]; then
     uv sync --no-install-project --no-build
     uv run --no-sync ruff format .
   fi
+fi
+
+if [ -f package.json ]; then
+  echo "eval-deps: npm install --package-lock-only --ignore-scripts"
+  npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 fi
 
 if [ -f Makefile ]; then

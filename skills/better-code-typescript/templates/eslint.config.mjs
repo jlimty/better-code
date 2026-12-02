@@ -12,7 +12,8 @@ export default defineConfig(
 	{
 		languageOptions: {
 			parserOptions: {
-				projectService: { allowDefaultProject: ["*.config.*", "scripts/*.mjs"] },
+				// Every .ts file ESLint sees (vitest.config.ts too) must be in tsconfig.json's "include".
+				projectService: true,
 				tsconfigRootDir: import.meta.dirname,
 			},
 		},

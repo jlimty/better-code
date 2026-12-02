@@ -294,6 +294,50 @@ else
   fail deps_formats_ruff_project "status $status, uv calls: $(cat "$LOG") stdout: $stdout err: $err"
 fi
 
+# TypeScript projects: a fake npm. FAKE_NPM_WRITES makes it write package-lock.json.
+cat > "$work/bin/npm" <<'NPM'
+#!/bin/sh
+echo "$(pwd -P) $*" >> "$LOG"
+if [ -n "${FAKE_NPM_WRITES:-}" ]; then echo '{"lockfileVersion": 3}' > package-lock.json; fi
+exit 0
+NPM
+chmod +x "$work/bin/npm"
+
+# ts_project NAME [LOCK]: a git repo with a package.json, and a package-lock.json when LOCK is set.
+ts_project() {
+  d="$work/$1/proj"
+  mkdir -p "$d"
+  printf '{"name": "p", "private": true}\n' > "$d/package.json"
+  [ -z "${2:-}" ] || printf '{"lockfileVersion": 3}\n' > "$d/package-lock.json"
+  git -C "$d" init -q
+  git -C "$d" add -A
+  git -C "$d" -c user.name=t -c user.email=t@invalid commit -qm fixture
+  echo "$d"
+}
+
+p=$(ts_project deps_locks_npm_project)
+FAKE_NPM_WRITES=1
+export FAKE_NPM_WRITES
+run_deps "$p"
+unset FAKE_NPM_WRITES
+P=$(cd "$p" && pwd -P)
+if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$P install --package-lock-only --ignore-scripts --no-audit --no-fund" ] \
+  && [ -f "$p/package-lock.json" ] && echo "$stdout" | grep -qx 'changed=true'; then
+  pass deps_locks_npm_project
+else
+  fail deps_locks_npm_project "status $status, npm calls: $(cat "$LOG") stdout: $stdout err: $err"
+fi
+
+p=$(ts_project deps_keeps_current_npm_lock lock)
+run_deps "$p"
+P=$(cd "$p" && pwd -P)
+if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$P install --package-lock-only --ignore-scripts --no-audit --no-fund" ] \
+  && echo "$stdout" | grep -qx 'changed=false'; then
+  pass deps_keeps_current_npm_lock
+else
+  fail deps_keeps_current_npm_lock "status $status, npm calls: $(cat "$LOG") stdout: $stdout err: $err"
+fi
+
 # --- eval-report ---
 
 REPORT="$here/eval-report.sh"
