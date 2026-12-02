@@ -1,0 +1,28 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      lint:
+        patterns: ["eslint", "@eslint/*", "typescript-eslint"]
+      test:
+        patterns: ["vitest", "@vitest/*", "@stryker-mutator/*"]
+    ignore:
+      # TypeScript 7 drops typescript-eslint's type-aware rules (it supports <6.1).
+      # Remove this once typescript-eslint supports 7; see docs/adr/0001.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: docker
+    directory: /tools/gitleaks # the pinned gitleaks digest
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directory: / # the service image's Node base
+    schedule: { interval: weekly }
+  - package-ecosystem: docker-compose
+    directory: / # the local PostgreSQL image
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

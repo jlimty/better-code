@@ -1,0 +1,14 @@
+# Local PostgreSQL for development and tests: `docker compose up -d db`.
+# POSTGRES_PASSWORD comes from .env; there is no default (see .env.example).
+services:
+  db:
+    image: postgres:18.4@sha256:a02db8cac496f15b094798a38254f14d6e00741f709360e5e00bb6668ea31636
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "--username", "postgres"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
