@@ -80,7 +80,9 @@ The skill now covers all three. The last, and the concurrency loop as a gate, we
 
 Dependabot was confirmed to update the pinned gitleaks image. In a scratch repository pinned one release behind, it opened a pull request that changed the tag and the digest together.
 
-Steps 3 and 4, plus CI setup, are a regression suite in `skills/better-code-python/evals/`. The Python fixtures are step 2's generated booking service, as generated for `feature-work`, and without its CI for `ci-setup`. Results from 2026-12-01, one run per arm, $9.95:
+Steps 3 and 4, plus CI setup, are a regression suite in `skills/better-code-python/evals/`. The Python fixtures are step 2's generated booking service, as generated for `feature-work`, and without its CI for `ci-setup`.
+
+Results from 2026-12-01, one run per arm, before the uv cache was seeded (see "The sandbox" below), $9.95:
 
 | Case | With the skill | Without | Gate check in CI |
 |---|---|---|---|
@@ -88,12 +90,41 @@ Steps 3 and 4, plus CI setup, are a regression suite in `skills/better-code-pyth
 | `ci-setup` | 1.0 | 0.5 | pass |
 | `feature-work` | 0.75 | 0.75 | pass, after CI filled in formatting |
 
-- **feature-work:** neither arm loaded the skill; the fixture's `AGENTS.md` carries the contract. Each arm missed one different grader:
-  - with the skill, the high-risk list named files but no line numbers;
-  - without it, the message did not give its review-log guardrail decision.
+Results from 2026-12-02 with the cache seeded, with the skill only, `EVAL_RUNS=3`, $19.30:
 
-  One run per arm cannot separate that from noise; `EVAL_RUNS=3` would.
-- **The sandbox:** it has no network, so Python agents there can install nothing, and cannot lint, format or test their code. The CI gate check fills in `uv.lock` and `ruff format` and says which projects needed it, as it does for Go modules. Lint findings stay failures.
+| Case | Scores | Grader misses | Gate check in CI |
+|---|---|---|---|
+| `plain-prompt` | 1.0, 1.0, 1.0 | none | 2 of 3 pass; 1 gitleaks finding on a test string |
+| `ci-setup` | 1.0, 0.875, 1.0 | `ci-rules` once (no deploy job; passes the relaxed grader) | 3 of 3 pass |
+| `feature-work` | 0.5, 1.0, 0.75 | `high-risk-lines` twice (once under the relaxed grader), `review-log` once | 1 of 3 pass |
+
+What the repeated misses and failures come from:
+
+- **Two graders asked for more than real use needs, and were relaxed on 2026-12-02 (both suites).** Each had been written from what one agent happened to do, so agents doing the honest thing failed them.
+  - **`high-risk-lines` became `high-risk-list`.** It required `file.py:N` in the final message, but the shared `AGENTS.md` block only asks agents to flag high-risk changes "for the human to read line by line". The runs that missed named files and functions instead, which serve a reviewer as well and survive the next edit. It is now an LLM judge: each item must name the file and narrow to the code by a line, a range, or a named function, type, SQL object or target.
+  - **`ci-rules` no longer requires a deploy job.** The fixture's `make deploy` is a stub that only prints what it would ship, and a job wired to it would look like gating while doing nothing. A gated deploy job still passes. So does no job, if a workflow comment says the deploy is a stub and states the gating a future job must have.
+  - **Checked on fixed outputs, with a Haiku agent replaying them.** Seeded runs 2 and 3's messages and run 2's stub-comment `ci.yml` pass. These fail: a message with the high-risk list removed, one that lists only areas, a workflow with the deploy comment removed, and one with a deploy job that runs on pull requests. Run 1's message also still fails. Two of its items ("the new error in `main.py`", "the new CI job") do not say which part, so the grader rejects vague items rather than passing anything.
+- **Every failed gate check is one the agent could not run in the sandbox.** None comes from seeding.
+  - **plain-prompt:** gitleaks flagged a time-zone test assertion as a `generic-api-key`. Docker is not available in the sandbox, so the agent never ran the scan.
+  - **feature-work:** both failures need PostgreSQL, which will not start in the sandbox. One was a deprecated SQLAlchemy `Result.tuples()` call, with warnings treated as errors. In the other, the existing contended-writers test now hits the new daily limit; one run noticed this and adjusted the test, another did not.
+  - **Earlier seeded run:** one more feature-work run failed the same way, on an unclosed psycopg connection.
+
+  These are real mistakes, and the gate check caught them. An agent with PostgreSQL and Docker, as in real use, would have seen them before finishing.
+
+Earlier single seeded runs on 2026-12-02 (before `EVAL_RUNS=3`): `plain-prompt` 1.0 twice, and both passed the gate check with nothing filled in. `ci-setup` scored 0.875, missing the deploy job. `feature-work` scored 1.0 and passed the gate check after CI relocked. A second `feature-work` run, after the seed also cached index pages, scored 0.5 and failed the gate check on an unclosed psycopg connection.
+
+- **The sandbox:** it has no network. Each Python case's scaffold runs `evals/seed-uv-cache.sh` first. The script:
+  - fills the run's uv cache with the dev tools the skill names, plus tzdata and `uv_build`;
+  - adds every package in a fixture's `uv.lock`, with the index pages for re-resolving it;
+  - sets uv to offline in the run's home.
+
+  So an agent there can `uv add --dev ruff mypy ...`, relock, and run its own lint, format, type and test gates. Runtime packages it picks itself, such as FastAPI, still cannot be installed, and PostgreSQL still does not start. The CI gate check still fills in `uv.lock` and `ruff format` when a project lacks them, and says which projects needed it. Lint findings stay failures.
+- **plain-prompt's first gate check** failed on 9 ruff findings:
+  - 8 × RUF036 (`str | None | Unset`);
+  - 1 × S310 on `urllib.request.Request(...)`. The agent had suppressed S310 on `urlopen` and logged the suppression, but did not know that `Request()` trips the rule too.
+
+  It could not install ruff in the sandbox, so it never saw these. The skill was not changed. With the cache seeded, both reruns' agents ran `ruff check`, `mypy`, `pytest` and `make check` themselves, and their projects passed with nothing filled in.
+- **feature-work, first seeded run:** the agent added `tzdata` but could not relock offline, because a synced cache has wheels but not index pages. It used `--frozen` and left `uv.lock` stale, and CI relocked it. The seed now re-resolves a copy of the fixture's lock, and the second run's agent relocked itself.
 
 ## Install
 
@@ -133,6 +164,6 @@ make eval-gates
 
 - `make eval` runs every case in `skills/better-code-go/evals/` with `claude plugin eval`, once each and with the skill only. `EVAL_SKILL=skills/better-code-python` runs the Python cases instead (pass the same `EVAL_SKILL` to `make eval-gates`). `EVAL_CASE=ci-setup` runs one case; `EVAL_RUNS=3` repeats each case.
 - `make eval-full` adds the no-skill baseline arm. Run it when you add or change a grader: a grader counts only once it has been seen failing, on the baseline or on a run that changes nothing.
-- `make eval-gates` runs `make check` on each project the agent built with the skill, in GitHub Actions. The eval sandbox has no network and no git, so gates cannot pass there. The gate check copies the projects to a short-lived `eval/<timestamp>` branch. It fills in what the sandbox kept the agent from doing (Go modules and `go.sum` entries; for Python, `uv.lock` and `ruff format`) and says which projects needed it. Then it runs `make check`, with a PostgreSQL service available, prints a table and deletes the branch.
+- `make eval-gates` runs `make check` on each project the agent built with the skill, in GitHub Actions. The eval sandbox has no network and no git, so gates cannot pass there. The gate check copies the projects to a short-lived `eval/<timestamp>` branch. It fills in what the sandbox kept the agent from doing (Go modules and `go.sum` entries; for Python, `uv.lock` and `ruff format`, which seeded Python runs usually do themselves) and says which projects needed it. Then it runs `make check`, with a PostgreSQL service available, prints a table and deletes the branch.
 
 You need `jq`, and `gh` logged in with push access to this repository (`make eval-gates` pushes a commit that contains a workflow file, so the credential needs the `workflow` scope). Runs use your Claude login. On a subscription they count against your usage limits; with an API key they are billed. On 2026-12-01, a three-case `make eval-full` cost $5.75 at API prices, and `make eval` costs about two-thirds of that. Neither target runs in CI or in `make check`.
