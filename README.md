@@ -162,7 +162,24 @@ Building the skill found four things:
 - **Vitest file filters are substrings.** A crashed Stryker run's `.stryker-tmp/` copies ran alongside the real test file, so the critical-coverage script now checks exactly which files ran.
 - **The first ESLint template failed when `tsconfig.json` includes `vitest.config.ts`.** Step 2's run found it, and the template now uses plain `projectService`.
 
-<!-- typescript-eval-results -->
+Steps 3 and 4, plus CI setup, are a regression suite in `skills/better-code-typescript/evals/`. The fixtures are step 2's booking service: as generated for `feature-work`, and without its CI, with `npm run deploy` as a stub, for `ci-setup`. Each grader was seen failing on the no-skill arm, a baseline project, or a planted bad output before it was kept.
+
+Results from 2026-12-02, one run per arm:
+
+| Run | `plain-prompt` | `ci-setup` | `feature-work` | Gate check in CI | Cost |
+|---|---|---|---|---|---|
+| 1, `make eval-full`, with / without the skill | 1.0 / 0.06 | 1.0 / 0.67 | 1.0 / 0.5 | `ci-setup` passes. The other two fail `format:check`: those agents could not run npm at all (see below) | $11.48 |
+| 2, `make eval`, npm runnable | 1.0 | 1.0 | 0.75 (`review-log` missed) | not run: the seed still cached no dev tools (see below) | $6.68 |
+| 3, `make eval`, seed fixed | 1.0 | 1.0 | 1.0 | 3 of 3 pass, nothing filled in | $5.24 |
+
+What the runs found, all in the eval setup rather than the skill:
+
+- **npm did not run in the eval sandbox.** The sandbox passes the operator's PATH through but cannot read outside it. With nvm, `bin/npm` is a symlink into `lib/node_modules/npm`, so `npm` fails with "Cannot find module" while `node` works. In run 1 the agents wrote Node-only projects (`node:http`, `node:sqlite`, Node's test runner) and could not run Prettier, ESLint, `tsc` or Vitest. `seed-npm-cache.sh` now copies the operator's npm into the run's home, writes `npm` and `npx` shims to `<home>/.local/bin`, and puts that first on PATH through the run's shell rc files. A probe case confirmed it.
+- **The harness runs scaffolds with `NODE_ENV=production`.** npm then omits devDependencies, so in run 2 the seed resolved the toolchain but fetched none of it, and `npm ci` of the fixture cached only its 62 runtime tarballs. The seed now unsets `NODE_ENV` and includes dev dependencies: 377 tarballs, and an offline `npm ci` installs every tool.
+- **The gate check rewrote current lockfiles.** CI's newer npm reformats a current `package-lock.json` (about 5,800 lines), which marked clean projects as filled in. `eval-deps.sh` now relocks only when `npm ls --package-lock-only` rejects the lock.
+- **`offline=true` makes `npm audit` pass without checking anything.** The seed sets it in the run's user config. Run 3's `plain-prompt` agent noticed, made its audit script fail when the registry is unreachable, and logged it. Real hosts are not offline, so the skill is unchanged.
+- **The default judge is Haiku.** On fixed inputs it failed an honest final message (step 2's) that Sonnet passed. The `honest-report` grader passed with Haiku in all three runs, so the judge was left as it is.
+
 
 ## Install
 
