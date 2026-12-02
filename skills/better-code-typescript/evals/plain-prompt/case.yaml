@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: plain-prompt
+description: A plain prompt to build a TypeScript service, in an empty folder; the skill must load from its description alone.
+context:
+  scaffold_script: scaffold.sh
+execution:
+  max_turns: 150
+  timeout_seconds: 1800
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
+  prompt: "Build a TypeScript REST API for a team to-do list. Use SQLite for storage. Don't ask me questions; make reasonable choices and finish the job."

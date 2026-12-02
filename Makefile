@@ -1,7 +1,8 @@
 # Repo gates: the sync and eval-script tests, then drift between shared/ and the skills.
 #   make check      repo gates (CI runs this)
 #   make eval       regression evals, no baseline arm (manual; uses your Claude login;
-#                   EVAL_SKILL=skills/better-code-python for the Python cases)
+#                   EVAL_SKILL=skills/better-code-python or skills/better-code-typescript
+#                   for that skill's cases)
 #   make eval-full  the same with the no-skill baseline arm, for new or changed graders
 #   make eval-gates make check on each with-skill project, in GitHub Actions (pushes a
 #                   short-lived eval/* branch; RESULT=<path> picks another eval result)

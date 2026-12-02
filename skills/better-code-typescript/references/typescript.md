@@ -1,0 +1,158 @@
+# TypeScript details for better-code-typescript
+
+## Rules for AGENTS.md
+
+Lint cannot check these. Copy them into the project's AGENTS.md.
+
+1. **A concurrency rule is enforced by the database, and its tests run against the real database, many times.** A constraint, a unique index or a row lock holds the rule. A count or a "check, then insert" in application code never does, and neither does a comment that names a lock the code does not take. When many writers target one parent row (one room, one account), lock that row first, so they queue instead of deadlocking inside the constraint check:
+
+   ```ts
+   // One statement: the room row is locked first, so writers for one room queue;
+   // the exclusion constraint stays the guarantee. No room row means no insert.
+   const { rows } = await db.query<BookingRow>(
+     `INSERT INTO bookings (room_id, starts_at, ends_at)
+      SELECT id, $2, $3 FROM rooms WHERE id = $1 FOR UPDATE
+      RETURNING id, room_id, starts_at, ends_at`,
+     [roomId, startsAt, endsAt],
+   );
+   ```
+
+   A deadlock (`40P01`) or serialization failure (`40001`) never surfaces as a 500. Concurrency tests open separate connections to the same engine production uses (PostgreSQL, or a SQLite *file*). An in-process stand-in such as PGlite, SQLite `:memory:` or a mock has one connection, so "simultaneous" requests run one after another and removing the lock still passes. The concurrency test file fails, not skips, when the database is not configured:
+
+   ```ts
+   const url = process.env.DATABASE_URL;
+   if (!url) throw new Error("concurrency tests need DATABASE_URL: an in-process stand-in cannot race");
+   ```
+
+   One green run proves nothing about a race. The `test:race` gate (below) runs these tests 20 times, inside `npm run check` and in CI. Show it failing once with the lock or constraint removed.
+
+2. **An intentional fallback says why, and keeps the error.** Lint rejects the empty catch, the unbound `catch`, the unused error and `.catch(() => …)` without a parameter. What it cannot see is a handler that takes the error and then ignores what it means. When a failure really should become a default value (a cache miss, an optional file), log the error at the level a reader would need, and name the expected case: `if (isNotFound(error)) return undefined; throw error;`.
+
+3. **No usable default secret.** Example config (`.env.example`), README snippets and test fixtures never hold a value the app would accept in production. The config check refuses an empty value and any example marker, so the app does not start without a real secret. It never prints or logs a secret, including one it generated. Test values are obviously fake (`test-only-not-a-secret`), and if gitleaks still flags one, allowlist that path and line in `scripts/gitleaks-worktree.toml` and log it in `docs/ai-review-log.md`.
+
+4. **Data crossing a boundary is parsed, never asserted.** Request bodies, query strings, environment variables, JSON from other services and database rows go through a schema (zod or similar) at the edge. `as SomeType`, a non-null `!`, or a typed generic such as `query<Row>()` that the driver cannot check are assertions, not checks. Lint catches `any` (`no-unsafe-*`), not these. A row type taken from SQL column aliases is acceptable only next to a test that reads that row back through the same code.
+
+## Toolchain and pinning
+
+| Tool | Version line | Why |
+|---|---|---|
+| Node | an active LTS, exact in `.nvmrc` (for example `24.11.1`); `engines.node` states the floor the code needs | CI and the image read `.nvmrc`; local work may use any Node at or above the floor |
+| npm | the one bundled with that Node | `npm ci` checks every package against its sha512 `integrity` in `package-lock.json` |
+| TypeScript | `6.0.x`, exact | typescript-eslint supports `<6.1`. Record this in an ADR and move to 7 when typescript-eslint does |
+| ESLint, `@eslint/js`, typescript-eslint | current, exact | type-aware rules (`no-floating-promises`, `no-misused-promises`, `only-throw-error`, `no-unsafe-*`) |
+| Vitest, `@vitest/coverage-v8` | current, exact | coverage thresholds, per-run `--coverage.include` for critical modules, Stryker's runner |
+| `@stryker-mutator/core`, `@stryker-mutator/vitest-runner` | current, exact | report-only mutation testing |
+
+```sh
+npm install --save-dev --save-exact typescript@6.0 eslint @eslint/js typescript-eslint \
+  vitest @vitest/coverage-v8 @stryker-mutator/core @stryker-mutator/vitest-runner @types/node
+npm ci                      # in CI and the image: fails if package-lock.json is stale
+```
+
+`.npmrc`:
+
+```ini
+save-exact=true
+ignore-scripts=true     # no install scripts run from dependencies; allow one by name if it must
+engine-strict=true
+```
+
+gitleaks is not an npm package: it runs as a container pinned by digest (`templates/gitleaks.Dockerfile` → `tools/gitleaks/Dockerfile`). To read the current digest without Docker:
+
+```sh
+tok=$(curl -fsS "https://ghcr.io/token?scope=repository:gitleaks/gitleaks:pull" | node -pe 'JSON.parse(require("fs").readFileSync(0)).token')
+curl -fsSI -H "Authorization: Bearer $tok" \
+  -H 'Accept: application/vnd.oci.image.index.v1+json' \
+  https://ghcr.io/v2/gitleaks/gitleaks/manifests/v8.30.1 | grep -i docker-content-digest
+```
+
+## package.json scripts
+
+```json
+{
+  "scripts": {
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run test:race && npm run audit && npm run secrets",
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --coverage && node scripts/coverage-critical.mjs",
+    "test:race": "for i in $(seq 20); do vitest run --coverage.enabled=false test/concurrency.test.ts || { echo \"test:race: failed on run $i\" >&2; exit 1; }; done",
+    "audit": "npm audit --omit=dev --audit-level=moderate && npm audit --audit-level=high && npm audit signatures",
+    "secrets": "sh scripts/secrets.sh",
+    "mutation": "rm -rf reports/mutation && stryker run && node scripts/mutation-report.mjs"
+  }
+}
+```
+
+`format:check` is whatever formatter the project uses (`prettier --check .`, `biome format .`). The audit is split on purpose. Production dependencies fail at `moderate`. The whole tree, including build and test tools that run in CI with the repository checked out, fails at `high`: Stryker's own dependency tree carries moderate advisories with no fix available, so `moderate` over the whole tree would fail on a fresh install. Record any `--omit` or level change in the review log.
+
+`.gitignore` gets `node_modules/`, `dist/`, `coverage/`, `reports/`, `.stryker-tmp/` and `.env`; keep the gitleaks worktree allowlist in step.
+
+## Lint additions
+
+Copy `templates/eslint.config.mjs` to `eslint.config.mjs`. On top of `strictTypeChecked` it turns on:
+
+| Rule | Catches |
+|---|---|
+| `no-restricted-syntax`: `CatchClause[param=null]` | `catch { … }`: the error cannot be logged or chained |
+| `no-restricted-syntax`: a `.catch` handler with no parameter | `.catch(() => {})`, `.catch(() => null)` |
+| `@typescript-eslint/no-unused-vars` with `caughtErrors: "all"` | `catch (error) { return null }` |
+| `preserve-caught-error` | `throw new Error("…")` inside a catch without `{ cause: error }` |
+| `no-empty` | an empty block, including an empty catch |
+| `reportUnusedDisableDirectives` | a stale `eslint-disable` |
+
+`strictTypeChecked` brings `no-floating-promises`, `no-misused-promises`, `only-throw-error`, `return-await`, `ban-ts-comment` (a `@ts-expect-error` needs a description) and the `no-unsafe-*` family. A disable comment names the rule and a reason (`// eslint-disable-next-line <rule> -- <reason>`) and gets a row in `docs/ai-review-log.md`.
+
+Show the additions failing once: an unawaited async call, `catch { return null }` and `.catch(() => {})` in a scratch file under `src/`. None of them is flagged by `tsc`, and Biome flags only the first.
+
+## Vitest config
+
+```ts
+import { configDefaults, defineConfig } from "vitest/config";
+
+export default defineConfig({
+  test: {
+    // A crashed Stryker run leaves copies of the tests here.
+    exclude: [...configDefaults.exclude, ".stryker-tmp/**"],
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.ts"],
+      thresholds: { lines: 90, branches: 85 },   // the total, over the whole suite
+    },
+  },
+});
+```
+
+If tests share one database, set `fileParallelism: false`, or give each worker its own database.
+
+## Critical-module coverage
+
+In `package.json`:
+
+```json
+"criticalCoverage": [
+  { "path": "src/bookings/overlap.ts",
+    "tests": ["test/bookings.test.ts", "test/concurrency.test.ts"],
+    "min": 95 }
+]
+```
+
+`scripts/coverage-critical.mjs` runs Vitest on the listed test files only, with coverage limited to `path` (a file or a glob) and the project's thresholds switched off for that run. It fails when those tests fail, when another test file runs too, when `path` matches no measured file (a typo, or the project's `coverage.exclude`), or when line or branch coverage is below `min`. API-level tests are fine: list the test files that exercise that module's rules, not every file that happens to reach it.
+
+## Mutation testing
+
+Run it as a report on the critical modules that hold logic. A module with nothing to mutate (only queries and wiring) stays off `mutate`, with the reason in the review log.
+
+`stryker.config.json`:
+
+```json
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "mutate": ["src/bookings/overlap.ts", "src/bookings/schemas.ts"],
+  "reporters": ["clear-text", "json"],
+  "concurrency": 1,
+  "thresholds": { "high": 80, "low": 60, "break": null }
+}
+```
+
+`"concurrency": 1` matters whenever tests share a database or files: parallel workers break each other's tests, and Stryker counts those failures as kills. Stryker exits 0 when nothing was tested, so `scripts/mutation-report.mjs` reads `reports/mutation/mutation.json`, prints the counts and the survivors, and fails when no mutant was killed, survived or timed out. A survived mutant means a change to the code left every test green: add the test that kills it, or record it as equivalent (no behaviour change) in the AI review log. Record the first score in the log as a baseline.

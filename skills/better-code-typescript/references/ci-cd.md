@@ -1,0 +1,163 @@
+# CI/CD details for better-code-typescript
+
+Your usual workflow is a good base: `npm run` scripts per job, actions pinned to commit SHAs, `permissions: contents: read`, `persist-credentials: false`, job timeouts, a weekly schedule. Add the pieces below.
+
+## Required checks
+
+Put a comment at the top of the workflow naming the required checks, and keep their job ids stable (a job id is its check name when the job has no `name:`):
+
+```yaml
+# Required checks on main (branch protection and the deploy wait on these):
+# format, lint, typecheck, test, test-race, audit, secrets. Do not rename them or add `name:` to them.
+# Report-only jobs (never block): mutation, sbom, e2e.
+```
+
+A single aggregate job ("CI OK") that `needs:` the others is fine as an extra, but it does not replace one job per gate: the required check has to say which gate failed.
+
+## A gate job
+
+Every gate job has the same setup; only the script changes. Jobs that need a database get a `services:` block.
+
+```yaml
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@<sha> # vX.Y.Z
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@<sha> # vX.Y.Z
+        with:
+          node-version-file: .nvmrc   # the same Node as local and the image
+          cache: npm
+      - run: npm ci                   # every package checked against package-lock.json
+      - run: npm run lint
+```
+
+## Database jobs
+
+`test`, `test-race` and `mutation` run against the real engine:
+
+```yaml
+  test-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18@sha256:<digest>
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --username postgres"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      # checkout, setup-node, npm ci as above
+      - run: npm run test:race
+```
+
+## Secrets job
+
+```yaml
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@<sha> # vX.Y.Z
+        with:
+          fetch-depth: 0            # the whole history, which gitleaks scans
+          persist-credentials: false
+      # gitleaks runs as the image pinned by digest in tools/gitleaks/Dockerfile:
+      # no release download, and the digest is the checksum. No npm ci needed.
+      - run: npm run secrets
+```
+
+## Report-only job pattern
+
+<!-- shared:report-only-principle -->
+<!-- generated from shared/blocks/report-only-principle.md: edit it there, then run scripts/sync-shared.sh -->
+A report-only job must end as success whatever happens inside it, or it blocks merges and deploys like a required gate. Each step that can fail gets `continue-on-error`, and a final step writes the outcome to the step summary and exits 0. Never report a failed run as a score.
+<!-- /shared:report-only-principle -->
+
+```yaml
+  mutation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@<sha> # vX.Y.Z
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@<sha> # vX.Y.Z
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Mutation report
+        run: |
+          status=0
+          npm run mutation > "$RUNNER_TEMP/mutation.txt" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/mutation.txt"
+          {
+            echo "## Mutation report (report-only)"
+            if [ "$status" -eq 0 ] && grep -q '^score: ' "$RUNNER_TEMP/mutation.txt"; then
+              echo '```'
+              sed -n '/^ *[0-9][0-9]* [A-Z]/p; /^score: /,$p' "$RUNNER_TEMP/mutation.txt"
+              echo '```'
+            else
+              echo "**The mutation run failed (exit $status), so there is no score.**"
+              echo '```'; tail -n 20 "$RUNNER_TEMP/mutation.txt"; echo '```'
+              echo "::warning::mutation run failed"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 0   # report only: never fail the job
+```
+
+Give it the same `services:` block and `DATABASE_URL` as `test` if the tests need a database. Only a setup failure (checkout, setup-node, `npm ci`), a cancellation or the timeout can then fail it. Promote a report-only job to a required check once it has been stable, and say so in the workflow header.
+
+## Deploy gating
+
+<!-- shared:deploy-gating -->
+<!-- generated from shared/blocks/deploy-gating.md: edit it there, then run scripts/sync-shared.sh -->
+Deploy only from `main` and only after every required check has passed:
+
+- **A platform that watches the repo** (Render, Railway, Fly with GitHub integration): turn on its "wait for checks" setting, for example Render's `autoDeployTrigger: checksPass` in `render.yaml`. Report-only jobs must exit 0 for this to work.
+- **A deploy job in the same workflow**: `needs:` every required job, `if: github.ref == 'refs/heads/main' && github.event_name == 'push'`, and a GitHub `environment:` with protection rules for production.
+- Secrets for the deploy live in the platform or the GitHub environment, declared without values in the repo (for example `sync: false` in `render.yaml`).
+<!-- /shared:deploy-gating -->
+
+Publishing an image to a registry counts as a deploy: the publish job `needs:` every required job, not only the tests. A release workflow that calls the CI workflow (`workflow_call`) and `needs:` it gates on every job in it, which works as long as every gate is a job there.
+
+## Dependabot
+
+```yaml
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    ignore:
+      # TypeScript 7 drops typescript-eslint's type-aware rules (it supports <6.1).
+      # Remove this once typescript-eslint supports 7; see docs/adr.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: docker
+    directory: /tools/gitleaks     # the pinned gitleaks digest
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+```
+
+Add a `docker` entry for the service's own Dockerfile and a `docker-compose` entry for a compose file if the project has them. Pin their base images by digest too (`node:24-slim@sha256:…`), so Dependabot updates the digest with the tag.
+
+## Optional jobs
+
+- **SonarQube/SonarCloud** (needs an organisation and a `SONAR_TOKEN` secret): a job that `needs: test`, downloads `coverage/lcov.info` as an artifact (add `lcov` to Vitest's coverage reporters), checks out with `fetch-depth: 0`, and runs the scan action pinned to a SHA. It overlaps with ESLint, so add it when the organisation already uses Sonar.
+- **Trivy and an SBOM** (report-only): run the Trivy image pinned by digest, generate a CycloneDX SBOM as an artifact (`npm sbom --sbom-format cyclonedx`), and scan for vulnerabilities and licences into the step summary. `npm audit` stays the blocking vulnerability gate.
+- **Browser tests** (report-only until stable): same report-only pattern; install the browser through the test library's own CLI (`npx playwright install --with-deps chromium`) so the driver matches the package version.
