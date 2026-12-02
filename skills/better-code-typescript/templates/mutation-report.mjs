@@ -25,7 +25,7 @@ for (const [file, { mutants }] of Object.entries(files)) {
 		}
 	}
 }
-for (const [status, n] of Object.entries(counts).sort()) console.log(`${String(n).padStart(6)} ${status}`);
+for (const [status, n] of Object.entries(counts).sort(([a], [b]) => a.localeCompare(b))) console.log(`${String(n).padStart(6)} ${status}`);
 const tested = (counts.Killed ?? 0) + (counts.Survived ?? 0) + (counts.Timeout ?? 0);
 if (tested === 0) {
 	console.error("mutation: no mutant was tested; a failure, not a score");

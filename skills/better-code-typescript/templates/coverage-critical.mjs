@@ -28,6 +28,10 @@ const fail = (message) => {
 	process.exit(1);
 };
 
+// Vitest from this project's node_modules, run by this Node: no PATH lookup.
+const vitest = resolve("node_modules/vitest/vitest.mjs");
+if (!existsSync(vitest)) fail(`${vitest} not found; install dependencies first (npm ci)`);
+
 const entries = JSON.parse(readFileSync("package.json", "utf8")).criticalCoverage;
 if (!Array.isArray(entries) || entries.length === 0) {
 	fail('package.json has no "criticalCoverage" entries');
@@ -46,7 +50,7 @@ for (const { path, tests, min } of entries) {
 	// elsewhere (a crashed Stryker run leaves .stryker-tmp/) would run too. Exclude
 	// that folder, and check afterwards which files actually ran.
 	const args = [
-		"vitest", "run", ...tests,
+		vitest, "run", ...tests,
 		"--exclude=**/node_modules/**",
 		"--exclude=**/.stryker-tmp/**",
 		"--reporter=default",
@@ -61,7 +65,7 @@ for (const { path, tests, min } of entries) {
 		"--coverage.thresholds.functions=0",
 		"--coverage.thresholds.statements=0",
 	];
-	const run = spawnSync("npx", args, { stdio: ["ignore", "inherit", "inherit"] });
+	const run = spawnSync(process.execPath, args, { stdio: ["ignore", "inherit", "inherit"] });
 	if (run.status !== 0) {
 		rmSync(dir, { recursive: true, force: true });
 		fail(`${path}: its tests failed (exit ${run.status ?? run.signal})`);

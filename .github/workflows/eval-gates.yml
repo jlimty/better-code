@@ -134,14 +134,15 @@ jobs:
         if: steps.lang.outputs.lang != 'typescript'
         working-directory: ${{ runner.temp }}/p
         run: make check
-      # npm ci installs from the lock; DATABASE_URL points at the service above
+      # npm ci installs from the lock with no dependency's install scripts (the
+      # skill sets ignore-scripts in .npmrc too); DATABASE_URL points at the service above
       # unless the project's own environment says otherwise, and only for a
       # project that depends on a PostgreSQL client.
       - name: npm run check
         if: steps.lang.outputs.lang == 'typescript'
         working-directory: ${{ runner.temp }}/p
         run: |
-          npm ci
+          npm ci --ignore-scripts
           if [ -z "${DATABASE_URL:-}" ] && grep -qE '"(pg|postgres)"[[:space:]]*:' package.json; then
             export DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres
           fi
