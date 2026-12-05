@@ -2,7 +2,7 @@
 
 ## Commands
 
-- `make check`: every blocking gate (fmt, lint, test with the coverage gate, vuln, secrets). Run it before reporting work done.
+- `make check`: every blocking gate (fmt, lint, test with the coverage gate, vuln, secrets, rules). Run it before reporting work done.
 - `make mutation`: mutation testing over `MUTATION_DIRS`.
 - `make deploy`: builds and ships the service.
 

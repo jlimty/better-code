@@ -7,20 +7,20 @@ from roombooking.config import ConfigError, Settings, load_settings
 from roombooking.main import create_app
 
 
-def test_healthz_answers_without_a_database() -> None:
+def test_svc1_healthz_answers_without_a_database() -> None:
     # Nothing listens on this port; building the app must not connect.
     app = create_app(Settings(database_url="postgresql+psycopg://nobody@127.0.0.1:1/none"))
     assert TestClient(app).get("/healthz").json() == {"status": "ok"}
 
 
-def test_readyz_reports_an_unreachable_database_as_503() -> None:
+def test_svc1_readyz_reports_an_unreachable_database_as_503() -> None:
     app = create_app(Settings(database_url="postgresql+psycopg://nobody@127.0.0.1:1/none"))
     response = TestClient(app).get("/readyz")
     assert response.status_code == 503
     assert response.json() == {"detail": "database unavailable"}
 
 
-def test_readyz_is_ok_with_a_database(client: TestClient) -> None:
+def test_svc1_readyz_is_ok_with_a_database(client: TestClient) -> None:
     assert client.get("/readyz").json() == {"status": "ok"}
 
 

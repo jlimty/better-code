@@ -65,6 +65,7 @@ The database role needs to create the `btree_gist` extension on the first migrat
 | race                   | `test:race`    | `test/concurrency.test.ts` 20 times                                                                                                                                     | dropping `bookings_no_overlap` from the migration; an unreachable database                          |
 | audit                  | `audit`        | `npm audit`: production at `moderate`, everything at `high`, registry signatures                                                                                        | a scratch `package.json` with `"lodash": "4.17.20"`                                                 |
 | secrets                | `secrets`      | gitleaks over history and working tree, image pinned by digest                                                                                                          | a fake token in an untracked file; Docker stopped                                                   |
+| rules                  | `rules`        | every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks                                                                        | a rule in `docs/spec.md` with no test; a describe title that carries the ID                         |
 | mutation (report-only) | `mutation`     | StrykerJS over `src/bookings/{interval,schemas,repository}.ts`                                                                                                          | a run with zero mutants tested is reported as a failure, not a score                                |
 
 The whole-tree audit is at `high`, not `moderate`: Stryker's dependencies carry moderate advisories with no fix. Coverage excludes the two entry points (`src/server.ts`, `src/migrate-cli.ts`); the `image` job in CI starts the built container instead.
@@ -75,7 +76,7 @@ Tooling is pinned: exact versions in `package-lock.json`, installed with `npm ci
 
 `.github/workflows/ci.yml` runs on pull requests, on `main` and weekly.
 
-- Required checks: `format`, `lint`, `typecheck`, `test`, `test-race`, `audit`, `secrets`, `image`. The `image` job builds the container and checks it refuses to start without `DATABASE_URL`.
+- Required checks: `format`, `lint`, `typecheck`, `test`, `test-race`, `audit`, `secrets`, `rules`, `image`. The `image` job builds the container and checks it refuses to start without `DATABASE_URL`.
 - Report-only: `mutation` (it always ends as success and writes its result to the job summary).
 - `publish` pushes `ghcr.io/<owner>/<repo>:<sha>` and `:latest` from `main`, only after every required check, through the `production` environment. Run `node dist/migrate-cli.js` from that image once per deploy, before the new version takes traffic.
 - Dependabot (`.github/dependabot.yml`) updates npm packages, actions, the gitleaks image, the Node base image and the compose PostgreSQL image weekly. It does not update the PostgreSQL service image in `ci.yml`: change that digest together with `compose.yaml`.
@@ -85,6 +86,6 @@ Tooling is pinned: exact versions in `package-lock.json`, installed with `npm ci
 This repository was generated in a sandbox without Docker, a PostgreSQL server or permission to create `.git`. Before relying on it:
 
 1. `git init -b main`, commit, push, and let CI run. `test`, `test-race`, `secrets`, `image` and `mutation` have not yet run against the real tools ([review log](docs/ai-review-log.md), entry 2).
-2. In GitHub, protect `main`: require a pull request with one human approval and the eight required checks above. Create the `production` environment and add reviewers to it if a person should approve each publish.
+2. In GitHub, protect `main`: require a pull request with one human approval and the nine required checks above. Create the `production` environment and add reviewers to it if a person should approve each publish.
 3. Prove the race gate once: on a branch, delete the `bookings_no_overlap` constraint from `migrations/0001_init.sql` and confirm `test-race` fails. Discard the branch.
 4. Record the first mutation score in `docs/ai-review-log.md` as the baseline.

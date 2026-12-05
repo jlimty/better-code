@@ -6,9 +6,9 @@
 #
 # RUNS_DIR holds runs/ and runs/manifest.json (from scripts/eval-collect.sh).
 # A push-triggered run uses the workflow in the pushed commit, so the commit
-# carries .github/workflows/eval-gates.yml and scripts/eval-deps.sh from this
-# repository next to runs/. It is one orphan commit, pushed to
-# eval/<UTC timestamp> on origin. Exits with eval-report.sh's status.
+# carries .github/workflows/eval-gates.yml, scripts/eval-deps.sh and
+# scripts/rule-coverage.sh (from shared/templates/) next to runs/. It is one
+# orphan commit, pushed to eval/<UTC timestamp> on origin. Exits with eval-report.sh's status.
 #
 # EVAL_PUSH_DRY_RUN=1 stops after the commit and prints the temporary
 # repository's path (used by the tests; nothing is pushed).
@@ -30,6 +30,7 @@ mkdir -p "$repo/.github/workflows" "$repo/scripts"
 cp -R "$runs_dir/runs" "$repo/runs"
 cp "$root/.github/workflows/eval-gates.yml" "$repo/.github/workflows/"
 cp "$root/scripts/eval-deps.sh" "$repo/scripts/"
+cp "$root/shared/templates/rule-coverage.sh" "$repo/scripts/"
 git -C "$repo" init -q
 git -C "$repo" add -A
 git -C "$repo" -c user.name=eval -c user.email=eval@invalid commit -qm "eval gate check: $(jq length "$runs_dir/runs/manifest.json") projects"

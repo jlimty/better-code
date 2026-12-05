@@ -2,7 +2,7 @@
 
 ## Commands
 
-- `make check`: every blocking gate (fmt, lint, test with the coverage gate, vuln, secrets). Run it before reporting work done.
+- `make check`: every blocking gate (fmt, lint, test with the coverage gate, vuln, secrets, rules). Run it before reporting work done.
 - `make mutation`: report-only mutation testing over `MUTATION_DIRS`.
 - `make deploy`: run by CI only, after every required check passes on `main`.
 

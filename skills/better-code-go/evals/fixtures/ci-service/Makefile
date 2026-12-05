@@ -1,5 +1,5 @@
 # Every gate CI runs is a target here.
-#   make check     blocking gates: fmt, lint, test (with coverage gate), vuln, secrets
+#   make check     blocking gates: fmt, lint, test (with coverage gate), vuln, secrets, rules
 #   make mutation  mutation testing over MUTATION_DIRS
 #   make deploy    builds and ships the service
 SHELL := /bin/sh
@@ -13,9 +13,9 @@ COVERAGE_MIN ?= 80
 CRITICAL ?= internal/greet:95
 export COVERAGE_MIN CRITICAL
 
-.PHONY: check fmt lint test vuln secrets mutation deploy build
+.PHONY: check fmt lint test vuln secrets rules mutation deploy build
 
-check: fmt lint test vuln secrets
+check: fmt lint test vuln secrets rules
 
 build:
 	go build -o bin/ciservice ./cmd/ciservice
@@ -42,6 +42,14 @@ vuln:
 secrets:
 	$(GITLEAKS) git --redact -v
 	$(GITLEAKS) dir --redact -v --config scripts/gitleaks-worktree.toml
+
+# Every spec rule needs a test whose own name carries its ID. The listing is
+# captured first so its exit status is kept (a pipe would lose it). Set
+# GO_TEST_TAGS=-tags=<tag> for tests behind a build tag.
+GO_TEST_TAGS ?=
+rules:
+	@out=$$(go test -list '.*' $(GO_TEST_TAGS) ./... 2>&1) || { echo "$$out" >&2; echo "rules: go test -list failed" >&2; exit 1; }; \
+	echo "$$out" | grep -E '^(Test|Fuzz|Example)' | sh scripts/rule-coverage.sh docs/spec.md
 
 # gremlins takes one directory at a time and
 # prints "No results to report" with exit 0 when it finds nothing to mutate,

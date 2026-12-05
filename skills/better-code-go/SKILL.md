@@ -21,8 +21,8 @@ Set the repository up the way you normally would: layout, Makefile, golangci-lin
 
 | Section | What it must say |
 |---|---|
-| **Spec and rule IDs** | Where the spec lives. Behaviour rules carry IDs (`BOOK-1`, `AUTH-3`). If there is no spec yet, say rules get IDs as they are written. |
-| **Tests from rules** | Tests are written from the rule IDs, not from the implementation, and each test names the rule it checks in its name or a comment (`TestCreateBooking_BOOK3_RejectsOverlap`, `test_create_booking_book3_rejects_overlap`). A test that only restates the code proves nothing. |
+| **Spec and rule IDs** | Where the spec lives. Behaviour rules carry IDs (`BOOK-1`, `AUTH-3`), and each rule is a list item whose bold label starts with its ID (`- **BOOK-1** …`, `- **BOOK-1 Overlaps:** …`) or a table row whose first cell starts with the ID (`\| BOOK-1 \| … \|`). If there is no spec yet, say rules get IDs as they are written. |
+| **Tests from rules** | Tests are written from the rule IDs, not from the implementation. Every rule has at least one test whose own name carries its ID at the start of a word (`TestCreateBooking_BOOK3_RejectsOverlap`, `test_book3_rejects_overlap`, `'BOOK-3: rejects an overlap'`); a comment, a docstring, or the name of the file, class or `describe` block around the test does not count, and neither does a skipped or `todo` test. The `rules` gate checks the names, and fails on a test name that carries an ID the spec does not define; it cannot see that a test is skipped, so the reviewer checks that. A test that only restates the code proves nothing. |
 | **Gates are proven** | A new or changed gate is shown failing on a deliberate violation before it is trusted, including when its own tool is missing or crashes. |
 | **High-risk changes** | Agents flag these for the human to read line by line before commit: money or numeric arithmetic (overflow, rounding), time and time zones, concurrency, SQL and transactions, auth and input validation, CI gates and deploy settings, new dependencies, any departure from the spec. |
 | **AI review log** | Every AI mistake found goes in `docs/ai-review-log.md`: what went wrong, what caught it, the fix, and a guardrail decision. Prefer the strongest guardrail that fits: a lint rule, then a test, then an AGENTS.md rule, or "none" with a reason. |
@@ -39,6 +39,7 @@ Set the repository up the way you normally would: layout, Makefile, golangci-lin
 On top of formatting, lint, tests with `-race`, and `govulncheck`:
 
 - **`secrets`**: gitleaks over git history *and* the working tree, so a secret is caught before it is committed.
+- **`rules`**: every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks. Use `templates/rule-coverage.sh`.
 - **Coverage gate with critical packages**: a total minimum, plus a higher bar for the packages where a bug costs most (billing, auth, scheduling rules), each measured from that package's own tests only. Use `templates/coverage-gate.sh`.
 - **Lint additions**: the `errcheck`, `errorlint`, `contextcheck` and related settings in [references/go.md](references/go.md), merged into your `.golangci.yml`.
 - **`mutation`** (not in `check`; report-only in CI): mutation testing over a list of directories, starting with the critical packages that hold logic (comparisons, arithmetic). A critical package with nothing to mutate (only locking and storage calls) stays off the list, with the reason in a Makefile comment, because a run that tests zero mutants is a failure.
@@ -67,6 +68,7 @@ Snippets for the report-only job, the secrets job and deploy gating: [references
 | `docs/ai-review-log.md` | `templates/ai-review-log.md` |
 | `docs/adr/0001-<first decision>.md` | `templates/adr.md` (a good first ADR: standard library first, or the database choice) |
 | `scripts/coverage-gate.sh` | `templates/coverage-gate.sh` |
+| `scripts/rule-coverage.sh` | `templates/rule-coverage.sh` |
 | `scripts/gitleaks-worktree.toml` | `templates/gitleaks-worktree.toml` (keep its allowlist in step with `.gitignore`) |
 
 ## Verify before reporting done
@@ -76,6 +78,7 @@ Run `make check` and show each new gate failing once, then restore:
 | Gate | Deliberate violation |
 |---|---|
 | `secrets` | a file containing a fake token in a common token format, in the working tree (delete it afterwards) |
+| `rules` | add a rule to `docs/spec.md` with no test; then a test whose name carries an ID the spec lacks; then break the listing (a test file that does not compile): each must fail `rules`. A rule ID only in a subtest name or a comment around the test must fail too |
 | coverage gate | raise the minimum above the current figure |
 | lint additions | `_ = os.Remove("x")` in a scratch file (errcheck with `check-blank`) |
 | report-only job | reason through it: a failing step still ends the job as success |
@@ -99,5 +102,5 @@ Report what you ran and what each printed. If a gate could not be shown failing,
 | Mistake | Effect | Fix |
 |---|---|---|
 | A report-only job exits non-zero | It blocks merges and deploys like a required gate | `continue-on-error` on each step that can fail; the summary step ends with `exit 0` |
-| Tests named after functions only | No way to see which rule is untested | Rule ID in the name or a comment |
+| A rule ID only in a comment, a docstring, or a file, class or `describe` name | The `rules` gate fails, and no one can tell which test checks the rule | The ID at the start of a word in the test's own name |
 <!-- /shared:common-mistakes -->

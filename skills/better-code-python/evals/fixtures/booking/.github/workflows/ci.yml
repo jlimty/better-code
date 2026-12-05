@@ -1,5 +1,5 @@
 # Required checks on main (branch protection and `publish` wait on these):
-#   lint, typecheck, test, test-race, audit, secrets, image
+#   lint, typecheck, test, test-race, audit, secrets, rules, image
 # Do not rename them or add `name:` to them: the job id is the check name.
 # Report-only (never blocks, always ends green): mutation
 # Each job runs the same `make` target a developer or agent runs locally.
@@ -108,6 +108,20 @@ jobs:
       # no release download, and the digest is the checksum.
       - run: make secrets
 
+  rules:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: make install
+      - run: make rules
+
   image:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -164,7 +178,7 @@ jobs:
   # Delivery: the image is published only from main, only on a push, and only
   # after every required check has passed. Publishing counts as a deploy.
   publish:
-    needs: [lint, typecheck, test, test-race, audit, secrets, image]
+    needs: [lint, typecheck, test, test-race, audit, secrets, rules, image]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 15

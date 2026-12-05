@@ -99,7 +99,7 @@ CARGO_DENY_VERSION     := 0.22.3
 CARGO_LLVM_COV_VERSION := 0.9.3
 CARGO_MUTANTS_VERSION  := 27.1.0
 
-check: fmt-check lint test test-race deny secrets ## Every blocking gate
+check: fmt-check lint test test-race deny secrets rules ## Every blocking gate
 
 tools: ## Install the pinned cargo tools (no-op when already installed)
 	cargo install --locked cargo-deny@$(CARGO_DENY_VERSION)
@@ -136,10 +136,23 @@ secrets: ## gitleaks over git history and the working tree (needs Docker)
 	$(GITLEAKS) git --redact -v .
 	$(GITLEAKS) dir --redact -v --config scripts/gitleaks-worktree.toml .
 
+# Every spec rule needs a test whose own name carries its ID. The listing is
+# captured first, so its exit status is kept (a pipe would lose it).
+rules: ## Every rule in docs/spec.md has a test named after it, and no test names a missing rule
+	@out=$$(cargo test --locked --workspace --all-targets -- --list --format terse 2>&1) || { printf '%s\n' "$$out" >&2; echo "rules: cargo test listing failed" >&2; exit 1; }; \
+	printf '%s\n' "$$out" | sed -n -e 's/: test$$//p' | sed -e 's/.*:://' | sh scripts/rule-coverage.sh docs/spec.md
+
 # Report only, not part of check. See "Mutation testing".
 mutation: ## cargo-mutants over the critical modules in .cargo/mutants.toml
 	sh scripts/mutation-report.sh
 ```
+
+Add `rules` to the `check` target. Why each detail is there:
+
+- `cargo test -- --list --format terse` prints one `<module path>::<name>: test` line per test (benchmarks end in `: benchmark`), plus compiler output for any target it has to build. `sed -n 's/: test$//p'` keeps only the test lines and drops the suffix; the second `sed` strips everything up to the last `::`, so only the function name is left. A `mod` name or a file name does not count.
+- The ID starts the function name: `book3_rejects_overlap`. A `mod book3 { #[test] fn rejects() }` does not cover BOOK-3, and neither does `rebook3`, because the `e` before `book` is a letter.
+- `--workspace --all-targets` lists every crate's unit tests and every integration test under `tests/` (each file is its own target), so a rule tested only in `tests/` is covered. If `test` selects tests with feature flags (`--all-features`, `--features …`), pass the same flags to the listing: it must see at least the tests `test` runs. Doc tests are not listed; write rule tests as `#[test]` functions.
+- The listing runs first and its status is checked. A test target that does not compile then fails the gate with `rules: cargo test listing failed`, instead of a pipe hiding the error and the gate reporting missing tests.
 
 If the concurrency tests live in another file, change `--test concurrency` in both lines. `.gitignore` gets `/target`, `mutants.out*/`, `lcov.info` and `.env`; keep the gitleaks worktree allowlist in step.
 

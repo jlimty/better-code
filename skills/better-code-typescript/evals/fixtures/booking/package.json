@@ -8,7 +8,7 @@
 		"node": ">=22.18"
 	},
 	"scripts": {
-		"check": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run test:race && npm run audit && npm run secrets",
+		"check": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run test:race && npm run audit && npm run secrets && npm run rules",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
 		"lint": "eslint . --max-warnings=0",
@@ -17,6 +17,7 @@
 		"test:race": "for i in $(seq 20); do vitest run --coverage.enabled=false test/concurrency.test.ts || { echo \"test:race: failed on run $i\" >&2; exit 1; }; done",
 		"audit": "npm audit --omit=dev --audit-level=moderate && npm audit --audit-level=high && npm audit signatures",
 		"secrets": "sh scripts/secrets.sh",
+		"rules": "sh scripts/rules.sh",
 		"mutation": "rm -rf reports/mutation && stryker run && node scripts/mutation-report.mjs",
 		"build": "rm -rf dist && tsc -p tsconfig.build.json",
 		"migrate": "node dist/migrate-cli.js",

@@ -1,0 +1,188 @@
+#!/bin/sh
+# Fixture tests for shared/templates/rule-coverage.sh. Each case writes a spec
+# and a list of test names into a fresh directory, runs the script, and prints
+# PASS or FAIL. Exits 1 if any case failed. Run from anywhere:
+#   sh scripts/test-rule-coverage.sh
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+RC="$here/../shared/templates/rule-coverage.sh"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+failures=0
+
+pass() { echo "PASS $1"; }
+fail() { echo "FAIL $1: $2"; failures=$((failures + 1)); }
+
+# run NAME SPEC NAMES: writes SPEC (printf format) to NAME/spec.md and NAMES
+# (printf format) to NAME/names, runs the script, and sets $status, $out (stdout)
+# and $err (stderr).
+run() {
+  d="$work/$1"
+  mkdir -p "$d"
+  printf '%b' "$2" > "$d/spec.md"
+  printf '%b' "$3" > "$d/names"
+  status=0
+  sh "$RC" "$d/spec.md" < "$d/names" > "$d/out" 2> "$d/err" || status=$?
+  out=$(cat "$d/out")
+  err=$(cat "$d/err")
+}
+
+# expect NAME STATUS STDOUT_SUBSTRING [STDERR_SUBSTRING...]
+expect() {
+  name=$1
+  want=$2
+  want_out=$3
+  shift 3
+  if [ "$status" -ne "$want" ]; then
+    fail "$name" "exit $status, want $want; stdout: $out; stderr: $err"
+    return
+  fi
+  case $out in
+    *"$want_out"*) ;;
+    *) fail "$name" "stdout lacks '$want_out': $out"; return ;;
+  esac
+  for e in "$@"; do
+    case $err in
+      *"$e"*) ;;
+      *) fail "$name" "stderr lacks '$e': $err"; return ;;
+    esac
+  done
+  pass "$name"
+}
+
+# --- cases ---
+
+run list_rules_covered '# Spec\n\n- **BOOK-1** a\n- **BOOK-2** b\n' 'TestCreate_BOOK1_X\ntest_book2_y\n'
+expect list_rules_covered 0 'rule-coverage: 2 rules, 2 covered'
+
+run table_rules_covered '| ID | Rule |\n|---|---|\n| ROOM-1 | a |\n| **ROOM-2** | b |\n' 'test_room1_a\nroom2_b\n'
+expect table_rules_covered 0 'rule-coverage: 2 rules, 2 covered'
+
+run punctuation_in_bold '- **A-1:** x\n- **A-2.** x\n- **A-3**: x\n' 'a1\na2\na3\n'
+expect punctuation_in_bold 0 'rule-coverage: 3 rules, 3 covered'
+
+run separators '- **BOOK-12** a\n- **BOOK-13** b\n- **BOOK-14** c\n- **BOOK-15** d\n' 'x_BOOK12\nx_book_13\nBOOK-14: t\nbook15\n'
+expect separators 0 'rule-coverage: 4 rules, 4 covered'
+
+run uncovered_rule '- **BOOK-1** a\n- **BOOK-2** b\n' 'test_book1_a\n'
+expect uncovered_rule 1 'rule-coverage: 2 rules, 1 covered' 'rule-coverage: BOOK-2 has no test named after it'
+
+run digit_boundary '- **BOOK-1** a\n' 'test_book10_a\n'
+expect digit_boundary 1 'rule-coverage: 1 rules, 0 covered' \
+  'rule-coverage: BOOK-1 has no test named after it' \
+  'rule-coverage: test_book10_a names BOOK-10, which'
+
+run orphan_id '- **BOOK-1** a\n' 'test_book1_a\ntest_book7_b\n'
+expect orphan_id 1 'rule-coverage: 1 rules, 1 covered' 'rule-coverage: test_book7_b names BOOK-7, which'
+case $err in
+  *"does not define"*) pass orphan_id_message ;;
+  *) fail orphan_id_message "stderr: $err" ;;
+esac
+
+run orphan_ignores_other_prefixes '- **BOOK-1** a\n' 'test_book1_a\ntest_http2_upgrade\n'
+expect orphan_ignores_other_prefixes 0 'rule-coverage: 1 rules, 1 covered'
+
+run prefix_must_start_word '- **BOOK-6** a\n' 'createBook6Allows\nebook6\n'
+expect prefix_must_start_word 1 'rule-coverage: 1 rules, 0 covered' 'rule-coverage: BOOK-6 has no test named after it'
+
+run case_insensitive '- **AUTH-3** a\n' 'Auth3_rejects\n'
+expect case_insensitive 0 'rule-coverage: 1 rules, 1 covered'
+
+run cross_reference_not_a_rule '- **BOOK-1** a, see BOOK-9\n\nBOOK-8 is retired.\n\n## BOOK-7\n\n| BOOK-2 | see BOOK-5 |\n' 'book1\nbook2\n'
+expect cross_reference_not_a_rule 0 'rule-coverage: 2 rules, 2 covered'
+
+run duplicate_rule '- **BOOK-1** a\n- **BOOK-1** b\n' 'book1\n'
+expect duplicate_rule 1 '' 'rule-coverage: BOOK-1 is defined more than once in'
+
+run empty_spec '# Spec\n\nNo rules yet.\n' 'book1\n'
+expect empty_spec 1 '' 'defines no rules'
+
+run empty_names '- **BOOK-1** a\n' '\n  \n'
+expect empty_names 1 '' 'rule-coverage: no test names on standard input'
+
+d="$work/missing_spec"
+mkdir -p "$d"
+status=0
+err=$(echo book1 | sh "$RC" "$d/nope.md" 2>&1 >/dev/null) || status=$?
+out=
+expect missing_spec 1 '' 'rule-coverage: no such file:'
+
+status=0
+err=$(sh "$RC" < /dev/null 2>&1 >/dev/null) || status=$?
+out=
+expect no_args 1 '' 'rule-coverage: usage: rule-coverage.sh SPEC < test-names'
+
+run crlf_spec_and_names '- **BOOK-1** a\r\n' 'test_book1_a\r\n'
+expect crlf_spec_and_names 0 'rule-coverage: 1 rules, 1 covered'
+
+run title_with_spaces '- **BOOK-4** a\n' 'BOOK-4: of 40 simultaneous requests, exactly one wins\n'
+expect title_with_spaces 0 'rule-coverage: 1 rules, 1 covered'
+
+run one_name_two_rules '- **BOOK-1** a\n- **BOOK-2** b\n' 'test_book1_and_book2\n'
+expect one_name_two_rules 0 'rule-coverage: 2 rules, 2 covered'
+
+run leading_zero '- **BOOK-1** a\n' 'test_book01_a\n'
+expect leading_zero 0 'rule-coverage: 1 rules, 1 covered'
+
+
+# --- review fixes ---
+
+run prefix_with_digits_longest_wins '- **BOOK-2** a\n- **BOOK2-1** b\n' 'test_book2_1\n'
+expect prefix_with_digits_longest_wins 1 'rule-coverage: 2 rules, 1 covered' 'rule-coverage: BOOK-2 has no test named after it'
+
+run digit_prefix_not_an_orphan '- **S-1** a\n- **S3-1** b\n' 'test_s1\ntest_s3_1\n'
+expect digit_prefix_not_an_orphan 0 'rule-coverage: 2 rules, 2 covered'
+
+run ordered_and_nested_lists '1. **BOOK-1** a\n10) **BOOK-2** b\n  - **BOOK-3** c\n- [ ] **BOOK-4** d\n> - **BOOK-5** e\n' 'book1\nbook2\nbook3\nbook4\n'
+expect ordered_and_nested_lists 1 'rule-coverage: 5 rules, 4 covered' 'rule-coverage: BOOK-5 has no test named after it'
+
+run table_shapes '| **BOOK-1**: | a |\n| BOOK-2: | b |\nBOOK-3 | c |\n' 'book1\nbook2\n'
+expect table_shapes 1 'rule-coverage: 3 rules, 2 covered' 'rule-coverage: BOOK-3 has no test named after it'
+
+run code_fence_not_rules '- **BOOK-1** a\n\n```md\n- **EX-1** example\n```\n~~~\n| EX-2 | example |\n~~~\n' 'book1\n'
+expect code_fence_not_rules 0 'rule-coverage: 1 rules, 1 covered'
+
+run spec_leading_zero '- **BOOK-01** a\n' 'test_book1_a\n'
+expect spec_leading_zero 0 'rule-coverage: 1 rules, 1 covered'
+
+run huge_numbers_differ '- **BOOK-12345678901234567890** a\n' 'book12345678901234567891\n'
+expect huge_numbers_differ 1 'rule-coverage: 1 rules, 0 covered' 'has no test named after it'
+
+run crlf_blank_names '- **BOOK-1** a\n' '\r\n\r\n'
+expect crlf_blank_names 1 '' 'rule-coverage: no test names on standard input'
+
+d="$work/unreadable_spec"
+mkdir -p "$d"
+printf -- '- **BOOK-1** a\n' > "$d/spec.md"
+chmod 000 "$d/spec.md"
+status=0
+err=$(echo book1 | sh "$RC" "$d/spec.md" 2>&1 >/dev/null) || status=$?
+out=
+chmod 644 "$d/spec.md"
+expect unreadable_spec 1 '' 'rule-coverage: cannot read'
+
+d="$work/spec_path_with_equals"
+mkdir -p "$d"
+printf -- '- **BOOK-1** a\n' > "$d/spec=v2.md"
+status=0
+out=$(cd "$d" && echo book1 | sh "$RC" 'spec=v2.md' 2>/dev/null) || status=$?
+err=
+expect spec_path_with_equals 0 'rule-coverage: 1 rules, 1 covered'
+
+# --- final review fixes ---
+
+run wide_bold_label_is_a_rule '- **BOOK-1 Overlap:** a\n- **BOOK-2** b\n' 'book2\n'
+expect wide_bold_label_is_a_rule 1 'rule-coverage: 2 rules, 1 covered' 'rule-coverage: BOOK-1 has no test named after it'
+
+run wide_label_shapes '- **BOOK-1 — No overlaps.** a\n- **BOOK-2: No overlaps** b\n| BOOK-3 — Overlap | c |\n| **BOOK-4** (draft) | d |\n' 'book1\nbook2\nbook3\nbook4\n'
+expect wide_label_shapes 0 'rule-coverage: 4 rules, 4 covered'
+
+run id_glued_to_text_is_not_a_rule '- **BOOK-1** a\n- **BOOK-2x** b\n| BOOK-3x | c |\nBOOK-4 is retired | see the log |\n' 'book1\n'
+expect id_glued_to_text_is_not_a_rule 0 'rule-coverage: 1 rules, 1 covered'
+
+if [ "$failures" -gt 0 ]; then
+  echo "$failures failed"
+  exit 1
+fi
+echo "all passed"
