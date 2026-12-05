@@ -277,16 +277,18 @@ secrets: ## gitleaks over git history and the working tree (needs Docker)
 # compiled, then listed (not run) by JUnit's console launcher. The listing is
 # captured first, so its exit status is kept (a pipe would lose it).
 # RULES_CLASSES: surefire's and failsafe's default includes (so *IT is listed),
-# and like them no static nested class (a $ in the name).
-RULES_CLASSES := ^([^$$]*\.)?(Test[^$$]*|[^$$]*Tests?|[^$$]*TestCase|IT[^$$]*|[^$$]*IT|[^$$]*ITCase)$$
+# and like them no static nested class (a $ in the name). The launcher runs on
+# the JDK Maven runs on, which `mvn -v` names.
+RULES_CLASSES := ^([^$$]*\.)?(Test[^$$.]*|[^$$.]*Tests?|[^$$.]*TestCase|IT[^$$.]*|[^$$.]*IT|[^$$.]*ITCase)$$
 rules: ## Every rule in docs/spec.md has a test named after it, and no test names a missing rule
-	@out=$$($(MVN) -q test-compile dependency:copy@junit-console dependency:build-classpath@test-classpath 2>&1 && \
-		java -jar target/rules/junit-console.jar discover --disable-banner --disable-ansi-colors --details=flat \
+	@jdk=$$($(MVN) -v | sed -n 's/^Java version.*, runtime: //p'); \
+	out=$$($(MVN) -q test-compile dependency:copy@junit-console dependency:build-classpath@test-classpath 2>&1 && \
+		"$$jdk/bin/java" -jar target/rules/junit-console.jar discover --disable-banner --disable-ansi-colors --details=flat \
 			-cp "target/test-classes:target/classes:$$(cat target/rules/classpath.txt)" \
 			--scan-classpath target/test-classes --include-classname '$(RULES_CLASSES)' 2>&1) \
 		|| { printf '%s\n' "$$out" >&2; echo "rules: junit discover listing failed" >&2; exit 1; }; \
-	printf '%s\n' "$$out" | sed -n -E 's/^.* \(\[engine:.*\/\[(method|test-template|test-factory):([^(]*)\([^]]*\]\)$$/\2/p' \
-		| sed -e 's/.*#//' | sh scripts/rule-coverage.sh docs/spec.md
+	printf '%s\n' "$$out" | sed -n -E 's/^.* \(\[engine:.*\/\[(method|test-template|test-factory|test|property):([^(]*)\([^]]*\]\)$$/\2/p' \
+		| sed -e 's/.*#//' -e 's/%5B.*//' | sh scripts/rule-coverage.sh docs/spec.md
 
 # Report only, not part of check. See "Mutation testing".
 mutation: ## PIT over the critical classes in pom.xml
@@ -298,7 +300,8 @@ The launcher and the test classpath come from the pom, so the launcher is pinned
 ```xml
 <properties>
   <!-- JUnit 6: the junit-bom import and the console launcher, one version for both.
-       Under a Spring Boot parent leave this out: Boot sets the same property. -->
+       Under a Spring Boot 4 parent leave this out: Boot 4 sets the same property.
+       Spring Boot 3 is on JUnit 5: see the launcher bullet below. -->
   <junit-jupiter.version>6.1.3</junit-jupiter.version>
 </properties>
 
@@ -351,13 +354,13 @@ Add `rules` to the `check` target. Why each detail is there:
 
 - Maven has no listing command, and the surefire and failsafe reports are not used: `coverage-critical` and `test-race` rerun `verify` with narrower selections into the same report directories without `clean`, so reports from deleted or renamed tests would linger and count. `discover` lists the tests without running them, so `rules` needs no database and no earlier job's files.
 - The launcher's version is the JUnit version the project uses. The launcher needs its own `<version>`: `junit-bom` does not manage `junit-platform-console-standalone`. From JUnit 6 the platform and Jupiter share one version (`junit-bom` 6.1.3, launcher 6.1.3), so `${junit-jupiter.version}` serves both; Spring Boot 4's parent sets that property itself. Do not name it `junit.version`: in Spring Boot that is the JUnit 4 version (4.13.2), and overriding it breaks every build that pulls `junit:junit`. On JUnit 5 (Spring Boot 3) the launcher is the platform's `1.x` (Jupiter 5.14.x, launcher 1.14.x), which no property holds: write that version into the launcher's `<version>`. The standalone jar carries its own Jupiter engine, so a launcher from another JUnit version may list differently.
-- `--scan-classpath target/test-classes` finds every compiled test class; `-cp` adds the classes under test and every dependency, from `dependency:build-classpath`. The launcher's own default class pattern leaves out `*IT`; `--include-classname '$(RULES_CLASSES)'` uses surefire's and failsafe's default includes instead, so a rule tested only by an integration test is covered, and a class the check never runs is not listed. Like surefire's and failsafe's default excludes (`**/*$*`), it rejects a static nested class such as `Outer$InnerTest`, which Jupiter would otherwise list on its own though the check never runs it. If the pom changes surefire's or failsafe's `<includes>` or `<excludes>`, change `RULES_CLASSES` to match. `@Nested` classes are still listed, through their enclosing class: Jupiter applies the class-name filter only to top-level and static nested classes, not to `@Nested` ones.
+- `--scan-classpath target/test-classes` finds every compiled test class; `-cp` adds the classes under test and every dependency, from `dependency:build-classpath`. The launcher's own default class pattern leaves out `*IT`; `--include-classname '$(RULES_CLASSES)'` uses surefire's and failsafe's default includes instead, so a rule tested only by an integration test is covered, and a class the check never runs is not listed. Like surefire's and failsafe's default excludes (`**/*$*`), it rejects a static nested class such as `Outer$InnerTest`, which Jupiter would otherwise list on its own though the check never runs it. Each part matches the class's simple name only (`[^$.]`), so a package such as `com.testutil` or `com.Itools` does not let every class in it through. If the pom changes surefire's or failsafe's `<includes>` or `<excludes>`, change `RULES_CLASSES` to match. `@Nested` classes are still listed, through their enclosing class: Jupiter applies the class-name filter only to top-level and static nested classes, not to `@Nested` ones.
 - `--details=flat` prints one line per container and per test, `<display name> (<unique ID>)`:
   `book1_rejectsOverlap() ([engine:junit-jupiter]/[class:com.example.BookingTest]/[method:book1_rejectsOverlap()])`.
-  The first `sed` keeps lines whose unique ID ends in a `method`, `test-template` (`@ParameterizedTest`, `@RepeatedTest`) or `test-factory` segment, and prints the method name without `()` or parameter types; class and `@Nested` lines are dropped. The second `sed` drops the `com.example.BaseTest#` that JUnit puts before a package-private test method inherited from another package. `--disable-banner --disable-ansi-colors` keep the banner and colour codes out of the listing.
+  The first `sed` keeps lines whose unique ID ends in a `method`, `test-template` (`@ParameterizedTest`, `@RepeatedTest`) or `test-factory` segment, and prints the method name without `()` or parameter types; class and `@Nested` lines are dropped. It also reads the other engines a project may run on the platform: JUnit Vintage (JUnit 4, `[test:book3_x(com.example.BookingTest)]`) and jqwik (`[property:book3_x(int)]`, for `@Property` and `@Example`). The second `sed` drops the `com.example.BaseTest#` that JUnit puts before a package-private test method inherited from another package, and the `%5B0%5D` (`[0]`) that Vintage adds to each run of a JUnit 4 `Parameterized` test. Another engine's tests are not read and show as uncovered. `--disable-banner --disable-ansi-colors` keep the banner and colour codes out of the listing.
 - The ID starts the method name: `book6_rejectsOverlap`. `shouldRejectBook6` does not count, because the `t` before `Book` is a letter, so the ID does not start a word. A `@Nested class Book3` or a class `Book3Test` around the test does not cover BOOK-3: only the method name is kept. A `@DisplayName` does not count either: generated display names (`@DisplayNameGeneration(IndicativeSentences.class)`) carry the enclosing class names.
 - Discovery lists a `@ParameterizedTest` or `@RepeatedTest` once, by its method; its invocations, and the dynamic tests of a `@TestFactory`, are made at run time. The method name is what counts. Test methods inside a `@ParameterizedClass` are not listed at all (they too are made at run time), so a rule tested only there shows as uncovered: test it in a plain class as well.
-- The compile and the listing run first and their status is checked. A test file that does not compile then fails the gate with `rules: junit discover listing failed`, instead of a pipe hiding the error and the gate reporting missing tests. The launcher runs on plain `java`; `.mvn/jvm.config` is for Maven's compiler and is not needed here.
+- The compile and the listing run first and their status is checked. A test file that does not compile then fails the gate with `rules: junit discover listing failed`, instead of a pipe hiding the error and the gate reporting missing tests. The launcher runs on the JDK that Maven reports in `mvn -v`, not on the first `java` on `PATH`, which may be another version or, on macOS, a stub with no runtime behind it. `.mvn/jvm.config` is for Maven's compiler and is not needed here.
 
 If the concurrency tests have another name, change `RACE_TESTS` (a comma-separated list). The concurrency tests need the database the integration tests use; when it is unreachable they fail. `.gitignore` gets `target/` and `.env`; keep the gitleaks worktree allowlist in step.
 

@@ -76,8 +76,13 @@ function rule_id(line,   s) {
   return ""
 }
 
+BEGIN { bom = "\357\273\277" }
+
 FILENAME == ARGV[1] {
   sub(/\r$/, "")
+  # A UTF-8 byte-order mark, which Windows editors write, before line 1.
+  # index and length count in the same unit, bytes or characters.
+  if (FNR == 1 && index($0, bom) == 1) $0 = substr($0, length(bom) + 1)
   # Lines inside a fenced code block are examples, not rules.
   if ($0 ~ /^[ \t]*(```|~~~)/) { fenced = !fenced; next }
   if (fenced) next

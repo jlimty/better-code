@@ -170,18 +170,24 @@ jobs:
               echo "no docs/spec.md"
               exit 0
             fi
+            # Only the listing goes in $list: stderr (and Vitest's stdout, as
+            # it writes the JSON to a file) goes to $err, so no warning is
+            # read as a test name or breaks the JSON.
             list="$RUNNER_TEMP/tests.txt"
+            err="$RUNNER_TEMP/listing-err.txt"
+            : > "$err"
             status=0
             case $LANG_ID in
-              go) go test -list '.*' ./... > "$list" 2>&1 || status=$? ;;
-              python) uv run --locked --no-sync --no-build pytest --collect-only -q -o addopts= > "$list" 2>&1 || status=$? ;;
-              typescript) ./node_modules/.bin/vitest list --json > "$list" 2>&1 || status=$? ;;
+              go) go test -list '.*' ./... > "$list" 2> "$err" || status=$? ;;
+              python) uv run --locked --no-sync --no-build pytest --collect-only -q -o addopts= > "$list" 2> "$err" || status=$? ;;
+              typescript) ./node_modules/.bin/vitest list --json="$list" > "$err" 2>&1 || status=$? ;;
               *) echo "no language detected"; exit 0 ;;
             esac
             if [ "$status" -ne 0 ]; then
               echo "listing failed (exit $status):"
               echo '```'
-              tail -20 "$list"
+              [ ! -f "$list" ] || tail -20 "$list"
+              tail -20 "$err"
               echo '```'
               exit 0
             fi

@@ -120,7 +120,7 @@ secrets: ## gitleaks over git history and the working tree (needs Docker)
 # Every spec rule needs a test whose own name carries its ID. The listing is
 # captured first, so its exit status is kept (a pipe would lose it).
 rules: ## Every rule in docs/spec.md has a test named after it, and no test names a missing rule
-	@out=$$(uv run pytest --collect-only -q -o addopts= 2>&1) || { printf '%s\n' "$$out" >&2; echo "rules: pytest listing failed" >&2; exit 1; }; \
+	@out=$$(uv run pytest --collect-only -q -o addopts=) || { printf '%s\n' "$$out" >&2; echo "rules: pytest listing failed" >&2; exit 1; }; \
 	printf '%s\n' "$$out" | grep '::' | sed -e 's/\[.*$$//' -e 's/.*:://' | sh scripts/rule-coverage.sh docs/spec.md
 
 # Report only, not part of check. mutmut exits 0 even when every mutant is
@@ -142,7 +142,7 @@ Add `rules` to the `check` target. Why each detail is there:
 
 - `pytest --collect-only -q` prints one `path::Class::name[params]` line per test, plus a summary and any collection errors. `grep '::'` keeps the test lines; `sed` removes the `[params]` suffix and everything up to the last `::`, so only the function name is left. A class, a module or a file name does not count, and neither does a parametrize id.
 - `-o addopts=` clears the project's pytest `addopts`. They carry the coverage floor (`--cov-fail-under`), and collecting without running any test would fail that floor, so the listing would exit non-zero for the wrong reason.
-- The listing runs first and its status is checked. A test file that does not import or collect then fails the gate with `rules: pytest listing failed`, instead of a pipe hiding the error and the gate reporting missing tests.
+- The listing runs first and its status is checked. A test file that does not import or collect then fails the gate with `rules: pytest listing failed`, instead of a pipe hiding the error and the gate reporting missing tests. Only stdout is captured: warnings from `uv` and plugins go to stderr, straight to the terminal, so none of them is read as a test name.
 - The ID starts a word in the function name, after `test_` or another underscore: `test_book3_rejects_overlap`. `test_rebook3` does not count, because the `e` before `book` is a letter.
 - Tests in `tests/` that need no database are listed too: collection imports the test files but does not run them.
 
