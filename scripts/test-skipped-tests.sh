@@ -191,6 +191,29 @@ GO
 run
 expect_list "TestShared_BOOK8"
 
+# Build tags are ignored, so a stub under another tag must not hide the real test.
+module skip_stub_under_other_tag
+cat > "$d/a/real_unix_test.go" <<'GO'
+//go:build unix
+
+package a
+
+import "testing"
+
+func TestA_BOOK9_Tagged(t *testing.T) {}
+GO
+cat > "$d/a/stub_other_test.go" <<'GO'
+//go:build !unix
+
+package a
+
+import "testing"
+
+func TestA_BOOK9_Tagged(t *testing.T) { t.Skip("unix only") }
+GO
+run
+expect_list "TestA_BOOK9_Tagged"
+
 module package_outside_module
 in=$(printf 'TestX\nok  \tother.com/x\t0.1s')
 helper_run

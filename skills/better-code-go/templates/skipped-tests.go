@@ -102,7 +102,9 @@ func packageDir(module, importPath string) string {
 }
 
 // skippedIn returns the names of the tests in dir that skip unconditionally.
-// It parses every *_test.go file there, whatever its build tags or package.
+// It parses every *_test.go file there, whatever its build tags or package. A
+// name counts only when every definition of it skips: a stub under another
+// build tag must not hide the real test.
 func skippedIn(dir string) map[string]bool {
 	files, err := filepath.Glob(filepath.Join(dir, "*_test.go"))
 	if err != nil {
@@ -117,8 +119,15 @@ func skippedIn(dir string) map[string]bool {
 		}
 		testing := testingName(file)
 		for _, decl := range file.Decls {
-			if fn, ok := decl.(*ast.FuncDecl); ok && skipsFirst(fn, testing) {
-				skipped[fn.Name.Name] = true
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Recv != nil || !isTestName(fn.Name.Name) {
+				continue
+			}
+			name := fn.Name.Name
+			if all, seen := skipped[name]; seen {
+				skipped[name] = all && skipsFirst(fn, testing)
+			} else {
+				skipped[name] = skipsFirst(fn, testing)
 			}
 		}
 	}
@@ -143,14 +152,14 @@ func testingName(file *ast.File) string {
 	return ""
 }
 
+func isTestName(name string) bool {
+	return strings.HasPrefix(name, "Test") || strings.HasPrefix(name, "Fuzz")
+}
+
 // skipsFirst reports whether fn is a test or fuzz function whose first
 // statement skips it through its own testing parameter.
 func skipsFirst(fn *ast.FuncDecl, testing string) bool {
 	if testing == "" || fn.Recv != nil || fn.Body == nil || len(fn.Body.List) == 0 {
-		return false
-	}
-	name := fn.Name.Name
-	if !strings.HasPrefix(name, "Test") && !strings.HasPrefix(name, "Fuzz") {
 		return false
 	}
 	param := testingParam(fn.Type.Params, testing)
