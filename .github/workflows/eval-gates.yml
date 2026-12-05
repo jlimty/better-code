@@ -3,6 +3,8 @@
 # `claude plugin eval` run. scripts/eval-push.sh pushes the projects, with
 # this file and scripts/eval-deps.sh, to a short-lived eval/<timestamp>
 # branch, reads the result and deletes the branch. Not a required check.
+# Each job also reports, without failing, which spec rules have no test
+# named after them (scripts/rule-coverage.sh, copied in by eval-push.sh).
 #
 # The projects are agent-written code: this workflow has read-only
 # permissions, no secrets, and keeps no git credentials.
@@ -147,3 +149,47 @@ jobs:
             export DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres
           fi
           npm run check
+      # Report-only: whether every rule in the project's docs/spec.md has a
+      # test whose own name carries its ID (scripts/rule-coverage.sh). It lists
+      # tests with the runner itself and ignores any `rules` target the project
+      # has, so projects built with and without the rules gate are measured the
+      # same way. It never changes the job's result. The result goes to the job log
+      # (read with `gh run view --log`) and to the step summary.
+      - name: Rule coverage (report-only)
+        if: always()
+        continue-on-error: true
+        working-directory: ${{ runner.temp }}/p
+        env:
+          LANG_ID: ${{ steps.lang.outputs.lang }}
+        run: |
+          {
+            echo "## Rule coverage (report-only)"
+            if [ ! -f docs/spec.md ]; then
+              echo "no docs/spec.md"
+              exit 0
+            fi
+            list="$RUNNER_TEMP/tests.txt"
+            status=0
+            case $LANG_ID in
+              go) go test -list '.*' ./... > "$list" 2>&1 || status=$? ;;
+              python) uv run pytest --collect-only -q -o addopts= > "$list" 2>&1 || status=$? ;;
+              typescript) npx vitest list --json > "$list" 2>&1 || status=$? ;;
+              *) echo "no language detected"; exit 0 ;;
+            esac
+            if [ "$status" -ne 0 ]; then
+              echo "listing failed (exit $status):"
+              echo '```'
+              tail -20 "$list"
+              echo '```'
+              exit 0
+            fi
+            names="$RUNNER_TEMP/names.txt"
+            case $LANG_ID in
+              go) grep -E '^(Test|Fuzz|Example)' "$list" > "$names" || true ;;
+              python) grep '::' "$list" | sed -e 's/\[.*$//' -e 's/.*:://' > "$names" || true ;;
+              typescript) node -e 'for (const t of JSON.parse(require("fs").readFileSync(0, "utf8"))) console.log(t.name.split(" > ").pop())' < "$list" > "$names" ;;
+            esac
+            echo '```'
+            sh "$GITHUB_WORKSPACE/scripts/rule-coverage.sh" docs/spec.md < "$names" 2>&1 || true
+            echo '```'
+          } 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
