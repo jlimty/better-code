@@ -1,0 +1,18 @@
+# Config for the working-tree scan in `make secrets`. It extends gitleaks'
+# default rules. `gitleaks dir` does not read .gitignore, so list generated or
+# ignored paths here, matching .gitignore. The history scan does not use this.
+# Paths are relative: run the scan from the repository root on `.`.
+title = "working-tree scan"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "generated or git-ignored files"
+paths = [
+  '''^target/''',
+  '''^mutants\.out(\.old)?/''',
+  '''^lcov\.info$''',
+  # Local settings, git-ignored. The history scan still catches a committed one.
+  '''^\.env$''',
+]
