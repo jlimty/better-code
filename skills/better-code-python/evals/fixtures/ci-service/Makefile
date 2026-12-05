@@ -48,7 +48,7 @@ check: lint typecheck test test-race audit secrets rules ## Every blocking gate
 # captured first so its exit status is kept (a pipe would lose it). `-o addopts=`
 # clears the coverage options, whose floor would fail a listing that runs no test.
 rules: ## Every rule in docs/spec.md has a test named after it, and no test names a missing rule
-	@out=$$(uv run pytest --collect-only -q -o addopts=) || { printf '%s\n' "$$out" >&2; echo "rules: pytest listing failed" >&2; exit 1; }; \
+	@out=$$(uv run pytest --collect-only -q -o addopts= -m "not skip") || { printf '%s\n' "$$out" >&2; echo "rules: pytest listing failed" >&2; exit 1; }; \
 	printf '%s\n' "$$out" | grep '::' | sed -e 's/\[.*$$//' -e 's/.*:://' | sh scripts/rule-coverage.sh docs/spec.md
 
 # Report only, not part of check. mutmut exits 0 even when every mutant is

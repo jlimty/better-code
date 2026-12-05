@@ -40,7 +40,7 @@ On top of `ruff format --check`, `ruff check`, `mypy --strict` and pytest with a
 
 - **`secrets`**: gitleaks over git history *and* the working tree, so a secret is caught before it is committed. It runs the official gitleaks container image, pinned by digest in `tools/gitleaks/Dockerfile`. **The check command needs Docker locally**; CI runners have it. Without Docker the gate fails; it never skips.
 - **`audit`**: pip-audit over the locked dependencies, with hashes required. It is blocking.
-- **`rules`**: every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks. Use `templates/rule-coverage.sh`.
+- **`rules`**: every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks. Use `templates/rule-coverage.sh`. A test marked `@pytest.mark.skip` does not count.
 - **Coverage gate with critical modules**: a total minimum, plus a higher bar for the modules where a bug costs most (billing, auth, scheduling rules), each measured from that module's own tests only. Use `templates/coverage_critical.py`. Keep each critical rule in a small module of its own: a module that mixes rooms and bookings can only be measured by both sets of tests.
 - **Lint additions**: the ruff rules in [references/python.md](references/python.md) (`BLE`, `PGH`, a `TID251` ban on `contextlib.suppress`), merged into your `[tool.ruff.lint]`.
 - **`test-race`**: the concurrency tests 20 times in a row, inside `check` and as its own CI job. A race or deadlock that fails one run in five passes a single run.
@@ -81,7 +81,7 @@ Run `make check` and show each new gate failing once, then restore:
 | Gate | Deliberate violation |
 |---|---|
 | `secrets` | a fake token in a common token format in an untracked file such as `.env.example` (delete it afterwards); and `make secrets` with Docker stopped or absent must fail, not pass |
-| `rules` | add a rule to `docs/spec.md` with no test; then a test whose name carries an ID the spec lacks; then break the listing (a test file that does not collect): each must fail `rules`. A rule ID only in a class or file name around the test must fail too |
+| `rules` | add a rule to `docs/spec.md` with no test; then a test whose name carries an ID the spec lacks; then break the listing (a test file that does not collect); then mark a rule's only test `@pytest.mark.skip`: each must fail `rules`. A rule ID only in a class or file name around the test must fail too |
 | `audit` | the same pip-audit command over a scratch requirements file holding `jinja2==3.1.2` |
 | coverage gate | raise a critical module's `min` above its current figure |
 | lint additions | `except Exception: return None` and `contextlib.suppress(OSError)` in a scratch file |
