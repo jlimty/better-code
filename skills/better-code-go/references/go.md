@@ -112,6 +112,13 @@ test:
 	done
 	sh scripts/coverage-gate.sh
 
+# Every spec rule needs a test whose own name carries its ID. The listing is
+# captured first, so its exit status is kept (a pipe would lose it).
+GO_TEST_TAGS ?=        # e.g. -tags=integration, if any test file has a build tag
+rules:
+	@out=$$(go test -list '.*' $(GO_TEST_TAGS) ./... 2>&1) || { echo "$$out" >&2; echo "rules: go test -list failed" >&2; exit 1; }; \
+	echo "$$out" | grep -E '^(Test|Fuzz|Example)' | sh scripts/rule-coverage.sh docs/spec.md
+
 GITLEAKS := go tool -modfile=tools/gitleaks/go.mod gitleaks
 secrets:
 	$(GITLEAKS) git --redact -v
@@ -132,6 +139,14 @@ mutation:
 		echo "$$out" | grep -q 'Test efficacy' || { echo "mutation: no mutants tested in $$dir; a failure, not a score" >&2; exit 1; }; \
 	done
 ```
+
+Add `rules` to the `check` target. Why each detail is there:
+
+- `go test -list '.*'` prints every top-level test name in every package, and `ok <pkg> <time>` lines. The `grep` keeps only lines that start with `Test`, `Fuzz` or `Example`.
+- The listing runs first and its status is checked. A test file that does not compile then fails the gate with `rules: go test -list failed`, instead of a pipe hiding the error and the gate reporting missing tests.
+- Pass the build tags your tests use in `GO_TEST_TAGS`, or a rule tested only behind a tag (an integration test) shows as uncovered. Use the same tags in the CI `rules` job.
+- Go test names start with `Test`, so the ID follows an underscore: `TestCreate_BOOK3_RejectsOverlap`. `TestBOOK3Overlap` does not count, because the `T` before `BOOK` is a letter, so the ID does not start a word.
+- Only top-level test functions are listed. A subtest name (`t.Run("BOOK-3", ...)`) does not count, and neither does a comment or the file name.
 
 `.gitignore` gets `coverage*.out` and `bin/`; keep the gitleaks worktree allowlist in step.
 

@@ -39,6 +39,7 @@ Set the repository up the way you normally would: layout, Makefile, golangci-lin
 On top of formatting, lint, tests with `-race`, and `govulncheck`:
 
 - **`secrets`**: gitleaks over git history *and* the working tree, so a secret is caught before it is committed.
+- **`rules`**: every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks. Use `templates/rule-coverage.sh`.
 - **Coverage gate with critical packages**: a total minimum, plus a higher bar for the packages where a bug costs most (billing, auth, scheduling rules), each measured from that package's own tests only. Use `templates/coverage-gate.sh`.
 - **Lint additions**: the `errcheck`, `errorlint`, `contextcheck` and related settings in [references/go.md](references/go.md), merged into your `.golangci.yml`.
 - **`mutation`** (not in `check`; report-only in CI): mutation testing over a list of directories, starting with the critical packages that hold logic (comparisons, arithmetic). A critical package with nothing to mutate (only locking and storage calls) stays off the list, with the reason in a Makefile comment, because a run that tests zero mutants is a failure.
@@ -67,6 +68,7 @@ Snippets for the report-only job, the secrets job and deploy gating: [references
 | `docs/ai-review-log.md` | `templates/ai-review-log.md` |
 | `docs/adr/0001-<first decision>.md` | `templates/adr.md` (a good first ADR: standard library first, or the database choice) |
 | `scripts/coverage-gate.sh` | `templates/coverage-gate.sh` |
+| `scripts/rule-coverage.sh` | `templates/rule-coverage.sh` |
 | `scripts/gitleaks-worktree.toml` | `templates/gitleaks-worktree.toml` (keep its allowlist in step with `.gitignore`) |
 
 ## Verify before reporting done
@@ -76,6 +78,7 @@ Run `make check` and show each new gate failing once, then restore:
 | Gate | Deliberate violation |
 |---|---|
 | `secrets` | a file containing a fake token in a common token format, in the working tree (delete it afterwards) |
+| `rules` | add a rule to `docs/spec.md` with no test; then a test whose name carries an ID the spec lacks; then break the listing (a test file that does not compile): each must fail `rules`. A rule ID only in a subtest name or a comment around the test must fail too |
 | coverage gate | raise the minimum above the current figure |
 | lint additions | `_ = os.Remove("x")` in a scratch file (errcheck with `check-blank`) |
 | report-only job | reason through it: a failing step still ends the job as success |

@@ -8,7 +8,7 @@ Put a comment at the top of the workflow naming the required checks, and keep th
 
 ```yaml
 # Required checks on main (branch protection and the deploy wait on these):
-# lint, test, vuln, secrets. Do not rename them or add `name:` to them.
+# lint, test, vuln, secrets, rules. Do not rename them or add `name:` to them.
 # Report-only jobs (never block): mutation, sbom, e2e.
 ```
 
@@ -30,6 +30,24 @@ Put a comment at the top of the workflow naming the required checks, and keep th
           cache-dependency-path: tools/gitleaks/go.sum
       - run: make secrets
 ```
+
+## Rules job
+
+```yaml
+  rules:                          # no `needs:`: it uses nothing another job made
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@<sha> # vX.Y.Z
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@<sha> # vX.Y.Z
+        with:
+          go-version-file: go.mod
+      - run: make rules
+```
+
+Add `rules` to the deploy job's `needs:` list.
 
 ## Report-only job pattern
 
