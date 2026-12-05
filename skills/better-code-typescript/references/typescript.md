@@ -88,11 +88,12 @@ curl -fsSI -H "Authorization: Bearer $tok" \
 
 Add `rules` to the `check` script. `scripts/rules.sh` (`templates/rules.sh`) is a script file and not an inline npm script because the listing's exit status must survive: an npm script runs under `sh`, and a pipe loses the left side's status. Why each detail is there:
 
-- `vitest list --json` prints one `{ "name", "file", "location" }` entry per test. `name` is the `describe` titles and the test title joined with ` > `. The script keeps the text after the last ` > `, so a `describe('BOOK-3', …)` around a test whose own title lacks the ID does not cover BOOK-3. A title that itself contains ` > ` is cut there; that fails loud, as an uncovered rule.
+- `vitest list --json=<file>` writes one `{ "name", "file", "location" }` entry per test to the file, away from stdout, where a config or setup file may print (dotenv logs a line by default). `name` is the `describe` titles and the test title joined with ` > `. The script keeps the text after the last ` > `, so a `describe('BOOK-3', …)` around a test whose own title lacks the ID does not cover BOOK-3. A title that itself contains ` > ` is cut there; that fails loud, as an uncovered rule.
 - The listing is written to a file and its status is checked. A test file that does not compile then fails the gate with `rules: vitest listing failed`, instead of a pipe hiding the error and the gate reporting missing tests.
 - The ID starts a word in the title, as in `it("BOOK-3: rejects an overlap", …)`. `it("rebook3", …)` does not count, because the `e` before `book` is a letter. A comment or the file name does not count either.
 - `vitest list` does not type-check, so a type-only error does not fail the listing; the `typecheck` gate covers it.
 - The listing needs no database: vitest collects the test files without running any test. `it.each` and `test.each` titles are listed with their placeholders (`BOOK-8: retries after %s`), so write the ID before the placeholder.
+- Only the default Vitest config is listed. If the check also runs another one, such as `vitest run -c vitest.integration.config.ts`, list it in `scripts/rules.sh` too: a second `vitest list -c vitest.integration.config.ts --json=<file>`, with its names added to the first. Otherwise a rule tested only there shows as uncovered.
 
 `.gitignore` gets `node_modules/`, `dist/`, `coverage/`, `reports/`, `.stryker-tmp/` and `.env`; keep the gitleaks worktree allowlist in step.
 

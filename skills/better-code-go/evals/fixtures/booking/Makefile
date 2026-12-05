@@ -48,8 +48,8 @@ secrets:
 # GO_TEST_TAGS=-tags=<tag> for tests behind a build tag.
 GO_TEST_TAGS ?=
 rules:
-	@out=$$(go test -list '.*' $(GO_TEST_TAGS) ./... 2>&1) || { echo "$$out" >&2; echo "rules: go test -list failed" >&2; exit 1; }; \
-	echo "$$out" | grep -E '^(Test|Fuzz|Example)' | sh scripts/rule-coverage.sh docs/spec.md
+	@out=$$(go test -list '.*' $(GO_TEST_TAGS) ./...) || { printf '%s\n' "$$out" >&2; echo "rules: go test -list failed" >&2; exit 1; }; \
+	printf '%s\n' "$$out" | grep -E '^(Test|Fuzz|Example)' | sh scripts/rule-coverage.sh docs/spec.md
 
 # Report only, not part of check. gremlins takes one directory at a time and
 # prints "No results to report" with exit 0 when it finds nothing to mutate,

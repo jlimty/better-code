@@ -181,6 +181,15 @@ expect wide_label_shapes 0 'rule-coverage: 4 rules, 4 covered'
 run id_glued_to_text_is_not_a_rule '- **BOOK-1** a\n- **BOOK-2x** b\n| BOOK-3x | c |\nBOOK-4 is retired | see the log |\n' 'book1\n'
 expect id_glued_to_text_is_not_a_rule 0 'rule-coverage: 1 rules, 1 covered'
 
+# --- deferred minors ---
+
+# Windows editors write a UTF-8 byte-order mark before the first line.
+run bom_before_first_rule '\357\273\277- **BOOK-1** a\n- **BOOK-2** b\n' 'book2\n'
+expect bom_before_first_rule 1 'rule-coverage: 2 rules, 1 covered' 'rule-coverage: BOOK-1 has no test named after it'
+
+run bom_before_table_rule '\357\273\277| BOOK-1 | a |\n' 'book1\n'
+expect bom_before_table_rule 0 'rule-coverage: 1 rules, 1 covered'
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"
   exit 1
