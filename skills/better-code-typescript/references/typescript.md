@@ -91,6 +91,7 @@ Add `rules` to the `check` script. `scripts/rules.sh` (`templates/rules.sh`) is 
 - `vitest list --json` prints one `{ "name", "file", "location" }` entry per test. `name` is the `describe` titles and the test title joined with ` > `. The script keeps the text after the last ` > `, so a `describe('BOOK-3', …)` around a test whose own title lacks the ID does not cover BOOK-3. A title that itself contains ` > ` is cut there; that fails loud, as an uncovered rule.
 - The listing is written to a file and its status is checked. A test file that does not compile then fails the gate with `rules: vitest listing failed`, instead of a pipe hiding the error and the gate reporting missing tests.
 - The ID starts a word in the title, as in `it("BOOK-3: rejects an overlap", …)`. `it("rebook3", …)` does not count, because the `e` before `book` is a letter. A comment or the file name does not count either.
+- `vitest list` does not type-check, so a type-only error does not fail the listing; the `typecheck` gate covers it.
 - The listing needs no database: vitest collects the test files without running any test. `it.each` and `test.each` titles are listed with their placeholders (`BOOK-8: retries after %s`), so write the ID before the placeholder.
 
 `.gitignore` gets `node_modules/`, `dist/`, `coverage/`, `reports/`, `.stryker-tmp/` and `.env`; keep the gitleaks worktree allowlist in step.

@@ -62,6 +62,7 @@ Without Docker, point `DATABASE_URL` and `TEST_DATABASE_URL` at any PostgreSQL
 | `test-race` | the concurrency tests 20 times in a row |
 | `audit` | `pip-audit` over the locked dependencies, hashes required |
 | `secrets` | gitleaks (image pinned by digest) over git history and the working tree; needs Docker and fails without it |
+| `rules` | every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks |
 | `image` (CI only) | the Dockerfile builds and the container answers `/healthz` |
 | `mutation` (report-only) | mutmut over the critical modules; the baseline is in the review log |
 
@@ -81,7 +82,7 @@ Repository settings to turn on once (they cannot live in the repo):
 
 - Branch protection on `main`: require a pull request with one approving
   review, and the checks `lint`, `typecheck`, `test`, `test-race`, `audit`,
-  `secrets`, `image`.
+  `secrets`, `rules`, `image`.
 - Environment `production`: required reviewers, if publishing should wait for a
   person.
 

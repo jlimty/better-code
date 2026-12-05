@@ -62,6 +62,7 @@ Without Docker, point `DATABASE_URL` and `TEST_DATABASE_URL` at any PostgreSQL
 | `test-race` | the concurrency tests 20 times in a row |
 | `audit` | `pip-audit` over the locked dependencies, hashes required |
 | `secrets` | gitleaks (image pinned by digest) over git history and the working tree; needs Docker and fails without it |
+| `rules` | every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks |
 | `image` | the Dockerfile builds |
 | `mutation` (report-only) | mutmut over the critical modules; the baseline is in the review log |
 
