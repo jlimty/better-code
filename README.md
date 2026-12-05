@@ -12,8 +12,9 @@ Agents already write idiomatic code and set up a reasonable repository. Each ski
 | [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | stable |
 | [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | stable |
 | [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | experimental |
+| [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | experimental |
 
-Java and C# will follow as experimental skills.
+C# will follow as an experimental skill.
 
 An **experimental** skill was built from a no-skill baseline and checked by an agent, not by a maintainer fluent in the language. It tells the user so when it is applied. It becomes stable once a fluent reviewer runs all four test steps (see "How a skill is tested").
 
