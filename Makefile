@@ -1,4 +1,4 @@
-# Repo gates: the sync, eval-script, rule-coverage and skipped-tests tests, then drift between shared/ and the skills.
+# Repo gates: the sync, eval-script, rule-coverage, skipped-tests and disabled-tests tests, then drift between shared/ and the skills.
 #   make check      repo gates (CI runs this)
 #   make eval       regression evals, no baseline arm (manual; uses your Claude login;
 #                   EVAL_SKILL=skills/better-code-python or skills/better-code-typescript
@@ -13,6 +13,7 @@ check:
 	sh scripts/test-eval-scripts.sh
 	sh scripts/test-rule-coverage.sh
 	sh scripts/test-skipped-tests.sh
+	sh scripts/test-disabled-tests.sh
 	sh scripts/sync-shared.sh --check
 
 sync:
