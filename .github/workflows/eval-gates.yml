@@ -155,6 +155,8 @@ jobs:
       # has, so projects built with and without the rules gate are measured the
       # same way. It never changes the job's result. The result goes to the job log
       # (read with `gh run view --log`) and to the step summary.
+      # It installs nothing: `make check` or `npm ci` above has set the project up,
+      # so uv runs with --no-sync --no-build and Vitest from node_modules, not npx.
       - name: Rule coverage (report-only)
         if: always()
         continue-on-error: true
@@ -172,8 +174,8 @@ jobs:
             status=0
             case $LANG_ID in
               go) go test -list '.*' ./... > "$list" 2>&1 || status=$? ;;
-              python) uv run pytest --collect-only -q -o addopts= > "$list" 2>&1 || status=$? ;;
-              typescript) npx vitest list --json > "$list" 2>&1 || status=$? ;;
+              python) uv run --locked --no-sync --no-build pytest --collect-only -q -o addopts= > "$list" 2>&1 || status=$? ;;
+              typescript) ./node_modules/.bin/vitest list --json > "$list" 2>&1 || status=$? ;;
               *) echo "no language detected"; exit 0 ;;
             esac
             if [ "$status" -ne 0 ]; then

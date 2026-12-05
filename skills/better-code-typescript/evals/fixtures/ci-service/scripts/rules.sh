@@ -6,14 +6,16 @@
 #
 # The listing comes from `vitest list --json` and is written to a file first, so
 # its exit status is kept: a pipe would lose it, and a test file that does not
-# compile would look like "no test names". Run from the repository root.
+# compile would look like "no test names". Run from the repository root, after
+# `npm ci`: Vitest runs from node_modules, never through npx, which could fetch
+# and run a package that is not in the lock file.
 set -eu
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
 
-npx vitest list --json > "$tmp/list.json" 2> "$tmp/err.txt" || {
+./node_modules/.bin/vitest list --json > "$tmp/list.json" 2> "$tmp/err.txt" || {
   cat "$tmp/err.txt" >&2
   echo "rules: vitest listing failed" >&2
   exit 1
