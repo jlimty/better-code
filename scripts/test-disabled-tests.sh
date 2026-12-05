@@ -80,7 +80,11 @@ class BaseTest { @Disabled void book6_x() {} }
 class SubTest extends BaseTest {}
 class VintageTest {
   @org.junit.Ignore public void book8_v() {}
+  public void book13_v() {}
 }
+class AllTests {}
+@Disabled class OuterStatic { static class InnerTest { void book14_x() {} } }
+@Disabled class JqwikOuter { class Grp { void book15_g(int n) {} } }
 class JqwikTests { @net.jqwik.api.Disabled void book9_p(int n) {} }
 class BoomTest {
   static { if (true) throw new IllegalStateException("static init ran"); }
@@ -143,6 +147,18 @@ expect_out overload_any_disabled ''
 V='[engine:junit-vintage]'
 run vintage_ignore "VintageTest ($V/[runner:com.x.VintageTest])\nbook8_v ($V/[runner:com.x.VintageTest]/[test:book8_v(com.x.VintageTest)])\n[0] ($V/[runner:com.x.VintageTest]/[test:%5B0%5D])\nbook8_v[0] ($V/[runner:com.x.VintageTest]/[test:%5B0%5D]/[test:book8_v%5B0%5D(com.x.VintageTest)])\n"
 expect_out vintage_ignore "VintageTest ($V/[runner:com.x.VintageTest])\n[0] ($V/[runner:com.x.VintageTest]/[test:%5B0%5D])\n"
+
+run vintage_suite_ignore "book8_v ($V/[runner:com.x.AllTests]/[test:com.x.VintageTest]/[test:book8_v(com.x.VintageTest)])\nbook8_v[0: f(1)] ($V/[runner:com.x.AllTests]/[test:com.x.VintageTest]/[test:book8_v%5B0%3A f(1)%5D(com.x.VintageTest)])\n"
+expect_out vintage_suite_ignore ''
+
+run vintage_suite_kept "book13_v ($V/[runner:com.x.AllTests]/[test:com.x.VintageTest]/[test:book13_v(com.x.VintageTest)])\n"
+expect_out vintage_suite_kept "book13_v ($V/[runner:com.x.AllTests]/[test:com.x.VintageTest]/[test:book13_v(com.x.VintageTest)])\n"
+
+run static_nested_in_disabled_outer_kept "book14_x() ($J/[class:com.x.OuterStatic\$InnerTest]/[method:book14_x()])\n"
+expect_out static_nested_in_disabled_outer_kept "book14_x() ($J/[class:com.x.OuterStatic\$InnerTest]/[method:book14_x()])\n"
+
+run jqwik_group_in_disabled "book15 g ([engine:jqwik]/[class:com.x.JqwikOuter]/[class:com.x.JqwikOuter\$Grp]/[property:book15_g(int)])\n"
+expect_out jqwik_group_in_disabled ''
 
 run jqwik_disabled "book9 p ([engine:jqwik]/[class:com.x.JqwikTests]/[property:book9_p(int)])\n"
 expect_out jqwik_disabled ''

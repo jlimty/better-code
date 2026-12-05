@@ -9,8 +9,9 @@
 // A test line ends in ` ([engine:...]/[class:X]/...)` and its last segment is a
 // method, test-template, test-factory, test or property. Every other line passes
 // through unchanged. A test is disabled when @Disabled (JUnit Jupiter or jqwik) or
-// @Ignore (JUnit 4), directly or as a meta-annotation, is on its class, an
-// enclosing class, or any method of that name in its class or superclasses (any
+// @Ignore (JUnit 4), directly or as a meta-annotation, is on its class, a class
+// it is nested in (as many levels as the ID has nesting segments; a static nested
+// class runs on its own), or any method of that name in its class or superclasses (any
 // overload disabled drops the test, so a mistake fails loud, never falsely green).
 // Classes load without initialization, so static initializers do not run. A class
 // that cannot be loaded is an error: `disabled-tests: ...` on stderr, exit 1.
@@ -68,12 +69,21 @@ public class DisabledTests {
             return false; // a container such as a Vintage parameter group, no method to look up
         }
         String method = value.substring(0, paren);
+        String valueClass = null;
+        if (last.startsWith("[test:") && value.endsWith(")")) {
+            // Vintage: the test's own class, which differs from the runner's under Suite or Enclosed
+            String inParens = value.substring(value.lastIndexOf('(') + 1, value.length() - 1);
+            if (inParens.matches("[\\w$.]+")) {
+                valueClass = inParens;
+            }
+        }
         int pct = method.indexOf("%5B");
         if (pct >= 0) {
             method = method.substring(0, pct);
         }
 
         String testClass = null;
+        int nesting = 0; // enclosing classes that really enclose this test: one per nesting segment
         for (int i = 1; i < segments.length - 1; i++) {
             String s = segments[i];
             int c = s.indexOf(':');
@@ -83,13 +93,21 @@ public class DisabledTests {
             String type = s.substring(1, c);
             String v = s.substring(c + 1, s.length() - 1);
             if (type.equals("class") || type.equals("runner")) {
+                if (type.equals("class") && testClass != null) {
+                    nesting++; // jqwik nests a group as another [class:...] with the full name
+                }
                 testClass = v;
             } else if (type.equals("nested-class") && testClass != null) {
                 testClass = testClass + "$" + v;
+                nesting++;
             }
         }
         if (testClass == null) {
             return false;
+        }
+        if (valueClass != null) {
+            testClass = valueClass;
+            nesting = 0;
         }
 
         String lookup = testClass;
@@ -101,13 +119,14 @@ public class DisabledTests {
 
         try {
             Class<?> cls = load(testClass);
-            for (Class<?> c = cls; c != null; c = c.getEnclosingClass()) {
+            Class<?> c = cls;
+            for (int level = 0; c != null && level <= nesting; level++, c = c.getEnclosingClass()) {
                 if (disabling(c.getAnnotations())) {
                     return true;
                 }
             }
-            for (Class<?> c = load(lookup); c != null; c = c.getSuperclass()) {
-                for (Method candidate : c.getDeclaredMethods()) {
+            for (Class<?> k = load(lookup); k != null; k = k.getSuperclass()) {
+                for (Method candidate : k.getDeclaredMethods()) {
                     if (candidate.getName().equals(method) && disabling(candidate.getAnnotations())) {
                         return true;
                     }
