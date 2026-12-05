@@ -8,7 +8,7 @@ Put a comment at the top of the workflow naming the required checks, and keep th
 
 ```yaml
 # Required checks on main (branch protection and the deploy wait on these):
-# verify, coverage-critical, test-race, deps, secrets. Do not rename them or add `name:` to them.
+# verify, coverage-critical, test-race, deps, secrets, rules. Do not rename them or add `name:` to them.
 # Report-only jobs (never block): mutation, sbom, e2e.
 ```
 
@@ -51,6 +51,23 @@ Maven always comes from `./mvnw` (the wrapper checks the distribution's sha256);
       # no release download, and the digest is the checksum.
       - run: make secrets
 ```
+
+## Rules job
+
+```yaml
+  rules:                          # no `needs:`: it uses nothing another job made
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@<sha> # vX.Y.Z
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@<sha> # vX.Y.Z
+        with: { distribution: temurin, java-version: '25', cache: maven }
+      - run: make rules              # compiles and lists the tests; no database
+```
+
+Add `rules` to the deploy or publish job's `needs:` list.
 
 ## Report-only job pattern
 

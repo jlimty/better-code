@@ -218,6 +218,7 @@ A vulnerability with no fix yet goes in `osv-scanner.toml` (`[[IgnoredVulns]]` w
 - **Maven** comes from the wrapper (`./mvnw`, `distributionType=only-script`) with `distributionSha256Sum` in `.mvn/wrapper/maven-wrapper.properties`, so a tampered distribution fails. Always `./mvnw`, never a system `mvn`.
 - **Artifacts:** `.mvn/maven.config` holds `--strict-checksums`, so a checksum mismatch fails the build instead of warning. Every plugin has an explicit version (`requirePluginVersions`), and version ranges are banned (`banDynamicVersions`).
 - **The JDK** major is pinned in the enforcer and in CI (`actions/setup-java` with `java-version: '25'`).
+- **The JUnit console launcher** for `rules` is a Maven artifact at the project's JUnit version, fetched by `maven-dependency-plugin` (see "Makefile targets"), never a release download.
 - **gitleaks and OSV-Scanner** are containers pinned by digest; Dependabot's `docker` ecosystem keeps both current. To read a digest without Docker:
 
   ```sh
@@ -234,7 +235,7 @@ A vulnerability with no fix yet goes in `osv-scanner.toml` (`[[IgnoredVulns]]` w
 ```make
 # Every blocking gate. ./mvnw verify is the build gate (format, lint, tests,
 # total coverage floor, PMD, enforcer); the rest wrap it.
-check: verify coverage-critical test-race deps secrets ## Every blocking gate
+check: verify coverage-critical test-race deps secrets rules ## Every blocking gate
 
 MVN := ./mvnw -B -ntp
 
@@ -272,10 +273,77 @@ secrets: ## gitleaks over git history and the working tree (needs Docker)
 	$(GITLEAKS) git --redact -v .
 	$(GITLEAKS) dir --redact -v --config scripts/gitleaks-worktree.toml .
 
+# Every spec rule needs a test whose own name carries its ID. The tests are
+# compiled, then listed (not run) by JUnit's console launcher. The listing is
+# captured first, so its exit status is kept (a pipe would lose it).
+# RULES_CLASSES: surefire's and failsafe's default includes, so *IT is listed.
+RULES_CLASSES := ^(.*\.)?(Test.*|.*Tests?|.*TestCase|IT.*|.*IT|.*ITCase)$$
+rules: ## Every rule in docs/spec.md has a test named after it, and no test names a missing rule
+	@out=$$($(MVN) -q test-compile dependency:copy@junit-console dependency:build-classpath@test-classpath 2>&1 && \
+		java -jar target/rules/junit-console.jar discover --disable-banner --disable-ansi-colors --details=flat \
+			-cp "target/test-classes:target/classes:$$(cat target/rules/classpath.txt)" \
+			--scan-classpath target/test-classes --include-classname '$(RULES_CLASSES)' 2>&1) \
+		|| { printf '%s\n' "$$out" >&2; echo "rules: junit discover listing failed" >&2; exit 1; }; \
+	printf '%s\n' "$$out" | sed -n -E 's/^.* \(\[engine:.*\/\[(method|test-template|test-factory):([^(]*)\([^]]*\]\)$$/\2/p' \
+		| sed -e 's/.*#//' | sh scripts/rule-coverage.sh docs/spec.md
+
 # Report only, not part of check. See "Mutation testing".
 mutation: ## PIT over the critical classes in pom.xml
 	sh scripts/mutation-report.sh
 ```
+
+The launcher and the test classpath come from the pom, so the launcher is pinned and checksum-verified (`--strict-checksums`) like every other artifact, and Dependabot bumps it with JUnit. `phase none` keeps both out of the normal build; only `make rules` runs them, by execution id:
+
+```xml
+<properties>
+  <!-- The junit-bom import and the console launcher: one version for both. -->
+  <junit.version>6.1.3</junit.version>
+</properties>
+
+<plugin>
+  <groupId>org.apache.maven.plugins</groupId>
+  <artifactId>maven-dependency-plugin</artifactId>
+  <version>3.11.0</version>
+  <executions>
+    <execution>
+      <id>junit-console</id>
+      <phase>none</phase>
+      <goals><goal>copy</goal></goals>
+      <configuration>
+        <artifactItems>
+          <artifactItem>
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-console-standalone</artifactId>
+            <version>${junit.version}</version>
+            <destFileName>junit-console.jar</destFileName>
+          </artifactItem>
+        </artifactItems>
+        <outputDirectory>${project.build.directory}/rules</outputDirectory>
+      </configuration>
+    </execution>
+    <execution>
+      <id>test-classpath</id>
+      <phase>none</phase>
+      <goals><goal>build-classpath</goal></goals>
+      <configuration>
+        <outputFile>${project.build.directory}/rules/classpath.txt</outputFile>
+      </configuration>
+    </execution>
+  </executions>
+</plugin>
+```
+
+Add `rules` to the `check` target. Why each detail is there:
+
+- Maven has no listing command, and the surefire and failsafe reports are not used: `coverage-critical` and `test-race` rerun `verify` with narrower selections into the same report directories without `clean`, so reports from deleted or renamed tests would linger and count. `discover` lists the tests without running them, so `rules` needs no database and no earlier job's files.
+- The launcher's version is the JUnit version the project uses. From JUnit 6 the platform and Jupiter share one version (`junit-bom` 6.1.3, launcher 6.1.3); on JUnit 5 the launcher is the platform's `1.x` (`junit-bom` 5.14.x, launcher 1.14.x). If a parent manages JUnit (Spring Boot), use its version property. The standalone jar carries its own Jupiter engine, so a launcher from another JUnit version may list differently.
+- `--scan-classpath target/test-classes` finds every compiled test class; `-cp` adds the classes under test and every dependency, from `dependency:build-classpath`. The launcher's own default class pattern leaves out `*IT`; `--include-classname '$(RULES_CLASSES)'` uses surefire's and failsafe's default includes instead, so a rule tested only by an integration test is covered, and a class the check never runs is not listed. If the pom changes surefire's or failsafe's `<includes>`, change `RULES_CLASSES` to match. `@Nested` classes are listed through their enclosing class.
+- `--details=flat` prints one line per container and per test, `<display name> (<unique ID>)`:
+  `book1_rejectsOverlap() ([engine:junit-jupiter]/[class:com.example.BookingTest]/[method:book1_rejectsOverlap()])`.
+  The first `sed` keeps lines whose unique ID ends in a `method`, `test-template` (`@ParameterizedTest`, `@RepeatedTest`) or `test-factory` segment, and prints the method name without `()` or parameter types; class and `@Nested` lines are dropped. The second `sed` drops the `com.example.BaseTest#` that JUnit puts before a package-private test method inherited from another package. `--disable-banner --disable-ansi-colors` keep the banner and colour codes out of the listing.
+- The ID starts the method name: `book6_rejectsOverlap`. `shouldRejectBook6` does not count, because the `t` before `Book` is a letter, so the ID does not start a word. A `@Nested class Book3` or a class `Book3Test` around the test does not cover BOOK-3: only the method name is kept. A `@DisplayName` does not count either: generated display names (`@DisplayNameGeneration(IndicativeSentences.class)`) carry the enclosing class names.
+- Discovery lists a `@ParameterizedTest` or `@RepeatedTest` once, by its method; its invocations, and the dynamic tests of a `@TestFactory`, are made at run time. The method name is what counts. Test methods inside a `@ParameterizedClass` are not listed at all (they too are made at run time), so a rule tested only there shows as uncovered: test it in a plain class as well.
+- The compile and the listing run first and their status is checked. A test file that does not compile then fails the gate with `rules: junit discover listing failed`, instead of a pipe hiding the error and the gate reporting missing tests. The launcher runs on plain `java`; `.mvn/jvm.config` is for Maven's compiler and is not needed here.
 
 If the concurrency tests have another name, change `RACE_TESTS` (a comma-separated list). The concurrency tests need the database the integration tests use; when it is unreachable they fail. `.gitignore` gets `target/` and `.env`; keep the gitleaks worktree allowlist in step.
 
