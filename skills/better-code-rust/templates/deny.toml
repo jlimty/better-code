@@ -1,0 +1,37 @@
+# Dependency policy for `make deny` (cargo-deny). Copy to deny.toml at the
+# repository root. Loosening anything here (an `ignore`, a licence, a skipped
+# crate) is a gate change: it needs a human, an ADR or a row in
+# docs/ai-review-log.md, and a reason next to the entry.
+
+[graph]
+all-features = true
+
+[advisories]
+# Vulnerabilities, unmaintained and unsound crates are all errors by default.
+yanked = "deny"
+ignore = []
+
+[licenses]
+# Permissive licences only. Add one here deliberately, never to make a build pass.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.9
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

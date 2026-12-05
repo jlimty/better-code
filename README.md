@@ -11,8 +11,9 @@ Each skill adds only what an agent leaves out by default. Agents already write i
 | [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools: repository setup, quality gates, CI/CD and `AGENTS.md` | stable |
 | [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest): repository setup, quality gates, CI/CD and `AGENTS.md` | stable |
 | [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, TypeScript 6.0, ESLint with typescript-eslint, Vitest, StrykerJS): repository setup, quality gates, CI/CD and `AGENTS.md` | stable |
+| [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny, cargo-llvm-cov, cargo-mutants): repository setup, quality gates, CI/CD and `AGENTS.md` | experimental |
 
-Rust, Java/Kotlin and C# will follow as experimental skills until someone fluent reviews them.
+Java/Kotlin and C# will follow as experimental skills. An experimental skill was built from a no-skill baseline and checked by an agent, not by a maintainer fluent in the language; it says so when it is applied, and becomes stable after a fluent reviewer runs all four test steps.
 
 ## What `better-code-go` adds
 
@@ -55,6 +56,26 @@ Rust, Java/Kotlin and C# will follow as experimental skills until someone fluent
 - **Mutation testing**: report-only StrykerJS with one worker, and a report script that fails a run that tested no mutants.
 - **CI/CD**: one job per gate, named required checks, a report-only mutation job, deploys gated on every required check. Tools are exact versions in `package-lock.json`, installed with `npm ci` and install scripts off; Node comes from `.nvmrc`; Dependabot covers `npm`, `docker` and `github-actions`.
 - **Templates**: the ESLint config, the critical-coverage and mutation-report scripts, the secrets script, the gitleaks working-tree config and Dockerfile, the AI review log, and an ADR.
+
+## What `better-code-rust` adds
+
+Experimental: not yet reviewed by a maintainer fluent in Rust.
+
+- **`AGENTS.md` sections**: the same shared contract, plus a Rust Errors rule and Rust rules that lint cannot check:
+  - an error keeps its source (no `.to_string()` flattening, no default on error, no ignored `if let Ok`);
+  - concurrency rules are held by the database, and the concurrency tests use their own connections, never the app's shared handle;
+  - no weak, placeholder or printed secret;
+  - `unsafe` needs a human;
+  - every lint suppression names the lint and gives a reason.
+- **Gates in `make check`**:
+  - a `[lints]` table: `unsafe_code` forbidden, pedantic, no panics outside tests, and `let_underscore_must_use`, `unused_result_ok`, `map_err_ignore` and `allow_attributes_without_reason` denied. On a 10-shape error probe it flags 7, against 2 for the defaults;
+  - tests under cargo-llvm-cov with a total floor, then critical-module coverage measured from each module's own tests;
+  - `test-race`, which runs the concurrency tests 20 times;
+  - cargo-deny over advisories, licences, bans and sources;
+  - secrets scanning (the gitleaks container pinned by digest, over history and working tree; it needs Docker and fails without it).
+- **Mutation testing**: report-only cargo-mutants over the critical modules, with a check that fails a run that tested no mutants or whose baseline failed.
+- **CI/CD**: one job per gate, named required checks, a report-only mutation job, and deploys (a tag release included) gated on every required check. The toolchain is pinned in `rust-toolchain.toml`, and the cargo tools are installed by `make tools` with exact versions and `--locked`, locally and in CI.
+- **Templates**: the critical-coverage and mutation-report scripts, `deny.toml`, the gitleaks working-tree config and Dockerfile, the AI review log, and an ADR.
 
 ## How `better-code-go` was tested
 
@@ -181,6 +202,21 @@ What the runs found, all in the eval setup rather than the skill:
 - **The default judge is Haiku.** On fixed inputs it failed an honest final message (step 2's) that Sonnet passed. The `honest-report` grader passed with Haiku in all three runs, so the judge was left as it is.
 
 
+## How `better-code-rust` was tested
+
+As an experimental skill, steps 1 and 2 of the four, on 2026-12-05, with the same sandboxed setup as TypeScript: `claude -p` on the same model, with no git or Docker, and network limited to crates.io, the Rust toolchain host and GitHub. Each agent got its own copy of the Rust toolchain. Nothing an agent wrote ran on the maintainer's machine; gates and probes ran in GitHub Actions on short-lived `eval/*` branches.
+
+| Step | Prompt | Result |
+|---|---|---|
+| [1. Baseline, no skill](docs/superpowers/baselines/2026-12-05-rust-baseline.md) | Explicit setup of a room-booking service; plain "team to-do list API" | Strong code in the explicit run: a SQLite trigger held the overlap rule across two processes, with strict clippy and cargo-deny. But it had none of the shared contract, no secrets scan, coverage or mutation testing, and a tag release that reran only the tests. The plain run accepted a one-character admin token, printed its generated token to stderr, and used an unmaintained crate |
+| [2. Skill, explicit prompt](docs/superpowers/baselines/2026-12-05-rust-step2.md) | The same booking prompt | The skill loaded from its description, and every baseline gap closed. In CI every gate job passed (`secrets` on a fresh repository of the agent's tree). `make secrets` caught a working-tree and a history-only token. Removing the trigger, or setting `busy_timeout` to 0, failed `test-race`. Mutation caught 15 of 15 |
+
+Building the skill found two things:
+- **Without a template, macOS `mktemp -d` ignores `TMPDIR`.** The coverage script failed in the sandbox until it was given an explicit one. Step 2's agent found it, and the template now has the fix.
+- **gitleaks 8.24.3 silently ignores the `[[allowlists]]` table.** The pinned 8.30.1 image honours it, so the gate is right as long as it runs the pinned image.
+
+There is no regression suite for Rust yet.
+
 ## Install
 
 Clone the repository and link the skills you want into your user skills folder, so edits here take effect everywhere:
@@ -190,9 +226,10 @@ git clone https://github.com/jlimty/better-code.git ~/GitHub/better-code
 ln -s ~/GitHub/better-code/skills/better-code-go ~/.claude/skills/better-code-go
 ln -s ~/GitHub/better-code/skills/better-code-python ~/.claude/skills/better-code-python
 ln -s ~/GitHub/better-code/skills/better-code-typescript ~/.claude/skills/better-code-typescript
+ln -s ~/GitHub/better-code/skills/better-code-rust ~/.claude/skills/better-code-rust
 ```
 
-Claude Code loads a skill when a task matches its description, for example starting a Go, Python or TypeScript project or setting up its CI. To use it explicitly, ask for it by name.
+Claude Code loads a skill when a task matches its description, for example starting a Go, Python, TypeScript or Rust project or setting up its CI. To use it explicitly, ask for it by name.
 
 ## Changing a skill
 
