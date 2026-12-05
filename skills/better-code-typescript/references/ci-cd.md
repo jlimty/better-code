@@ -8,7 +8,7 @@ Put a comment at the top of the workflow naming the required checks, and keep th
 
 ```yaml
 # Required checks on main (branch protection and the deploy wait on these):
-# format, lint, typecheck, test, test-race, audit, secrets. Do not rename them or add `name:` to them.
+# format, lint, typecheck, test, test-race, audit, secrets, rules. Do not rename them or add `name:` to them.
 # Report-only jobs (never block): mutation, sbom, e2e.
 ```
 
@@ -76,6 +76,26 @@ Every gate job has the same setup; only the script changes. Jobs that need a dat
       # no release download, and the digest is the checksum. No npm ci needed.
       - run: npm run secrets
 ```
+
+## Rules job
+
+```yaml
+  rules:                          # no `needs:`: it uses nothing another job made
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@<sha> # vX.Y.Z
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@<sha> # vX.Y.Z
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run rules
+```
+
+Add `rules` to the deploy or publish job's `needs:` list.
 
 ## Report-only job pattern
 

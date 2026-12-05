@@ -12,7 +12,7 @@ Instructions for AI coding agents working in this repository. Agents write the c
 | `npm run mutation`                              | Mutation report for the booking rules (slow; not part of `check`).                           |
 | `npm run build`, `npm run migrate`, `npm start` | Compile to `dist/`, apply migrations, run the service.                                       |
 
-`npm run check` runs: `format:check`, `lint`, `typecheck`, `test` (with the coverage gates), `test:race`, `audit`, `secrets`. It needs Node at or above `engines.node` (CI uses `.nvmrc`), a PostgreSQL server in `DATABASE_URL` and Docker (for gitleaks). See README.md, "Development". If a gate cannot run where you work, say which one and why. Never remove, skip or weaken a gate to get a green run.
+`npm run check` runs: `format:check`, `lint`, `typecheck`, `test` (with the coverage gates), `test:race`, `audit`, `secrets`, `rules`. It needs Node at or above `engines.node` (CI uses `.nvmrc`), a PostgreSQL server in `DATABASE_URL` and Docker (for gitleaks). See README.md, "Development". If a gate cannot run where you work, say which one and why. Never remove, skip or weaken a gate to get a green run.
 
 ## Layout
 
