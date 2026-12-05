@@ -47,7 +47,7 @@ On top of `./mvnw verify` with Spotless, the compiler with `-Xlint:all`, Error P
 - **Lint additions**: PMD's `check` in `verify` with `templates/pmd-errors.xml` (empty `catch`, a dropped cause, `printStackTrace`, catching `Exception` or `Throwable`). Error Prone's defaults alone catch 3 of 10 ways to lose an exception; with this ruleset, 5. The enforcer requires plugin versions and bans version ranges.
 - **Coverage**: JaCoCo over unit and integration tests merged, with a total floor in `verify`. Then **`coverage-critical`**: a higher bar for the classes where a bug costs most (billing, auth, scheduling rules), each measured from that class's own tests only, with `templates/coverage-critical.sh`. Keep each critical rule in a small class of its own.
 - **`test-race`**: the concurrency tests 20 times in a row, inside `check` and as its own CI job. They race through a pool of more than one connection to the real database engine. H2, an in-memory fake, a pool of one or a `@Transactional` test method cannot race, and one green run proves nothing about a race.
-- **`rules`**: every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks. Use `templates/rule-coverage.sh`. The tests are compiled and listed, not run, by the JUnit console launcher's `discover` (unit and `*IT` classes); only the method name counts.
+- **`rules`**: every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks. Use `templates/rule-coverage.sh` and `templates/DisabledTests.java`. A `@Disabled` or `@Ignore` test does not count. The tests are compiled and listed, not run, by the JUnit console launcher's `discover` (unit and `*IT` classes); only the method name counts.
 - **`deps`**: known vulnerabilities in the **resolved** dependency tree: `cyclonedx-maven-plugin` writes an SBOM, and the OSV-Scanner container, pinned by digest in `tools/osv-scanner/Dockerfile`, scans it. Never scan `pom.xml` itself: versions from a parent or BOM are skipped and the gate passes on Log4Shell. It is blocking, and an ignore added to pass it is a gate change.
 - **`secrets`**: gitleaks over git history *and* the working tree, so a secret is caught before it is committed. It runs the official gitleaks container image, pinned by digest in `tools/gitleaks/Dockerfile`. **The check command needs Docker locally** (for `deps` and `secrets`); CI runners have it. Without Docker those gates fail; they never skip.
 - **`mutation`** (not in `check`; report-only in CI): PIT over the critical classes that hold logic, through `templates/mutation-report.sh`. A run that is red without mutation or generates zero mutants is a failure, not a score. PIT cannot mutate annotation values or SQL, so those rules are tested at their boundaries instead.
@@ -83,6 +83,7 @@ Snippets for the jobs, the report-only mutation job and deploy gating: [referenc
 | `scripts/coverage-critical.sh` and `scripts/coverage-critical.txt` | `templates/coverage-critical.sh`; the list as in [references/java.md](references/java.md) |
 | `scripts/mutation-report.sh` | `templates/mutation-report.sh`; PIT's configuration in `pom.xml` as in [references/java.md](references/java.md) |
 | `scripts/rule-coverage.sh` | `templates/rule-coverage.sh`; the launcher in `pom.xml` as in [references/java.md](references/java.md) |
+| `scripts/DisabledTests.java` | `templates/DisabledTests.java` |
 | `scripts/gitleaks-worktree.toml` | `templates/gitleaks-worktree.toml` (keep its allowlist in step with `.gitignore`) |
 | `tools/gitleaks/Dockerfile` | `templates/gitleaks.Dockerfile` |
 | `tools/osv-scanner/Dockerfile` | `templates/osv-scanner.Dockerfile` |
@@ -94,7 +95,7 @@ Run `make check` and show each new gate failing once, then restore:
 | Gate | Deliberate violation |
 |---|---|
 | `secrets` | a fake token in a common token format in an untracked file such as `.env.example` (delete it afterwards); and `make secrets` with Docker stopped or absent must fail, not pass |
-| `rules` | add a rule to `docs/spec.md` with no test; then a test whose name carries an ID the spec lacks; then break the listing (a test file that does not compile): each must fail `rules`. A rule ID only in a `@Nested` class or test class name around the test must fail too |
+| `rules` | add a rule to `docs/spec.md` with no test; then a test whose name carries an ID the spec lacks; then break the listing (a test file that does not compile); then put `@Disabled` on a rule's only test: each must fail `rules`. A rule ID only in a `@Nested` class or test class name around the test must fail too |
 | `deps` | add `org.apache.logging.log4j:log4j-core:2.14.1` as a dependency in a scratch copy of the project (or a scratch pom): `make deps` must fail on it (Log4Shell). With Docker absent it must fail too |
 | coverage gate | raise a critical class's minimum in `scripts/coverage-critical.txt` above its current figure |
 | lint additions | an empty `catch`, a rethrow from `e.getMessage()` and `e.printStackTrace()` in a scratch class: `./mvnw verify` must fail on Error Prone and on PMD |
