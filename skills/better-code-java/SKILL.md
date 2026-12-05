@@ -25,8 +25,8 @@ The tool choices are for Java with Maven. For Kotlin or Gradle, keep the contrac
 
 | Section | What it must say |
 |---|---|
-| **Spec and rule IDs** | Where the spec lives. Behaviour rules carry IDs (`BOOK-1`, `AUTH-3`). If there is no spec yet, say rules get IDs as they are written. |
-| **Tests from rules** | Tests are written from the rule IDs, not from the implementation, and each test names the rule it checks in its name or a comment (`TestCreateBooking_BOOK3_RejectsOverlap`, `test_create_booking_book3_rejects_overlap`). A test that only restates the code proves nothing. |
+| **Spec and rule IDs** | Where the spec lives. Behaviour rules carry IDs (`BOOK-1`, `AUTH-3`), and each rule is a list item starting with its bold ID (`- **BOOK-1** …`) or a table row whose first cell is the ID (`\| BOOK-1 \| … \|`). If there is no spec yet, say rules get IDs as they are written. |
+| **Tests from rules** | Tests are written from the rule IDs, not from the implementation. Every rule has at least one test whose own name carries its ID at the start of a word (`TestCreateBooking_BOOK3_RejectsOverlap`, `test_book3_rejects_overlap`, `'BOOK-3: rejects an overlap'`); a comment, a docstring, or the name of the file, class or `describe` block around the test does not count. The `rules` gate checks it, and fails on a test name that carries an ID the spec does not define. A test that only restates the code proves nothing. |
 | **Gates are proven** | A new or changed gate is shown failing on a deliberate violation before it is trusted, including when its own tool is missing or crashes. |
 | **High-risk changes** | Agents flag these for the human to read line by line before commit: money or numeric arithmetic (overflow, rounding), time and time zones, concurrency, SQL and transactions, auth and input validation, CI gates and deploy settings, new dependencies, any departure from the spec. |
 | **AI review log** | Every AI mistake found goes in `docs/ai-review-log.md`: what went wrong, what caught it, the fix, and a guardrail decision. Prefer the strongest guardrail that fits: a lint rule, then a test, then an AGENTS.md rule, or "none" with a reason. |
@@ -125,5 +125,5 @@ Report what you ran and what each printed. If a gate could not be shown failing,
 | Mistake | Effect | Fix |
 |---|---|---|
 | A report-only job exits non-zero | It blocks merges and deploys like a required gate | `continue-on-error` on each step that can fail; the summary step ends with `exit 0` |
-| Tests named after functions only | No way to see which rule is untested | Rule ID in the name or a comment |
+| A rule ID only in a comment, a docstring, or a file, class or `describe` name | The `rules` gate fails, and no one can tell which test checks the rule | The ID at the start of a word in the test's own name |
 <!-- /shared:common-mistakes -->
