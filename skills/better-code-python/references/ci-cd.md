@@ -8,7 +8,7 @@ Put a comment at the top of the workflow naming the required checks, and keep th
 
 ```yaml
 # Required checks on main (branch protection and the deploy wait on these):
-# lint, typecheck, test, test-race, audit, secrets. Do not rename them or add `name:` to them.
+# lint, typecheck, test, test-race, audit, secrets, rules. Do not rename them or add `name:` to them.
 # Report-only jobs (never block): mutation, sbom, e2e.
 ```
 
@@ -47,6 +47,26 @@ Every gate job has the same setup; only the `make` target changes. Jobs that nee
       # no release download, and the digest is the checksum.
       - run: make secrets
 ```
+
+## Rules job
+
+```yaml
+  rules:                          # no `needs:`: it uses nothing another job made
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@<sha> # vX.Y.Z
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@<sha> # vX.Y.Z
+        with:
+          version: "0.11.32"
+          enable-cache: true
+      - run: make install
+      - run: make rules
+```
+
+Add `rules` to the deploy or publish job's `needs:` list.
 
 ## Report-only job pattern
 

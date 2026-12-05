@@ -9,7 +9,7 @@ trusted. `CLAUDE.md` only imports this file.
 | Command | What it does |
 |---|---|
 | `make install` | `uv sync --locked`. Fails if `uv.lock` is stale. |
-| `make check` | Every blocking gate: `lint typecheck test test-race audit secrets`. Run it before saying a change is done. |
+| `make check` | Every blocking gate: `lint typecheck test test-race audit secrets rules`. Run it before saying a change is done. |
 | `make fmt` | Format and apply safe lint fixes. |
 | `make test` | Full suite with the total coverage floor (90%), then each critical module from its own tests (100%). |
 | `make test-race` | The concurrency tests 20 times. |

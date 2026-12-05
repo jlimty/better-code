@@ -9,7 +9,7 @@ trusted. `CLAUDE.md` only imports this file.
 | Command | What it does |
 |---|---|
 | `make install` | `uv sync --locked`. Fails if `uv.lock` is stale. |
-| `make check` | Every blocking gate: `lint typecheck test test-race audit secrets`. Run it before saying a change is done. |
+| `make check` | Every blocking gate: `lint typecheck test test-race audit secrets rules`. Run it before saying a change is done. |
 | `make fmt` | Format and apply safe lint fixes. |
 | `make test` | Full suite with the total coverage floor (90%), then each critical module from its own tests (100%). |
 | `make test-race` | The concurrency tests 20 times. |
@@ -152,7 +152,7 @@ planning or analysis documents.
 
 `.github/workflows/ci.yml` runs the same `make` targets, one job per gate.
 Required checks: `lint`, `typecheck`, `test`, `test-race`, `audit`, `secrets`,
-`image`. Their job ids are the check names: do not rename them or add `name:`.
+`rules`, `image`. Their job ids are the check names: do not rename them or add `name:`.
 `mutation` is report-only and always ends green. `publish` pushes the image to
 GHCR only from `main` after every required check. Actions are pinned to commit
 SHAs and images to digests; Dependabot proposes the updates.
