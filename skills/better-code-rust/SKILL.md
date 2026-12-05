@@ -45,7 +45,7 @@ On top of `cargo fmt --check`, clippy with `-D warnings`, and the tests:
 - **Lint additions**: the `[lints]` table in [references/rust.md](references/rust.md): `unsafe_code` forbidden, pedantic, no panics outside tests, and `let_underscore_must_use`, `unused_result_ok`, `map_err_ignore` and `allow_attributes_without_reason` denied.
 - **`test`** runs under `cargo llvm-cov` with a total floor (`--fail-under-lines`), then **critical-module coverage**: a higher bar for the modules where a bug costs most (billing, auth, scheduling rules), each measured from that module's own tests only, with `templates/coverage-critical.sh`. Keep each critical rule in a small module of its own: a module that mixes rooms and bookings can only be measured by both sets of tests.
 - **`test-race`**: the concurrency tests 20 times in a row, inside `check` and as its own CI job. They open their own connections to the real database. A shared `Mutex<Connection>`, a pool of one or `:memory:` cannot race, and one green run proves nothing about a race.
-- **`rules`**: every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks. Use `templates/rule-coverage.sh`.
+- **`rules`**: every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks. Use `templates/rule-coverage.sh`. An `#[ignore]`d test does not count.
 - **`deny`**: cargo-deny over advisories (vulnerable, unmaintained, unsound, yanked), licences, bans and sources, with `templates/deny.toml`. It is blocking, and an `ignore` added to pass it is a gate change.
 - **`secrets`**: gitleaks over git history *and* the working tree, so a secret is caught before it is committed. It runs the official gitleaks container image, pinned by digest in `tools/gitleaks/Dockerfile`. **The check command needs Docker locally**; CI runners have it. Without Docker the gate fails; it never skips.
 - **`mutation`** (not in `check`; report-only in CI): cargo-mutants over the critical modules that hold logic (comparisons, arithmetic, boundaries), through `templates/mutation-report.sh`. A run that tests zero mutants, or whose baseline fails, is a failure, not a score.
@@ -89,7 +89,7 @@ Run `make check` and show each new gate failing once, then restore:
 | Gate | Deliberate violation |
 |---|---|
 | `secrets` | a fake token in a common token format in an untracked file such as `.env.example` (delete it afterwards); and `make secrets` with Docker stopped or absent must fail, not pass |
-| `rules` | add a rule to `docs/spec.md` with no test; then a test whose name carries an ID the spec lacks; then break the listing (a test file that does not compile): each must fail `rules`. A rule ID only in a `mod` name around the test must fail too |
+| `rules` | add a rule to `docs/spec.md` with no test; then a test whose name carries an ID the spec lacks; then break the listing (a test file that does not compile); then `#[ignore]` a rule's only test: each must fail `rules`. A rule ID only in a `mod` name around the test must fail too |
 | `deny` | `cargo deny --locked check advisories` in a scratch crate depending on `smallvec = "=1.6.0"` (RUSTSEC-2021-0003) |
 | coverage gate | raise a critical module's minimum in `scripts/coverage-critical.txt` above its current figure |
 | lint additions | `let _ = fallible();`, `fallible().ok();` and `.map_err(\|_\| …)` in a scratch module |
