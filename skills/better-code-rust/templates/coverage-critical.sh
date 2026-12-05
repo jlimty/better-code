@@ -24,7 +24,9 @@ cargo llvm-cov --version > /dev/null 2>&1 || {
   exit 1
 }
 
-out=$(mktemp -d)
+# An explicit template: without one, macOS mktemp ignores TMPDIR, and the
+# gate fails where only TMPDIR is writable (sandboxes, some CI runners).
+out=$(mktemp -d "${TMPDIR:-/tmp}/coverage-critical.XXXXXX")
 trap 'rm -rf "$out"' EXIT
 checked=0
 failed=0
