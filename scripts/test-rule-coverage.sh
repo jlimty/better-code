@@ -125,6 +125,51 @@ expect one_name_two_rules 0 'rule-coverage: 2 rules, 2 covered'
 run leading_zero '- **BOOK-1** a\n' 'test_book01_a\n'
 expect leading_zero 0 'rule-coverage: 1 rules, 1 covered'
 
+
+# --- review fixes ---
+
+run prefix_with_digits_longest_wins '- **BOOK-2** a\n- **BOOK2-1** b\n' 'test_book2_1\n'
+expect prefix_with_digits_longest_wins 1 'rule-coverage: 2 rules, 1 covered' 'rule-coverage: BOOK-2 has no test named after it'
+
+run digit_prefix_not_an_orphan '- **S-1** a\n- **S3-1** b\n' 'test_s1\ntest_s3_1\n'
+expect digit_prefix_not_an_orphan 0 'rule-coverage: 2 rules, 2 covered'
+
+run ordered_and_nested_lists '1. **BOOK-1** a\n10) **BOOK-2** b\n  - **BOOK-3** c\n- [ ] **BOOK-4** d\n> - **BOOK-5** e\n' 'book1\nbook2\nbook3\nbook4\n'
+expect ordered_and_nested_lists 1 'rule-coverage: 5 rules, 4 covered' 'rule-coverage: BOOK-5 has no test named after it'
+
+run table_shapes '| **BOOK-1**: | a |\n| BOOK-2: | b |\nBOOK-3 | c |\n' 'book1\nbook2\n'
+expect table_shapes 1 'rule-coverage: 3 rules, 2 covered' 'rule-coverage: BOOK-3 has no test named after it'
+
+run code_fence_not_rules '- **BOOK-1** a\n\n```md\n- **EX-1** example\n```\n~~~\n| EX-2 | example |\n~~~\n' 'book1\n'
+expect code_fence_not_rules 0 'rule-coverage: 1 rules, 1 covered'
+
+run spec_leading_zero '- **BOOK-01** a\n' 'test_book1_a\n'
+expect spec_leading_zero 0 'rule-coverage: 1 rules, 1 covered'
+
+run huge_numbers_differ '- **BOOK-12345678901234567890** a\n' 'book12345678901234567891\n'
+expect huge_numbers_differ 1 'rule-coverage: 1 rules, 0 covered' 'has no test named after it'
+
+run crlf_blank_names '- **BOOK-1** a\n' '\r\n\r\n'
+expect crlf_blank_names 1 '' 'rule-coverage: no test names on standard input'
+
+d="$work/unreadable_spec"
+mkdir -p "$d"
+printf -- '- **BOOK-1** a\n' > "$d/spec.md"
+chmod 000 "$d/spec.md"
+status=0
+err=$(echo book1 | sh "$RC" "$d/spec.md" 2>&1 >/dev/null) || status=$?
+out=
+chmod 644 "$d/spec.md"
+expect unreadable_spec 1 '' 'rule-coverage: cannot read'
+
+d="$work/spec_path_with_equals"
+mkdir -p "$d"
+printf -- '- **BOOK-1** a\n' > "$d/spec=v2.md"
+status=0
+out=$(cd "$d" && echo book1 | sh "$RC" 'spec=v2.md' 2>/dev/null) || status=$?
+err=
+expect spec_path_with_equals 0 'rule-coverage: 1 rules, 1 covered'
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"
   exit 1
