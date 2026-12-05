@@ -170,6 +170,17 @@ out=$(cd "$d" && echo book1 | sh "$RC" 'spec=v2.md' 2>/dev/null) || status=$?
 err=
 expect spec_path_with_equals 0 'rule-coverage: 1 rules, 1 covered'
 
+# --- final review fixes ---
+
+run wide_bold_label_is_a_rule '- **BOOK-1 Overlap:** a\n- **BOOK-2** b\n' 'book2\n'
+expect wide_bold_label_is_a_rule 1 'rule-coverage: 2 rules, 1 covered' 'rule-coverage: BOOK-1 has no test named after it'
+
+run wide_label_shapes '- **BOOK-1 — No overlaps.** a\n- **BOOK-2: No overlaps** b\n| BOOK-3 — Overlap | c |\n| **BOOK-4** (draft) | d |\n' 'book1\nbook2\nbook3\nbook4\n'
+expect wide_label_shapes 0 'rule-coverage: 4 rules, 4 covered'
+
+run id_glued_to_text_is_not_a_rule '- **BOOK-1** a\n- **BOOK-2x** b\n| BOOK-3x | c |\nBOOK-4 is retired | see the log |\n' 'book1\n'
+expect id_glued_to_text_is_not_a_rule 0 'rule-coverage: 1 rules, 1 covered'
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"
   exit 1

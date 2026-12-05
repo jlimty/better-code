@@ -9,10 +9,12 @@
 #
 # A rule is a spec line in one of two shapes, with an ID such as BOOK-1:
 #   - **BOOK-1** A booking's end must be after its start.
-#       a list item (-, *, +, 1. or 1)) starting with the bold ID; "**BOOK-1:**",
-#       a task box ("- [ ] **BOOK-1**") and a blockquote ("> ") are fine
+#       a list item (-, *, +, 1. or 1)) whose bold label starts with the ID:
+#       "**BOOK-1:**" and "**BOOK-1 End after start:**" are fine, and so are
+#       a task box ("- [ ] **BOOK-1**") and a blockquote ("> ")
 #   | BOOK-1 | A booking's end must be after its start. |
-#       a table row whose first cell is the ID, bold or not
+#       a table row whose first cell is the ID, bold or not, or starts with
+#       the ID and a space or punctuation ("| BOOK-1 — End after start |")
 # Any other mention of an ID in the spec (a cross-reference), and anything
 # inside a fenced code block, is not a rule. IDs compare by number, so
 # BOOK-01 is BOOK-1.
@@ -64,8 +66,9 @@ function num(d) {
 # rule_id(LINE): the ID a rule line defines, or "".
 function rule_id(line,   s) {
   sub(/^[ \t]*(>[ \t]*)*/, "", line)
-  if (match(line, /^([-*+]|[0-9]+[.)])[ \t]+(\[[ xX]\][ \t]+)?\*\*[A-Z][A-Z0-9]*-[0-9]+[:.]?\*\*/) ||
-      match(line, /^(\|[ \t]*)?(\*\*)?[A-Z][A-Z0-9]*-[0-9]+[:.]?(\*\*)?[:.]?[ \t]*\|/)) {
+  if (match(line, /^([-*+]|[0-9]+[.)])[ \t]+(\[[ xX]\][ \t]+)?\*\*[A-Z][A-Z0-9]*-[0-9]+([^0-9A-Za-z*][^*]*)?\*\*/) ||
+      match(line, /^(\|[ \t]*)?(\*\*)?[A-Z][A-Z0-9]*-[0-9]+[:.]?(\*\*)?[:.]?[ \t]*\|/) ||
+      match(line, /^\|[ \t]*(\*\*)?[A-Z][A-Z0-9]*-[0-9]+[^0-9A-Za-z|][^|]*\|/)) {
     s = substr(line, RSTART, RLENGTH)
     match(s, /[A-Z][A-Z0-9]*-[0-9]+/)
     return substr(s, RSTART, RLENGTH)
@@ -121,7 +124,7 @@ FILENAME == ARGV[1] {
 
 END {
   if (nrules == 0) {
-    err(ENVIRON["SPEC"] " defines no rules (a rule is \"- **ID** …\" or \"| ID | … |\")")
+    err(ENVIRON["SPEC"] " defines no rules (a rule is \"- **ID** …\" or \"| ID | … |\", the ID first)")
     exit 1
   }
   if (nnames == 0) {
