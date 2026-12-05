@@ -237,6 +237,17 @@ in=$(printf 'TestX\nok  \texample.com/m/a\t0.1s')
 helper_run
 expect_error
 
+# The Go eval fixtures carry a copy of the helper; it must match the template.
+fixtures="$here/../skills/better-code-go/evals/fixtures"
+ok=1
+for f in booking ci-service; do
+  if ! cmp -s "$HELPER" "$fixtures/$f/scripts/skipped-tests.go"; then
+    fail fixture_copies_match "$f/scripts/skipped-tests.go differs from the template or is missing"
+    ok=0
+  fi
+done
+[ "$ok" -eq 1 ] && pass fixture_copies_match
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"
   exit 1

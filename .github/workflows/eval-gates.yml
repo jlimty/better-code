@@ -193,7 +193,7 @@ jobs:
             fi
             names="$RUNNER_TEMP/names.txt"
             case $LANG_ID in
-              go) grep -E '^(Test|Fuzz|Example)' "$list" > "$names" || true ;;
+              go) go run "$GITHUB_WORKSPACE/skills/better-code-go/templates/skipped-tests.go" < "$list" > "$names" || echo "skipped-tests failed" ;;
               python) grep '::' "$list" | sed -e 's/\[.*$//' -e 's/.*:://' > "$names" || true ;;
               typescript) node -e 'for (const t of JSON.parse(require("fs").readFileSync(0, "utf8"))) console.log(t.name.split(" > ").pop())' < "$list" > "$names" ;;
             esac

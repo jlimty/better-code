@@ -45,11 +45,13 @@ secrets:
 
 # Every spec rule needs a test whose own name carries its ID. The listing is
 # captured first so its exit status is kept (a pipe would lose it). Set
-# GO_TEST_TAGS=-tags=<tag> for tests behind a build tag.
+# GO_TEST_TAGS=-tags=<tag> for tests behind a build tag. scripts/skipped-tests.go
+# keeps the test names and drops tests whose first statement is t.Skip.
 GO_TEST_TAGS ?=
 rules:
 	@out=$$(go test -list '.*' $(GO_TEST_TAGS) ./...) || { printf '%s\n' "$$out" >&2; echo "rules: go test -list failed" >&2; exit 1; }; \
-	printf '%s\n' "$$out" | grep -E '^(Test|Fuzz|Example)' | sh scripts/rule-coverage.sh docs/spec.md
+	names=$$(printf '%s\n' "$$out" | go run scripts/skipped-tests.go) || { echo "rules: skipped-tests failed" >&2; exit 1; }; \
+	printf '%s\n' "$$names" | sh scripts/rule-coverage.sh docs/spec.md
 
 # gremlins takes one directory at a time and
 # prints "No results to report" with exit 0 when it finds nothing to mutate,
