@@ -5,7 +5,8 @@
 #
 # Standard input holds test names, one per line: each test's own name only,
 # without its file, class, module path, describe titles or parameters. The
-# project's `rules` target produces them from the test runner's own listing.
+# project's `rules` target produces them from the test runner's own listing,
+# which leaves out skipped, ignored, disabled and todo tests.
 #
 # A rule is a spec line in one of two shapes, with an ID such as BOOK-1:
 #   - **BOOK-1** A booking's end must be after its start.
@@ -142,8 +143,9 @@ END {
     key = order[k]
     if (key in dup) { err(key " is defined more than once in " ENVIRON["SPEC"]); bad = 1 }
     if (key in covered) ncovered++
-    else { err(key " has no test named after it"); bad = 1 }
+    else { err(key " has no test named after it"); bad = 1; uncovered = 1 }
   }
+  if (uncovered) err("a skipped, ignored, disabled or todo test is not listed, so it covers no rule")
   for (k = 1; k <= norphans; k++) { err(orphans[k]); bad = 1 }
   close("cat 1>&2")
   print "rule-coverage: " nrules " rules, " ncovered " covered"

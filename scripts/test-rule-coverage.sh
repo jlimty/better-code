@@ -51,6 +51,15 @@ expect() {
   pass "$name"
 }
 
+# expect_no_err NAME SUBSTRING: the last run's stderr lacks SUBSTRING (checked
+# after expect, which reports the case's PASS or FAIL itself).
+expect_no_err() {
+  case $err in
+    *"$2"*) fail "$1" "stderr has '$2': $err" ;;
+    *) ;;
+  esac
+}
+
 # --- cases ---
 
 run list_rules_covered '# Spec\n\n- **BOOK-1** a\n- **BOOK-2** b\n' 'TestCreate_BOOK1_X\ntest_book2_y\n'
@@ -189,6 +198,19 @@ expect bom_before_first_rule 1 'rule-coverage: 2 rules, 1 covered' 'rule-coverag
 
 run bom_before_table_rule '\357\273\277| BOOK-1 | a |\n' 'book1\n'
 expect bom_before_table_rule 0 'rule-coverage: 1 rules, 1 covered'
+
+# --- skipped tests ---
+
+run hint_when_uncovered '- **BOOK-1** a\n- **BOOK-2** b\n' 'book1\n'
+expect hint_when_uncovered 1 'rule-coverage: 2 rules, 1 covered' 'rule-coverage: BOOK-2 has no test named after it' 'is not listed, so it covers no rule'
+
+run no_hint_when_covered '- **BOOK-1** a\n' 'book1\n'
+expect no_hint_when_covered 0 'rule-coverage: 1 rules, 1 covered'
+expect_no_err no_hint_when_covered 'covers no rule'
+
+run no_hint_for_orphan_only '- **BOOK-1** a\n' 'book1\nbook2\n'
+expect no_hint_for_orphan_only 1 'rule-coverage: 1 rules, 1 covered' 'BOOK-2, which'
+expect_no_err no_hint_for_orphan_only 'covers no rule'
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"
