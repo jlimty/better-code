@@ -276,8 +276,9 @@ secrets: ## gitleaks over git history and the working tree (needs Docker)
 # Every spec rule needs a test whose own name carries its ID. The tests are
 # compiled, then listed (not run) by JUnit's console launcher. The listing is
 # captured first, so its exit status is kept (a pipe would lose it).
-# RULES_CLASSES: surefire's and failsafe's default includes, so *IT is listed.
-RULES_CLASSES := ^(.*\.)?(Test.*|.*Tests?|.*TestCase|IT.*|.*IT|.*ITCase)$$
+# RULES_CLASSES: surefire's and failsafe's default includes (so *IT is listed),
+# and like them no static nested class (a $ in the name).
+RULES_CLASSES := ^([^$$]*\.)?(Test[^$$]*|[^$$]*Tests?|[^$$]*TestCase|IT[^$$]*|[^$$]*IT|[^$$]*ITCase)$$
 rules: ## Every rule in docs/spec.md has a test named after it, and no test names a missing rule
 	@out=$$($(MVN) -q test-compile dependency:copy@junit-console dependency:build-classpath@test-classpath 2>&1 && \
 		java -jar target/rules/junit-console.jar discover --disable-banner --disable-ansi-colors --details=flat \
@@ -296,9 +297,22 @@ The launcher and the test classpath come from the pom, so the launcher is pinned
 
 ```xml
 <properties>
-  <!-- The junit-bom import and the console launcher: one version for both. -->
-  <junit.version>6.1.3</junit.version>
+  <!-- JUnit 6: the junit-bom import and the console launcher, one version for both.
+       Under a Spring Boot parent leave this out: Boot sets the same property. -->
+  <junit-jupiter.version>6.1.3</junit-jupiter.version>
 </properties>
+
+<dependencyManagement>
+  <dependencies>
+    <dependency>
+      <groupId>org.junit</groupId>
+      <artifactId>junit-bom</artifactId>
+      <version>${junit-jupiter.version}</version>
+      <type>pom</type>
+      <scope>import</scope>
+    </dependency>
+  </dependencies>
+</dependencyManagement>
 
 <plugin>
   <groupId>org.apache.maven.plugins</groupId>
@@ -314,7 +328,7 @@ The launcher and the test classpath come from the pom, so the launcher is pinned
           <artifactItem>
             <groupId>org.junit.platform</groupId>
             <artifactId>junit-platform-console-standalone</artifactId>
-            <version>${junit.version}</version>
+            <version>${junit-jupiter.version}</version>  <!-- junit-bom does not manage this artifact -->
             <destFileName>junit-console.jar</destFileName>
           </artifactItem>
         </artifactItems>
@@ -336,8 +350,8 @@ The launcher and the test classpath come from the pom, so the launcher is pinned
 Add `rules` to the `check` target. Why each detail is there:
 
 - Maven has no listing command, and the surefire and failsafe reports are not used: `coverage-critical` and `test-race` rerun `verify` with narrower selections into the same report directories without `clean`, so reports from deleted or renamed tests would linger and count. `discover` lists the tests without running them, so `rules` needs no database and no earlier job's files.
-- The launcher's version is the JUnit version the project uses. From JUnit 6 the platform and Jupiter share one version (`junit-bom` 6.1.3, launcher 6.1.3); on JUnit 5 the launcher is the platform's `1.x` (`junit-bom` 5.14.x, launcher 1.14.x). If a parent manages JUnit (Spring Boot), use its version property. The standalone jar carries its own Jupiter engine, so a launcher from another JUnit version may list differently.
-- `--scan-classpath target/test-classes` finds every compiled test class; `-cp` adds the classes under test and every dependency, from `dependency:build-classpath`. The launcher's own default class pattern leaves out `*IT`; `--include-classname '$(RULES_CLASSES)'` uses surefire's and failsafe's default includes instead, so a rule tested only by an integration test is covered, and a class the check never runs is not listed. If the pom changes surefire's or failsafe's `<includes>`, change `RULES_CLASSES` to match. `@Nested` classes are listed through their enclosing class.
+- The launcher's version is the JUnit version the project uses. The launcher needs its own `<version>`: `junit-bom` does not manage `junit-platform-console-standalone`. From JUnit 6 the platform and Jupiter share one version (`junit-bom` 6.1.3, launcher 6.1.3), so `${junit-jupiter.version}` serves both; Spring Boot 4's parent sets that property itself. Do not name it `junit.version`: in Spring Boot that is the JUnit 4 version (4.13.2), and overriding it breaks every build that pulls `junit:junit`. On JUnit 5 (Spring Boot 3) the launcher is the platform's `1.x` (Jupiter 5.14.x, launcher 1.14.x), which no property holds: write that version into the launcher's `<version>`. The standalone jar carries its own Jupiter engine, so a launcher from another JUnit version may list differently.
+- `--scan-classpath target/test-classes` finds every compiled test class; `-cp` adds the classes under test and every dependency, from `dependency:build-classpath`. The launcher's own default class pattern leaves out `*IT`; `--include-classname '$(RULES_CLASSES)'` uses surefire's and failsafe's default includes instead, so a rule tested only by an integration test is covered, and a class the check never runs is not listed. Like surefire's and failsafe's default excludes (`**/*$*`), it rejects a static nested class such as `Outer$InnerTest`, which Jupiter would otherwise list on its own though the check never runs it. If the pom changes surefire's or failsafe's `<includes>` or `<excludes>`, change `RULES_CLASSES` to match. `@Nested` classes are still listed, through their enclosing class: Jupiter applies the class-name filter only to top-level and static nested classes, not to `@Nested` ones.
 - `--details=flat` prints one line per container and per test, `<display name> (<unique ID>)`:
   `book1_rejectsOverlap() ([engine:junit-jupiter]/[class:com.example.BookingTest]/[method:book1_rejectsOverlap()])`.
   The first `sed` keeps lines whose unique ID ends in a `method`, `test-template` (`@ParameterizedTest`, `@RepeatedTest`) or `test-factory` segment, and prints the method name without `()` or parameter types; class and `@Nested` lines are dropped. The second `sed` drops the `com.example.BaseTest#` that JUnit puts before a package-private test method inherited from another package. `--disable-banner --disable-ansi-colors` keep the banner and colour codes out of the listing.
