@@ -8,15 +8,15 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
 
 ## Skills
 
-| Skill | For | Status | Claude Code | Codex | Copilot | Gemini CLI | Antigravity |
-|---|---|---|:-:|:-:|:-:|:-:|:-:|
-| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | Graded | ✓ | – | – | – | – |
-| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | Graded | ✓ | – | – | – | – |
-| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | Graded | ✓ | – | – | – | – |
-| [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | Experimental | ✓ | – | – | – | – |
-| [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | Experimental | ✓ | – | – | – | – |
+| Skill | For | Claude Code | Codex | Copilot | Gemini CLI | Antigravity |
+|---|---|---|---|---|---|---|
+| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | Graded | Untested | Untested | Untested | Untested |
+| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | Graded | Untested | Untested | Untested | Untested |
+| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | Graded | Untested | Untested | Untested | Untested |
+| [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | Experimental | Untested | Untested | Untested | Untested |
+| [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | Experimental | Untested | Untested | Untested | Untested |
 
-✓ tested in that agent. – not tested yet: the skill uses the shared Agent Skills format and should load, but nobody has run it there. Copilot means both Copilot CLI and VS Code.
+Each agent column shows how far the skill has been tested in that agent. **Untested** means it uses the shared Agent Skills format and should load there, but nobody has run it yet. Copilot covers both Copilot CLI and VS Code.
 
 C# will follow as an experimental skill.
 
