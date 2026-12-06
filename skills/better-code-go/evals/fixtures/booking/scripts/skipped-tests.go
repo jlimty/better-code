@@ -113,6 +113,10 @@ func skippedIn(dir string) map[string]bool {
 	skipped := map[string]bool{}
 	fset := token.NewFileSet()
 	for _, path := range files {
+		// The go tool ignores files starting with . or _ (an editor's lock file).
+		if base := filepath.Base(path); strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_") {
+			continue
+		}
 		file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
 		if err != nil {
 			fail("%v", err)

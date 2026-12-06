@@ -11,8 +11,11 @@
 // through unchanged. A test is disabled when @Disabled (JUnit Jupiter or jqwik) or
 // @Ignore (JUnit 4), directly or as a meta-annotation, is on its class, a class
 // it is nested in (as many levels as the ID has nesting segments; a static nested
-// class runs on its own), or any method of that name in its class or superclasses (any
-// overload disabled drops the test, so a mistake fails loud, never falsely green).
+// class runs on its own), or any method of that name in its class, superclasses or
+// their interfaces (any overload disabled drops the test, so a mistake fails loud, never
+// falsely green; so does a test that overrides a @Disabled method of a superclass: it
+// runs, but is dropped and shows uncovered, so rename the override or drop the base
+// method's @Disabled). @Disabled on an interface counts like one on a superclass.
 // Classes load without initialization, so static initializers do not run. A class
 // that cannot be loaded is an error: `disabled-tests: ...` on stderr, exit 1.
 
@@ -74,7 +77,12 @@ public class DisabledTests {
             // Vintage: the test's own class, which differs from the runner's under Suite or Enclosed
             String inParens = value.substring(value.lastIndexOf('(') + 1, value.length() - 1);
             if (inParens.matches("[\\w$.]+")) {
-                valueClass = inParens;
+                try {
+                    load(inParens);
+                    valueClass = inParens;
+                } catch (ClassNotFoundException | LinkageError e) {
+                    valueClass = null; // not a class (a Cucumber scenario name): use the runner's
+                }
             }
         }
         int pct = method.indexOf("%5B");
@@ -121,24 +129,51 @@ public class DisabledTests {
             Class<?> cls = load(testClass);
             Class<?> c = cls;
             for (int level = 0; c != null && level <= nesting; level++, c = c.getEnclosingClass()) {
-                if (disabling(c.getAnnotations())) {
+                if (disablingClass(c, new HashSet<>())) {
                     return true;
                 }
             }
-            for (Class<?> k = load(lookup); k != null; k = k.getSuperclass()) {
-                for (Method candidate : k.getDeclaredMethods()) {
-                    if (candidate.getName().equals(method) && disabling(candidate.getAnnotations())) {
-                        return true;
-                    }
-                }
-            }
-            return false;
+            return disablingMethod(load(lookup), method, new HashSet<>());
         } catch (ClassNotFoundException | LinkageError e) {
             System.err.println("disabled-tests: cannot load " + e.getMessage()
                     + " (" + e.getClass().getSimpleName() + ") for test line: " + line);
             System.exit(1);
             return false;
         }
+    }
+
+    // @Disabled on the class, a superclass, or an interface of either.
+    private static boolean disablingClass(Class<?> c, Set<Class<?>> seen) {
+        if (c == null || !seen.add(c)) {
+            return false;
+        }
+        if (disabling(c.getAnnotations())) {
+            return true;
+        }
+        for (Class<?> i : c.getInterfaces()) {
+            if (disablingClass(i, seen)) {
+                return true;
+            }
+        }
+        return disablingClass(c.getSuperclass(), seen);
+    }
+
+    // A disabled method of that name on the class, its superclasses or their interfaces.
+    private static boolean disablingMethod(Class<?> k, String method, Set<Class<?>> seen) {
+        if (k == null || !seen.add(k)) {
+            return false;
+        }
+        for (Method candidate : k.getDeclaredMethods()) {
+            if (candidate.getName().equals(method) && disabling(candidate.getAnnotations())) {
+                return true;
+            }
+        }
+        for (Class<?> i : k.getInterfaces()) {
+            if (disablingMethod(i, method, seen)) {
+                return true;
+            }
+        }
+        return disablingMethod(k.getSuperclass(), method, seen);
     }
 
     private static Class<?> load(String name) throws ClassNotFoundException {

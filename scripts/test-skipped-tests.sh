@@ -237,6 +237,18 @@ in=$(printf 'TestX\nok  \texample.com/m/a\t0.1s')
 helper_run
 expect_error
 
+module editor_lock_file_ignored
+cat > "$d/a/a_test.go" <<'GO'
+package a
+
+import "testing"
+
+func TestA_BOOK1_Plain(t *testing.T) {}
+GO
+ln -s nowhere "$d/a/.#a_test.go"
+run
+expect_list "TestA_BOOK1_Plain"
+
 # The Go eval fixtures carry a copy of the helper; it must match the template.
 fixtures="$here/../skills/better-code-go/evals/fixtures"
 ok=1

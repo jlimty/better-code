@@ -83,6 +83,13 @@ class VintageTest {
   public void book13_v() {}
 }
 class AllTests {}
+interface IfaceContract {
+  @Disabled default void book20_iface() {}
+  default void book22_iface() {}
+}
+class IfaceImplTest implements IfaceContract {}
+@Disabled interface DisabledIface {}
+class ClassIfaceTest implements DisabledIface { void book21_x() {} }
 @Disabled class OuterStatic { static class InnerTest { void book14_x() {} } }
 @Disabled class JqwikOuter { class Grp { void book15_g(int n) {} } }
 class JqwikTests { @net.jqwik.api.Disabled void book9_p(int n) {} }
@@ -162,6 +169,18 @@ expect_out jqwik_group_in_disabled ''
 
 run jqwik_disabled "book9 p ([engine:jqwik]/[class:com.x.JqwikTests]/[property:book9_p(int)])\n"
 expect_out jqwik_disabled ''
+
+run interface_default_method_disabled "book20_iface() ($J/[class:com.x.IfaceImplTest]/[method:book20_iface()])\n"
+expect_out interface_default_method_disabled ''
+
+run interface_default_method_enabled_kept "book22_iface() ($J/[class:com.x.IfaceImplTest]/[method:book22_iface()])\n"
+expect_out interface_default_method_enabled_kept "book22_iface() ($J/[class:com.x.IfaceImplTest]/[method:book22_iface()])\n"
+
+run disabled_interface_on_class "book21_x() ($J/[class:com.x.ClassIfaceTest]/[method:book21_x()])\n"
+expect_out disabled_interface_on_class ''
+
+run vintage_value_class_not_loadable_falls_back "book8_v ($V/[runner:com.x.VintageTest]/[test:book8_v(Scenario)])\n"
+expect_out vintage_value_class_not_loadable_falls_back ''
 
 run keeps_conditional "book10_c() ($J/[class:com.x.JupiterTest]/[method:book10_c()])\n"
 expect_out keeps_conditional "book10_c() ($J/[class:com.x.JupiterTest]/[method:book10_c()])\n"
