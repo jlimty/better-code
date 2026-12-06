@@ -8,17 +8,19 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
 
 ## Skills
 
-| Skill | For | Status |
-|---|---|---|
-| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | stable |
-| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | stable |
-| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | stable |
-| [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | experimental |
-| [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | experimental |
+| Skill | For | Status | Claude Code | Codex | Copilot | Gemini CLI | Antigravity |
+|---|---|---|:-:|:-:|:-:|:-:|:-:|
+| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | Graded | ✓ | – | – | – | – |
+| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | Graded | ✓ | – | – | – | – |
+| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | Graded | ✓ | – | – | – | – |
+| [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | Experimental | ✓ | – | – | – | – |
+| [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | Experimental | ✓ | – | – | – | – |
+
+✓ tested in that agent. – not tested yet: the skill uses the shared Agent Skills format and should load, but nobody has run it there. Copilot means both Copilot CLI and VS Code.
 
 C# will follow as an experimental skill.
 
-An **experimental** skill was built from a no-skill baseline and checked by an agent, not by a maintainer fluent in the language. It tells the user so when it is applied. It becomes stable once a fluent reviewer runs all four test steps (see "How a skill is tested").
+An **experimental** skill was built from a no-skill baseline and checked by an agent, not by a maintainer fluent in the language. It tells the user so when it is applied. It becomes **graded** once a fluent reviewer runs all four test steps (see "How a skill is tested") and its regression evals, scored by graders, are in place.
 
 ## What every skill adds
 
@@ -68,19 +70,16 @@ skills/better-code-<lang>/
   references/       language and CI/CD detail
   templates/        files agents copy into a project
 evals/better-code-<lang>/
-                    regression cases and fixtures (stable skills)
+                    regression cases and fixtures (graded skills)
 shared/
   blocks/           language-neutral text synced into every skill's SKILL.md and references/
   templates/        files copied into every skill's templates/
-docs/superpowers/
-  specs/ plans/     design records
-  baselines/        test records for each skill, step by step
 scripts/            the sync script, the eval scripts and their tests
 ```
 
 ## How a skill is tested
 
-A skill is built test-first, in four steps. Each step's record is in [`docs/superpowers/baselines/`](docs/superpowers/baselines/).
+A skill is built test-first, in four steps.
 
 1. **Baseline, no skill.** Fresh agents in empty folders set up a repository and write a small service: an explicit "set up a repository and write a room-booking API with no overlapping bookings" prompt, and a plain "build a to-do list API" prompt. The gaps and mistakes in their output decide what the skill contains.
 2. **Skill, explicit prompt.** The same booking prompt with the skill available. Every gap from step 1 must close and the check command must pass.
@@ -102,11 +101,11 @@ make sync
 make check
 ```
 
-CI runs `make check` and fails when a skill is out of date with `shared/`. A shared change that alters what agents are told to do, rather than only its wording, means running the regression evals for each stable skill.
+CI runs `make check` and fails when a skill is out of date with `shared/`. A shared change that alters what agents are told to do, rather than only its wording, means running the regression evals for each graded skill.
 
 ### Regression evals
 
-Stable skills have eval cases in `evals/<skill>/`, outside the skill folder so an installed skill carries none of them: `plain-prompt`, `ci-setup` and `feature-work` (steps 3 and 4, plus CI setup). Before merging a change that alters what agents are told to do, run them and then check the projects they produced:
+Graded skills have eval cases in `evals/<skill>/`, outside the skill folder so an installed skill carries none of them: `plain-prompt`, `ci-setup` and `feature-work` (steps 3 and 4, plus CI setup). Before merging a change that alters what agents are told to do, run them and then check the projects they produced:
 
 ```sh
 make eval
