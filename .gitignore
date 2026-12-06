@@ -1,1 +1,2 @@
-skills/*/evals/results/
+evals/*/results/
+.eval-stage/

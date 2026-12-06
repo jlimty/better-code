@@ -16,9 +16,21 @@ command -v docker > /dev/null 2>&1 || {
   exit 1
 }
 
+# In a linked git worktree, .git is a file that points at the main checkout's
+# .git directory, outside this folder. Mount that directory at its own path
+# too, or the history scan cannot read the repository. In an ordinary checkout
+# it is ./.git and the extra mount changes nothing.
+git_common=$(git rev-parse --path-format=absolute --git-common-dir 2> /dev/null) || git_common=
+# git before 2.31 prints the option back instead of a path.
+[ -n "$git_common" ] && [ -d "$git_common" ] || {
+  echo "secrets: not a git repository, or git is older than 2.31" >&2
+  exit 1
+}
+
 # As the caller's uid, so git accepts the read-only mounted repository.
 gitleaks() {
-  docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" -w /repo "$image" "$@"
+  docker run --rm --user "$(id -u):$(id -g)" \
+    -v "$PWD:/repo:ro" -v "$git_common:$git_common:ro" -w /repo "$image" "$@"
 }
 gitleaks git --redact -v .
 gitleaks dir --redact -v --config scripts/gitleaks-worktree.toml .

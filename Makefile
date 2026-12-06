@@ -1,4 +1,4 @@
-# Repo gates: the sync, eval-script, rule-coverage, skipped-tests and disabled-tests tests, then drift between shared/ and the skills.
+# Repo gates: skill frontmatter, then the sync, eval-script, rule-coverage, skipped-tests and disabled-tests tests, then drift between shared/ and the skills.
 #   make check      repo gates (CI runs this)
 #   make eval       regression evals, no baseline arm (manual; uses your Claude login;
 #                   EVAL_SKILL=skills/better-code-python or skills/better-code-typescript
@@ -6,9 +6,13 @@
 #   make eval-full  the same with the no-skill baseline arm, for new or changed graders
 #   make eval-gates make check on each with-skill project, in GitHub Actions (pushes a
 #                   short-lived eval/* branch; RESULT=<path> picks another eval result)
-.PHONY: check sync eval eval-full eval-gates
+# Eval cases live in evals/<skill>/, outside the skill folders, so an installed
+# skill carries none of them. `claude plugin eval` wants them below the skill,
+# so eval-stage copies the skill and its cases into .eval-stage/ first.
+.PHONY: check sync eval eval-full eval-gates eval-stage
 
 check:
+	sh scripts/check-frontmatter.sh
 	sh scripts/test-sync-shared.sh
 	sh scripts/test-eval-scripts.sh
 	sh scripts/test-rule-coverage.sh
@@ -22,7 +26,10 @@ sync:
 EVAL_SKILL  ?= skills/better-code-go
 EVAL_RUNS   ?= 1
 EVAL_CASE   ?= *
-EVAL_RESULT ?= $(EVAL_SKILL)/evals/results/latest.json
+EVAL_NAME   = $(notdir $(patsubst %/,%,$(EVAL_SKILL)))
+EVAL_CASES  = evals/$(EVAL_NAME)
+EVAL_STAGE  = .eval-stage/$(EVAL_NAME)
+EVAL_RESULT ?= $(EVAL_CASES)/results/latest.json
 # No network grant for the Go proxy: tried, but Go's TLS check fails inside the
 # sandbox and module zips redirect to storage.googleapis.com. Dependencies the
 # agent could not fetch are filled in by the CI gate check (scripts/eval-deps.sh).
@@ -32,13 +39,27 @@ EVAL_FLAGS = --scaffold \
 	--runs $(EVAL_RUNS) -j 3 --max-cost-usd 30 \
 	--case '$(EVAL_CASE)' --json $(EVAL_RESULT)
 
-eval:
-	mkdir -p $(dir $(EVAL_RESULT))
-	claude plugin eval $(EVAL_SKILL) --ablation none $(EVAL_FLAGS)
+# The eval tool writes its reports below the staged skill and refuses a linked
+# results folder, so EVAL_RUN copies them back to evals/<skill>/results/ and
+# keeps the tool's exit status.
+eval-stage:
+	[ -f $(EVAL_SKILL)/SKILL.md ] || { echo "eval: no skill at $(EVAL_SKILL)" >&2; exit 1; }
+	[ -d $(EVAL_CASES) ] || { echo "eval: no cases at $(EVAL_CASES)" >&2; exit 1; }
+	rm -rf $(EVAL_STAGE)
+	mkdir -p $(EVAL_STAGE)/evals $(EVAL_CASES)/results $(dir $(EVAL_RESULT))
+	cp -R $(EVAL_SKILL)/. $(EVAL_STAGE)/
+	cp -R $(EVAL_CASES)/. $(EVAL_STAGE)/evals/
+	rm -rf $(EVAL_STAGE)/evals/results
 
-eval-full:
-	mkdir -p $(dir $(EVAL_RESULT))
-	claude plugin eval $(EVAL_SKILL) --ablation with-without $(EVAL_FLAGS)
+EVAL_RUN = status=0; claude plugin eval $(EVAL_STAGE) --ablation $(1) $(EVAL_FLAGS) || status=$$?; \
+	if [ -d $(EVAL_STAGE)/evals/results ]; then cp -R $(EVAL_STAGE)/evals/results/. $(EVAL_CASES)/results/; fi; \
+	exit $$status
+
+eval: eval-stage
+	@$(call EVAL_RUN,none)
+
+eval-full: eval-stage
+	@$(call EVAL_RUN,with-without)
 
 eval-gates:
 	sh scripts/eval-gates.sh $(or $(RESULT),$(EVAL_RESULT))

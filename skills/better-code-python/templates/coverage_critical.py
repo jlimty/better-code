@@ -4,13 +4,15 @@ Each `[[tool.critical-coverage]]` entry in pyproject.toml names a module (or
 package) by path, the test files that are its own tests, and a minimum:
 
     [[tool.critical-coverage]]
-    path = "src/app/booking.py"            # a file, or a package glob "src/app/billing/*"
-    tests = ["tests/test_booking.py"]      # only these tests count towards it
+    path = "src/app/booking.py"        # a file, or a glob "src/app/billing/*"
+    tests = ["tests/test_booking.py"]  # only these tests count towards it
     min = 95
 
 The module is measured from those tests alone, with branch coverage, so tests
-written for other modules cannot meet its bar for it. The run fails if the
-tests fail, if the path matches nothing, or if coverage is below the minimum.
+written for other modules cannot meet its bar for it. Every Python file the
+path matches is measured, including one that no test imports (it counts as
+uncovered). The run fails if the tests fail, if the path matches no file, or
+if coverage is below the minimum.
 """
 
 import subprocess
@@ -20,8 +22,23 @@ import tomllib
 from pathlib import Path
 
 
+def source_dir(path: str) -> Path:
+    """The directory to measure: the part of path before any glob character."""
+    parts = Path(path).parts
+    plain = list(parts[:-1])
+    for i, part in enumerate(parts[:-1]):
+        if any(c in part for c in "*?["):
+            plain = list(parts[:i])
+            break
+    return Path(*plain) if plain else Path()
+
+
 def check(entry: dict[str, object], workdir: Path) -> bool:
     path = str(entry["path"])
+    source = source_dir(path)
+    if not any(f.suffix == ".py" for f in Path().glob(path)):
+        print(f"FAIL: {path} matches no Python file", file=sys.stderr)
+        return False
     raw_tests = entry["tests"]
     if not isinstance(raw_tests, list) or not raw_tests:
         print(f"FAIL: {path} lists no tests", file=sys.stderr)
@@ -31,8 +48,13 @@ def check(entry: dict[str, object], workdir: Path) -> bool:
     rc = workdir / "coveragerc"
     data = workdir / "coverage.data"
     # A config of its own, so the project's [tool.coverage] (source, omit,
-    # fail_under) cannot widen or loosen this measurement.
-    rc.write_text(f"[run]\nbranch = True\ninclude = {path}\ndata_file = {data}\n")
+    # fail_under) cannot widen or loosen this measurement. `source` makes
+    # coverage find every file in the directory, imported or not; the report
+    # then keeps the files the path matches.
+    rc.write_text(
+        f"[run]\nbranch = True\nsource = {source}\ndata_file = {data}\n"
+        f"[report]\ninclude = {path}\n"
+    )
     print(f"== {path} from {' '.join(tests)} (minimum {minimum}%)", flush=True)
     run = [
         sys.executable,
@@ -74,7 +96,10 @@ def main() -> int:
     config = tomllib.loads(Path("pyproject.toml").read_text())
     entries = config.get("tool", {}).get("critical-coverage", [])
     if not entries:
-        print("coverage_critical: no [[tool.critical-coverage]] entries", file=sys.stderr)
+        print(
+            "coverage_critical: no [[tool.critical-coverage]] entries",
+            file=sys.stderr,
+        )
         return 1
     ok = True
     for entry in entries:

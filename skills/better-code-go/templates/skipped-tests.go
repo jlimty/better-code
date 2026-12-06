@@ -10,6 +10,9 @@
 //
 //	go test -list '.*' ./... | go run scripts/skipped-tests.go
 //
+// It reads only the test files the build selects (GOOS, GOARCH and build
+// tags), so pass it what the listing used: `-tags=integration`, and `-race`
+// when the tests run under the race detector (it sets the `race` tag).
 // It prints the kept names, one per line, in listing order.
 package main
 
@@ -17,6 +20,7 @@ import (
 	"bufio"
 	"fmt"
 	"go/ast"
+	"go/build"
 	"go/parser"
 	"go/token"
 	"os"
@@ -37,9 +41,9 @@ func fail(format string, args ...any) {
 }
 
 func main() {
+	ctx := buildContext(os.Args[1:])
 	module := modulePath("go.mod")
 	out := bufio.NewWriter(os.Stdout)
-	defer out.Flush()
 
 	var pending []string
 	scanner := bufio.NewScanner(os.Stdin)
@@ -53,7 +57,7 @@ func main() {
 		if m == nil {
 			continue
 		}
-		skipped := skippedIn(packageDir(module, m[1]))
+		skipped := skippedIn(ctx, packageDir(module, m[1]))
 		for _, name := range pending {
 			if !skipped[name] {
 				fmt.Fprintln(out, name)
@@ -67,6 +71,34 @@ func main() {
 	if len(pending) > 0 {
 		fail("%d test names after the last ok line, from no package", len(pending))
 	}
+	if err := out.Flush(); err != nil {
+		fail("writing stdout: %v", err)
+	}
+}
+
+// buildContext returns the default build context with the tags named in args:
+// `-tags=a,b` or `-tags a,b`, the forms `go test` takes, and `-race`, which
+// adds the `race` tag as the go tool does. Any other argument is an error.
+func buildContext(args []string) build.Context {
+	ctx := build.Default
+	for i := 0; i < len(args); i++ {
+		if args[i] == "-race" {
+			ctx.BuildTags = append(ctx.BuildTags, "race")
+			continue
+		}
+		value, ok := strings.CutPrefix(args[i], "-tags=")
+		if !ok {
+			if args[i] != "-tags" || i+1 == len(args) {
+				fail("unknown argument %q (usage: skipped-tests.go [-race] [-tags=a,b])", args[i])
+			}
+			i++
+			value = args[i]
+		}
+		for _, tag := range strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == ' ' }) {
+			ctx.BuildTags = append(ctx.BuildTags, tag)
+		}
+	}
+	return ctx
 }
 
 // modulePath returns the module path declared in the go.mod file at path.
@@ -102,10 +134,12 @@ func packageDir(module, importPath string) string {
 }
 
 // skippedIn returns the names of the tests in dir that skip unconditionally.
-// It parses every *_test.go file there, whatever its build tags or package. A
-// name counts only when every definition of it skips: a stub under another
-// build tag must not hide the real test.
-func skippedIn(dir string) map[string]bool {
+// It parses the *_test.go files there that ctx selects, in either package: a
+// file left out by its build tags or its GOOS/GOARCH suffix is not what
+// `go test` runs, so a stub there neither hides the real test nor stands in
+// for one that skips. A name counts only when every selected definition of it
+// skips.
+func skippedIn(ctx build.Context, dir string) map[string]bool {
 	files, err := filepath.Glob(filepath.Join(dir, "*_test.go"))
 	if err != nil {
 		fail("%v", err)
@@ -114,7 +148,15 @@ func skippedIn(dir string) map[string]bool {
 	fset := token.NewFileSet()
 	for _, path := range files {
 		// The go tool ignores files starting with . or _ (an editor's lock file).
-		if base := filepath.Base(path); strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_") {
+		base := filepath.Base(path)
+		if strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_") {
+			continue
+		}
+		selected, err := ctx.MatchFile(dir, base)
+		if err != nil {
+			fail("%v", err)
+		}
+		if !selected {
 			continue
 		}
 		file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)

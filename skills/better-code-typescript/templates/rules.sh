@@ -2,7 +2,7 @@
 # The rules gate: every rule in docs/spec.md has a test whose own name carries
 # its ID, and no test names an ID the spec lacks. Copy to scripts/rules.sh and
 # call it from package.json ("rules": "sh scripts/rules.sh"); it also needs
-# scripts/rule-coverage.sh (templates/rule-coverage.sh).
+# scripts/rule-coverage.sh.
 #
 # The listing comes from `vitest list --json=<file>`, so its exit status is kept:
 # a pipe would lose it, and a test file that does not compile would look like
@@ -13,7 +13,9 @@
 # and run a package that is not in the lock file.
 set -eu
 
-tmp=$(mktemp -d)
+# An explicit template: without one, macOS mktemp ignores TMPDIR, and the
+# gate fails where only TMPDIR is writable (sandboxes, some CI runners).
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/rules.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
 

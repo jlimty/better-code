@@ -3,21 +3,23 @@
 #   COVERAGE_MIN  minimum % over coverage.out (all of ./internal/..., every
 #                 package's tests together). Default 80.
 #   CRITICAL      space-separated path:percent pairs, e.g. "internal/billing:95".
+#                 Required: an empty list fails, so the bar cannot switch off.
 #                 Each is checked against coverage-<path with / as ->.out, which
-#                 holds that package's own tests only.
+#                 holds that package's own tests and only its own statements
+#                 (no -coverpkg), so the whole profile is counted. ".:95" is
+#                 the module's root package.
 # Coverage is covered statements / statements, each block counted once.
 set -eu
 
 cd "$(dirname "$0")/.."
 minimum="${COVERAGE_MIN:-80}"
 
-# counts PROFILE PART prints "<covered> <total>" statements for the profile
-# lines whose file path contains PART (empty PART matches all). A block listed
-# twice is counted once, and is covered if any copy ran.
+# counts PROFILE prints "<covered> <total>" statements for the profile. A block
+# listed twice is counted once, and is covered if any copy ran.
 counts() {
-  awk -v part="$2" '
+  awk '
     /^mode:/ { next }
-    part == "" || index($1, part) > 0 {
+    {
       statements[$1] = $2
       if ($3 > 0) ran[$1] = 1
     }
@@ -54,16 +56,22 @@ require() {
 
 status=0
 require coverage.out
-set -- $(counts coverage.out "")
+set -- $(counts coverage.out)
 check "total" "$1" "$2" "$minimum" || status=1
 
+checked=0
 for entry in ${CRITICAL:-}; do
+  checked=$((checked + 1))
   pkg=${entry%%:*}
   pct=${entry##*:}
   profile="coverage-$(echo "$pkg" | tr '/' '-').out"
   require "$profile"
-  set -- $(counts "$profile" "/$pkg/")
+  set -- $(counts "$profile")
   check "$pkg (own tests)" "$1" "$2" "$pct" || status=1
 done
+if [ "$checked" -eq 0 ]; then
+  echo "coverage-gate: CRITICAL is empty; set it in the Makefile and export it" >&2
+  exit 1
+fi
 
 exit $status

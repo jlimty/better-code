@@ -9,6 +9,7 @@ Put a comment at the top of the workflow naming the required checks, and keep th
 ```yaml
 # Required checks on main (branch protection and the deploy wait on these):
 # format, lint, typecheck, test, test-race, audit, secrets, rules. Do not rename them or add `name:` to them.
+# (test-race only when the project has the gate: see SKILL.md.)
 # Report-only jobs (never block): mutation, sbom, e2e.
 ```
 
@@ -101,7 +102,7 @@ Add `rules` to the deploy or publish job's `needs:` list.
 
 <!-- shared:report-only-principle -->
 <!-- generated from shared/blocks/report-only-principle.md: edit it there, then run scripts/sync-shared.sh -->
-A report-only job must end as success whatever happens inside it, or it blocks merges and deploys like a required gate. Each step that can fail gets `continue-on-error`, and a final step writes the outcome to the step summary and exits 0. Never report a failed run as a score.
+A report-only job must end as success whatever its tool finds, or it blocks merges and deploys like a required gate. The step that runs the tool keeps the exit status in a variable instead of failing, writes the outcome to the step summary and ends with `exit 0`; a step that is an action gets `continue-on-error: true`. Setup steps (checkout, installing the toolchain) can still fail the job: that is a broken workflow, not a report. Never report a failed run as a score.
 <!-- /shared:report-only-principle -->
 
 ```yaml
@@ -129,15 +130,17 @@ A report-only job must end as success whatever happens inside it, or it blocks m
               sed -n '/^ *[0-9][0-9]* [A-Z]/p; /^score: /,$p' "$RUNNER_TEMP/mutation.txt"
               echo '```'
             else
+              failed=1
               echo "**The mutation run failed (exit $status), so there is no score.**"
               echo '```'; tail -n 20 "$RUNNER_TEMP/mutation.txt"; echo '```'
-              echo "::warning::mutation run failed"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+          # Workflow commands are read from stdout, not from the summary file.
+          [ -z "${failed:-}" ] || echo "::warning::mutation run failed"
           exit 0   # report only: never fail the job
 ```
 
-Give it the same `services:` block and `DATABASE_URL` as `test` if the tests need a database. Only a setup failure (checkout, setup-node, `npm ci`), a cancellation or the timeout can then fail it. Promote a report-only job to a required check once it has been stable, and say so in the workflow header.
+Give it the same `services:` block and `DATABASE_URL` as `test` if the tests need a database. Only a setup failure (checkout, setup-node, `npm ci`), a cancellation or the timeout can then fail it. Promote a report-only job to a required check once it has been stable: say so in the workflow header, and end the step with the recorded status (`exit 1` when `failed` is set, otherwise `exit "$status"`) instead of `exit 0`.
 
 ## Deploy gating
 

@@ -191,7 +191,8 @@ GO
 run
 expect_list "TestShared_BOOK8"
 
-# Build tags are ignored, so a stub under another tag must not hide the real test.
+# Only the files the build selects are read, so a stub under another tag does
+# not hide the real test.
 module skip_stub_under_other_tag
 cat > "$d/a/real_unix_test.go" <<'GO'
 //go:build unix
@@ -249,8 +250,95 @@ ln -s nowhere "$d/a/.#a_test.go"
 run
 expect_list "TestA_BOOK1_Plain"
 
+# The other way round: the selected definition skips, and a definition the
+# build leaves out does not. `go test` runs the one that skips, so the name
+# covers no rule.
+module selected_definition_skips
+cat > "$d/a/real_unix_test.go" <<'GO'
+//go:build unix
+
+package a
+
+import "testing"
+
+func TestA_BOOK10_Tagged(t *testing.T) { t.Skip("not here") }
+GO
+cat > "$d/a/other_test.go" <<'GO'
+//go:build !unix
+
+package a
+
+import "testing"
+
+func TestA_BOOK10_Tagged(t *testing.T) {}
+GO
+run
+expect_list ""
+
+# A test behind a custom tag is read only when the helper gets the same tag.
+module custom_tag_passed
+cat > "$d/a/tagged_test.go" <<'GO'
+//go:build integration
+
+package a
+
+import "testing"
+
+func TestA_BOOK11_Integration(t *testing.T) { t.Skip("later") }
+GO
+cat > "$d/a/plain_test.go" <<'GO'
+package a
+
+import "testing"
+
+func TestA_BOOK12_Plain(t *testing.T) {}
+GO
+in=$(cd "$d" && go test -list '.*' -tags=integration ./... 2>&1)
+status=0
+(cd "$d" && printf '%s\n' "$in" | go run "$HELPER" -tags=integration) > "$d/out" 2> "$d/err" || status=$?
+out=$(cat "$d/out")
+err=$(cat "$d/err")
+expect_list "TestA_BOOK12_Plain"
+
+# -race sets the race tag: a test file excluded under the race detector is not
+# what the blocking suite runs, so the definition that is selected decides.
+module race_tag_selects
+cat > "$d/a/norace_test.go" <<'GO'
+//go:build !race
+
+package a
+
+import "testing"
+
+func TestA_BOOK13_Race(t *testing.T) {}
+GO
+cat > "$d/a/race_test.go" <<'GO'
+//go:build race
+
+package a
+
+import "testing"
+
+func TestA_BOOK13_Race(t *testing.T) { t.Skip("too slow under the race detector") }
+GO
+in="TestA_BOOK13_Race
+ok  	example.com/m/a	0.1s"
+status=0
+(cd "$d" && printf '%s\n' "$in" | go run "$HELPER" -race) > "$d/out" 2> "$d/err" || status=$?
+out=$(cat "$d/out")
+err=$(cat "$d/err")
+expect_list ""
+
+module unknown_argument_fails
+in="ok  	example.com/m/a	0.1s"
+status=0
+(cd "$d" && printf '%s\n' "$in" | go run "$HELPER" --tag=x) > "$d/out" 2> "$d/err" || status=$?
+out=$(cat "$d/out")
+err=$(cat "$d/err")
+expect_error
+
 # The Go eval fixtures carry a copy of the helper; it must match the template.
-fixtures="$here/../skills/better-code-go/evals/fixtures"
+fixtures="$here/../evals/better-code-go/fixtures"
 ok=1
 for f in booking ci-service; do
   if ! cmp -s "$HELPER" "$fixtures/$f/scripts/skipped-tests.go"; then

@@ -70,7 +70,7 @@ Add `rules` to the deploy or publish job's `needs:` list.
 
 <!-- shared:report-only-principle -->
 <!-- generated from shared/blocks/report-only-principle.md: edit it there, then run scripts/sync-shared.sh -->
-A report-only job must end as success whatever happens inside it, or it blocks merges and deploys like a required gate. Each step that can fail gets `continue-on-error`, and a final step writes the outcome to the step summary and exits 0. Never report a failed run as a score.
+A report-only job must end as success whatever its tool finds, or it blocks merges and deploys like a required gate. The step that runs the tool keeps the exit status in a variable instead of failing, writes the outcome to the step summary and ends with `exit 0`; a step that is an action gets `continue-on-error: true`. Setup steps (checkout, installing the toolchain) can still fail the job: that is a broken workflow, not a report. Never report a failed run as a score.
 <!-- /shared:report-only-principle -->
 
 ```yaml

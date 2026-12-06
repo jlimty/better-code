@@ -2,7 +2,7 @@
 
 ## Rules for AGENTS.md
 
-Lint cannot check these. Copy them into the project's AGENTS.md.
+Lint cannot check these. Copy the ones that fit the project into its AGENTS.md: a rule about HTTP handlers, a database or concurrent writers does not belong in a command-line tool that has none.
 
 1. **A concurrency rule is enforced by the database, and its tests run against the real database, many times.** A constraint, a unique index or a row lock holds the rule. A count or a "check, then insert" in application code never does, and neither does a comment that names a lock the code does not take. When many writers target one parent row (one room, one account), lock that row first, so they queue instead of deadlocking inside the constraint check:
 
@@ -17,11 +17,14 @@ Lint cannot check these. Copy them into the project's AGENTS.md.
    );
    ```
 
-   A deadlock (`40P01`) or serialization failure (`40001`) never surfaces as a 500. Concurrency tests open separate connections to the same engine production uses (PostgreSQL, or a SQLite *file*). An in-process stand-in such as PGlite, SQLite `:memory:` or a mock has one connection, so "simultaneous" requests run one after another and removing the lock still passes. The concurrency test file fails, not skips, when the database is not configured:
+   A deadlock (`40P01`) or serialization failure (`40001`) never surfaces as a 500. Concurrency tests open separate connections to the same engine production uses (PostgreSQL, or a SQLite *file*). An in-process stand-in such as PGlite, SQLite `:memory:` or a mock has one connection, so "simultaneous" requests run one after another and removing the lock still passes. The concurrency test file fails, not skips, when the database is not configured. The check sits in `beforeAll`, not at the top of the file: `vitest list` (the `rules` gate, which has no database in CI) loads test files on some Vitest versions, and a top-level throw would fail the listing.
 
    ```ts
-   const url = process.env.DATABASE_URL;
-   if (!url) throw new Error("concurrency tests need DATABASE_URL: an in-process stand-in cannot race");
+   beforeAll(() => {
+     if (!process.env.DATABASE_URL) {
+       throw new Error("concurrency tests need DATABASE_URL: an in-process stand-in cannot race");
+     }
+   });
    ```
 
    One green run proves nothing about a race. The `test:race` gate (below) runs these tests 20 times, inside `npm run check` and in CI. Show it failing once with the lock or constraint removed.
@@ -75,7 +78,7 @@ curl -fsSI -H "Authorization: Bearer $tok" \
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage && node scripts/coverage-critical.mjs",
-    "test:race": "for i in $(seq 20); do vitest run --coverage.enabled=false test/concurrency.test.ts || { echo \"test:race: failed on run $i\" >&2; exit 1; }; done",
+    "test:race": "i=1; while [ $i -le 20 ]; do vitest run --coverage.enabled=false test/concurrency.test.ts || { echo \"test:race: failed on run $i\" >&2; exit 1; }; i=$((i + 1)); done",
     "audit": "npm audit --omit=dev --audit-level=moderate && npm audit --audit-level=high && npm audit signatures",
     "secrets": "sh scripts/secrets.sh",
     "rules": "sh scripts/rules.sh",
@@ -86,7 +89,7 @@ curl -fsSI -H "Authorization: Bearer $tok" \
 
 `format:check` is whatever formatter the project uses (`prettier --check .`, `biome format .`). The audit is split on purpose. Production dependencies fail at `moderate`. The whole tree, including build and test tools that run in CI with the repository checked out, fails at `high`: Stryker's own dependency tree carries moderate advisories with no fix available, so `moderate` over the whole tree would fail on a fresh install. Record any `--omit` or level change in the review log.
 
-Add `rules` to the `check` script. `scripts/rules.sh` (`templates/rules.sh`) is a script file and not an inline npm script because the listing's exit status must survive: an npm script runs under `sh`, and a pipe loses the left side's status. Why each detail is there:
+Leave `test:race` out of `check`, CI and the required checks when nothing can write shared state at the same time (see SKILL.md); it counts its runs in the shell, not with `seq`, because a `for` over a missing `seq` runs nothing and passes. Add `rules` to the `check` script. `scripts/rules.sh` (`templates/rules.sh`) is a script file and not an inline npm script because the listing's exit status must survive: an npm script runs under `sh`, and a pipe loses the left side's status. Why each detail is there:
 
 - `vitest list --json=<file>` writes one `{ "name", "file", "location" }` entry per test to the file, away from stdout, where a config or setup file may print (dotenv logs a line by default). `name` is the `describe` titles and the test title joined with ` > `. The script keeps the text after the last ` > `, so a `describe('BOOK-3', …)` around a test whose own title lacks the ID does not cover BOOK-3. A title that itself contains ` > ` is cut there; that fails loud, as an uncovered rule.
 - The listing is written to a file and its status is checked. A test file that does not compile then fails the gate with `rules: vitest listing failed`, instead of a pipe hiding the error and the gate reporting missing tests.
@@ -100,7 +103,7 @@ Add `rules` to the `check` script. `scripts/rules.sh` (`templates/rules.sh`) is 
 
 ## Lint additions
 
-Copy `templates/eslint.config.mjs` to `eslint.config.mjs`. On top of `strictTypeChecked` it turns on:
+Copy `templates/eslint.config.mjs` to `eslint.config.mjs`. After copying any `.mjs` template, run the project's formatter over it (`npm run format`): the templates are tab-indented and may not match the project's Prettier settings, and `format:check` is part of `check`. On top of `strictTypeChecked` it turns on:
 
 | Rule | Catches |
 |---|---|

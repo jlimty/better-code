@@ -37,6 +37,12 @@ if (!Array.isArray(entries) || entries.length === 0) {
 	fail('package.json has no "criticalCoverage" entries');
 }
 
+// Removed on every exit, fail() included.
+const tmpDirs = [];
+process.on("exit", () => {
+	for (const dir of tmpDirs) rmSync(dir, { recursive: true, force: true });
+});
+
 let failed = false;
 for (const { path, tests, min } of entries) {
 	if (typeof path !== "string" || !Array.isArray(tests) || tests.length === 0 || typeof min !== "number") {
@@ -46,6 +52,7 @@ for (const { path, tests, min } of entries) {
 		if (!existsSync(test)) fail(`${path}: test file ${test} does not exist`);
 	}
 	const dir = mkdtempSync(join(tmpdir(), "coverage-critical-"));
+	tmpDirs.push(dir);
 	// Vitest's file filters are substrings of the path, so a copy of a test file
 	// elsewhere (a crashed Stryker run leaves .stryker-tmp/) would run too. Exclude
 	// that folder, and check afterwards which files actually ran.
