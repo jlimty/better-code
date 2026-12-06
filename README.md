@@ -8,25 +8,37 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
 
 ## Skills
 
+- ✅ **Graded**: passed all four test steps and has regression evals, in this agent.
+- 🧪 **Experimental**: passed the first two test steps, checked by an agent rather than a reviewer fluent in the language.
+- ❓ **Untested**: should load (it uses the shared Agent Skills format), but nobody has run it in this agent yet.
+
 | Skill | For | Claude Code | Codex | Copilot | Gemini CLI | Antigravity |
-|---|---|---|---|---|---|---|
-| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | Graded | Untested | Untested | Untested | Untested |
-| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | Graded | Untested | Untested | Untested | Untested |
-| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | Graded | Untested | Untested | Untested | Untested |
-| [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | Experimental | Untested | Untested | Untested | Untested |
-| [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | Experimental | Untested | Untested | Untested | Untested |
+|---|---|:-:|:-:|:-:|:-:|:-:|
+| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ❓ | ❓ | ❓ | ❓ |
+| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | ✅ | ❓ | ❓ | ❓ | ❓ |
+| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ❓ | ❓ | ❓ | ❓ |
+| [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | 🧪 | ❓ | ❓ | ❓ | ❓ |
+| [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | 🧪 | ❓ | ❓ | ❓ | ❓ |
 
-Each agent column shows how far the skill has been tested in that agent. **Untested** means it uses the shared Agent Skills format and should load there, but nobody has run it yet. Copilot covers both Copilot CLI and VS Code.
-
-C# will follow as an experimental skill.
-
-An **experimental** skill was built from a no-skill baseline and checked by an agent, not by a maintainer fluent in the language. It tells the user so when it is applied. It becomes **graded** once a fluent reviewer runs all four test steps (see "How a skill is tested") and its regression evals, scored by graders, are in place.
+Copilot covers both Copilot CLI and VS Code. An experimental skill tells the user so when it is applied, and becomes graded once a fluent reviewer runs all four test steps (see "How a skill is tested"). C# will follow as an experimental skill.
 
 ## What every skill adds
 
 Each skill has the same four-part contract, in its own language:
 
-- **`AGENTS.md` sections**: spec rule IDs, tests written from rules and named after them, gates shown failing before they are trusted, a list of high-risk changes for line-by-line human review, an AI review log, ADRs, and language rules that lint cannot check. A new repository also gets a `CLAUDE.md` that is only `@AGENTS.md`; an existing `CLAUDE.md` keeps its content and gains that line.
+- **Rules in `AGENTS.md`**, the file most agents read for project instructions. Each rule makes the agent produce something you can check:
+
+  | The agent must | What it produces | Where you see it |
+  |---|---|---|
+  | Give each behaviour rule an ID (`BOOK-1`) and write a test named after it | A spec of numbered rules, and tests carrying those IDs | `docs/spec.md` and the test files; the `rules` gate fails if a rule has no test |
+  | Show a new gate failing on a deliberate mistake before trusting it | A record of what it broke, what it ran and what failed | The agent's final report (nothing is kept in the repo) |
+  | Flag high-risk code (money, time, concurrency, SQL, auth, CI and deploy settings, new dependencies) | A list of files and line ranges for you to read line by line | The `High-risk:` part of the handoff note |
+  | End every change with a handoff note | A two-part note: `High-risk:` and `Review log:` | The agent's final message, and the pull request description when there is one |
+  | Log its own mistakes | One row per mistake: what went wrong, what caught it, the fix and the guardrail | `docs/ai-review-log.md` |
+  | Record decisions whose reasoning must last | One file per decision: context, decision, consequences | `docs/adr/NNNN-title.md` |
+  | Follow the language rules that lint cannot check | Code that follows them | Your review; the rules are listed in `AGENTS.md` |
+
+  Claude Code reads `CLAUDE.md` instead of `AGENTS.md`, so a new repository also gets a `CLAUDE.md` containing only `@AGENTS.md`, which loads the same rules. An existing `CLAUDE.md` keeps its content and gains that line.
 - **Gates in one check command** (`make check`, or `npm run check` for TypeScript): every spec rule has a test named after it, secrets scanning over git history and the working tree, critical-module coverage measured from each module's own tests, lint rules against discarded errors, a supply-chain check, and concurrency tests run repeatedly (or under Go's race detector) where the project has a concurrency rule. Mutation testing runs as a report, and a run that tested no mutants fails.
 - **CI/CD**: one job per gate, named required checks, report-only jobs that never block, deploys gated on every required check, and pinned tools with Dependabot keeping them current.
 - **Templates**: the scripts the gates need, the AI review log and an ADR.
