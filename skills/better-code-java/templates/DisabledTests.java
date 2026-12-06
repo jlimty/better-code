@@ -15,7 +15,9 @@
 // their interfaces (any overload disabled drops the test, so a mistake fails loud, never
 // falsely green; so does a test that overrides a @Disabled method of a superclass: it
 // runs, but is dropped and shows uncovered, so rename the override or drop the base
-// method's @Disabled). @Disabled on an interface counts like one on a superclass.
+// method's @Disabled). A class-level @Disabled counts
+// on the class or an interface it implements, not on a superclass (neither annotation
+// is inherited).
 // Classes load without initialization, so static initializers do not run. A class
 // that cannot be loaded is an error: `disabled-tests: ...` on stderr, exit 1.
 
@@ -142,7 +144,7 @@ public class DisabledTests {
         }
     }
 
-    // @Disabled on the class, a superclass, or an interface of either.
+    // @Disabled on the class or an interface it implements, not a superclass (not @Inherited).
     private static boolean disablingClass(Class<?> c, Set<Class<?>> seen) {
         if (c == null || !seen.add(c)) {
             return false;
@@ -155,7 +157,7 @@ public class DisabledTests {
                 return true;
             }
         }
-        return disablingClass(c.getSuperclass(), seen);
+        return false;
     }
 
     // A disabled method of that name on the class, its superclasses or their interfaces.

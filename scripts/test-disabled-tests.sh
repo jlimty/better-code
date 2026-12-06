@@ -83,6 +83,10 @@ class VintageTest {
   public void book13_v() {}
 }
 class AllTests {}
+@Disabled abstract class DisabledBase {}
+class SubOfDisabledTest extends DisabledBase { void book22_sub() {} }
+@org.junit.Ignore abstract class IgnoredBase {}
+class SubOfIgnoredTest extends IgnoredBase { public void book23_sub() {} }
 interface IfaceContract {
   @Disabled default void book20_iface() {}
   default void book22_iface() {}
@@ -181,6 +185,12 @@ expect_out disabled_interface_on_class ''
 
 run vintage_value_class_not_loadable_falls_back "book8_v ($V/[runner:com.x.VintageTest]/[test:book8_v(Scenario)])\n"
 expect_out vintage_value_class_not_loadable_falls_back ''
+
+run subclass_of_disabled_base_kept "book22_sub() ($J/[class:com.x.SubOfDisabledTest]/[method:book22_sub()])\n"
+expect_out subclass_of_disabled_base_kept "book22_sub() ($J/[class:com.x.SubOfDisabledTest]/[method:book22_sub()])\n"
+
+run subclass_of_ignored_base_kept "book23_sub ($V/[runner:com.x.SubOfIgnoredTest]/[test:book23_sub(com.x.SubOfIgnoredTest)])\n"
+expect_out subclass_of_ignored_base_kept "book23_sub ($V/[runner:com.x.SubOfIgnoredTest]/[test:book23_sub(com.x.SubOfIgnoredTest)])\n"
 
 run keeps_conditional "book10_c() ($J/[class:com.x.JupiterTest]/[method:book10_c()])\n"
 expect_out keeps_conditional "book10_c() ($J/[class:com.x.JupiterTest]/[method:book10_c()])\n"
