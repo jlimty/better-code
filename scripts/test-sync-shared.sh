@@ -182,8 +182,17 @@ reject_args() {
   fi
 }
 
-r=$(fresh check_after_root_rejected)
-reject_args check_after_root_rejected "$r" --check
+# --check is accepted after ROOT too: it passes on a synced tree, and on a
+# stale one it fails and changes no file.
+r=$(fresh check_after_root_synced)
+if sync "$r" && sh "$SYNC" "$r" --check > /dev/null 2>&1; then
+  pass check_after_root_synced
+else
+  fail check_after_root_synced "ROOT --check failed on a synced tree"
+fi
+
+r=$(fresh check_after_root_stale)
+reject_args check_after_root_stale "$r" --check
 
 r=$(fresh unknown_option_rejected)
 reject_args unknown_option_rejected --chek "$r"

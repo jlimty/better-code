@@ -49,7 +49,9 @@ case $spec in
   *) path=./$spec ;;
 esac
 
-names=$(mktemp)
+# An explicit template: without one, macOS mktemp ignores TMPDIR, and the
+# gate fails where only TMPDIR is writable (sandboxes, some CI runners).
+names=$(mktemp "${TMPDIR:-/tmp}/rule-coverage.XXXXXX")
 trap 'rm -f "$names"' EXIT
 trap 'exit 1' HUP INT TERM
 cat > "$names"

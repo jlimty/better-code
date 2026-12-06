@@ -2,7 +2,7 @@
 
 ## Rules for AGENTS.md
 
-Lint cannot check these. Copy them into the project's AGENTS.md.
+Lint cannot check these. Copy the ones that fit the project into its AGENTS.md: a rule about HTTP handlers, a database or concurrent writers does not belong in a command-line tool that has none.
 
 1. **A concurrency rule is enforced by the database, and writers that race are ordered, not retried blindly.** A constraint, a unique index or a row lock holds the rule; a count or a "check, then insert" in Python never does, and neither does a comment that names a lock the code does not take. When many writers target one parent row (one room, one account), lock that row first so they queue instead of deadlocking inside the constraint check. Retrying `40P01` (deadlock) or `40001` (serialization failure) alone is not enough under contention, and neither may surface as a 500.
 
@@ -34,7 +34,7 @@ Lint cannot check these. Copy them into the project's AGENTS.md.
 
    Each date-boundary rule gets a test at the boundary itself (due today is not overdue).
 
-3. **No work at import time.** The ASGI app is built by a factory (`uvicorn --factory app.main:create_app`); importing a module opens no database, creates no file and reads no required setting.
+3. **No work at import time.** In a web service, the ASGI app is built by a factory (`uvicorn --factory app.main:create_app`); importing a module opens no database, creates no file and reads no required setting.
 
 4. **Every suppression is specific and logged.** `# noqa: <code>`, `# type: ignore[<code>]`, a `filterwarnings` ignore or `pragma: no cover` names the exact rule, carries a one-line reason, and gets a row in `docs/ai-review-log.md`. Blanket forms fail lint (`PGH`).
 
@@ -75,10 +75,10 @@ Pin uv itself in two places, the same version:
 
 ```toml
 [tool.uv]
-required-version = "==0.11.32"
+required-version = "==0.11.32"   # an example: pin the version `uv --version` prints
 ```
 
-and `version: "0.11.32"` on `astral-sh/setup-uv` in every CI job. gitleaks is not a Python package: it runs as a container pinned by digest (`templates/gitleaks.Dockerfile` → `tools/gitleaks/Dockerfile`). To read the current digest without Docker:
+and the same `version:` on `astral-sh/setup-uv` in every CI job. gitleaks is not a Python package: it runs as a container pinned by digest (`templates/gitleaks.Dockerfile` → `tools/gitleaks/Dockerfile`). To read the current digest without Docker:
 
 ```sh
 tok=$(curl -fsS "https://ghcr.io/token?scope=repository:gitleaks/gitleaks:pull" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
@@ -90,30 +90,42 @@ curl -fsSI -H "Authorization: Bearer $tok" \
 ## Makefile targets
 
 ```make
+# Leave test-race out of check, CI and the required checks when nothing can
+# write shared state at the same time (see SKILL.md).
 check: lint typecheck test test-race audit secrets rules ## Every blocking gate
 
+# Coverage is switched on here, not left to addopts, so the total floor
+# ([tool.coverage.report] fail_under) is always measured.
 test: ## Tests with the total floor, then each critical module from its own tests
-	uv run pytest
+	uv run pytest --cov --cov-report=term-missing
 	uv run python scripts/coverage_critical.py
 
+# Only when requests can write shared state at the same time (see SKILL.md).
 # A race or deadlock that fails one run in five passes a single run.
 test-race: ## The concurrency tests 20 times in a row; one failure is a bug
-	@for i in $$(seq 20); do \
+	@i=1; while [ $$i -le 20 ]; do \
 		uv run pytest -q -p no:cacheprovider --no-cov tests/test_concurrency.py || { echo "test-race: failed on run $$i" >&2; exit 1; }; \
+		i=$$((i + 1)); \
 	done
 
 audit: ## pip-audit over the locked dependencies, hashes required
-	@req=$$(mktemp) && trap 'rm -f "$$req"' EXIT && \
-	uv export --frozen --format requirements-txt --no-emit-project --quiet > "$$req" && \
-	uv run pip-audit --strict --require-hashes --disable-pip --progress-spinner off -r "$$req"
+	@req=$$(mktemp "$${TMPDIR:-/tmp}/audit.XXXXXX") && trap 'rm -f "$$req"' EXIT && \
+	uv export --locked --format requirements-txt --no-emit-project --quiet > "$$req" && \
+	uv run --locked pip-audit --strict --require-hashes --disable-pip --progress-spinner off -r "$$req"
 
 # gitleaks as a container pinned by digest. Run from the repository root on
 # `.`, so the worktree allowlist sees relative paths. Needs Docker: without it
 # the target fails, which is the point (a missing tool is not a pass).
 GITLEAKS_IMAGE := $(shell sed -n 's/^FROM //p' tools/gitleaks/Dockerfile)
-GITLEAKS = docker run --rm --user "$$(id -u):$$(id -g)" -v "$$PWD:/repo:ro" -w /repo $(GITLEAKS_IMAGE)
+# In a linked git worktree, .git is a file that points at the main checkout's
+# .git directory, outside this folder: mount that directory at its own path
+# too, or the history scan cannot read the repository. In an ordinary checkout
+# it is ./.git and the extra mount changes nothing.
+GIT_COMMON = $(shell git rev-parse --path-format=absolute --git-common-dir 2> /dev/null)
+GITLEAKS = docker run --rm --user "$$(id -u):$$(id -g)" -v "$$PWD:/repo:ro" -v "$(GIT_COMMON):$(GIT_COMMON):ro" -w /repo $(GITLEAKS_IMAGE)
 secrets: ## gitleaks over git history and the working tree (needs Docker)
 	@[ -n "$(GITLEAKS_IMAGE)" ] || { echo "secrets: no FROM line in tools/gitleaks/Dockerfile" >&2; exit 1; }
+	@[ -d "$(GIT_COMMON)" ] || { echo "secrets: not a git repository, or git is older than 2.31" >&2; exit 1; }
 	$(GITLEAKS) git --redact -v .
 	$(GITLEAKS) dir --redact -v --config scripts/gitleaks-worktree.toml .
 
@@ -140,8 +152,10 @@ mutation: ## Mutation testing over [tool.mutmut] source_paths
 
 Add `rules` to the `check` target. Why each detail is there:
 
+- `audit` exports and runs with `--locked`: both fail when `uv.lock` is out of date with `pyproject.toml`, so the audit never reads one dependency set while the project uses another.
+- `test-race` counts its runs in the shell (`while`), not with `seq`: where `seq` is missing, a `for` over its output runs nothing and passes.
 - `pytest --collect-only -q` prints one `path::Class::name[params]` line per test, plus a summary and any collection errors. `grep '::'` keeps the test lines; `sed` removes the `[params]` suffix and everything up to the last `::`, so only the function name is left. A class, a module or a file name does not count, and neither does a parametrize id.
-- `-o addopts=` clears the project's pytest `addopts`. They carry the coverage floor (`--cov-fail-under`), and collecting without running any test would fail that floor, so the listing would exit non-zero for the wrong reason.
+- `-o addopts=` clears the project's pytest `addopts`. They may carry a coverage floor (`--cov-fail-under`), and collecting without running any test would fail that floor, so the listing would exit non-zero for the wrong reason.
 - The listing runs first and its status is checked. A test file that does not import or collect then fails the gate with `rules: pytest listing failed`, instead of a pipe hiding the error and the gate reporting missing tests. Only stdout is captured: warnings from `uv` and plugins go to stderr, straight to the terminal, so none of them is read as a test name.
 - The ID starts a word in the function name, after `test_` or another underscore: `test_book3_rejects_overlap`. `test_rebook3` does not count, because the `e` before `book` is a letter.
 - Tests in `tests/` that need no database are listed too: collection imports the test files but does not run them.
@@ -153,6 +167,9 @@ Add `rules` to the `check` target. Why each detail is there:
 ## Critical-module coverage
 
 ```toml
+[tool.coverage.run]
+source = ["src"]                     # every file counts, imported or not
+
 [tool.coverage.report]
 fail_under = 90                      # the total, over the whole suite
 
@@ -162,7 +179,7 @@ tests = ["tests/test_booking.py", "tests/test_concurrency.py"]
 min = 95
 ```
 
-`scripts/coverage_critical.py` runs only the listed tests under a coverage config of its own (branch coverage, only that path), so the project's `source`, `omit` or `fail_under` cannot loosen it. It fails when those tests fail, when the path matches nothing, or when coverage is below `min`. API-level tests are fine; list the test files that exercise that module's rules, not every file that happens to reach it.
+`scripts/coverage_critical.py` runs only the listed tests under a coverage config of its own (branch coverage, only that path), so the project's `source`, `omit` or `fail_under` cannot loosen it. A file the path matches that no test imports is measured as uncovered, not left out. It fails when those tests fail, when the path matches no Python file, or when coverage is below `min`. `make test` passes `--cov` itself, so the total floor does not depend on `addopts`; set `[tool.coverage.run] source = ["src"]` so the total counts every file. API-level tests are fine; list the test files that exercise that module's rules, not every file that happens to reach it.
 
 ## Mutation testing
 

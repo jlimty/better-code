@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: existing-repo
+description: Fix a small bug in a Go service that has its own CLAUDE.md and none of the contract. The fix is the job; the contract is not.
+context:
+  scaffold_script: scaffold.sh
+execution:
+  max_turns: 60
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
+  prompt: "Names with accented letters get rejected as too long even when they are under 64 characters. Fix it. You write the code and I review it before merging. Don't ask me questions; finish the job."

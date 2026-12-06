@@ -3,7 +3,7 @@
 #
 #   sh scripts/sync-shared.sh [--check] [ROOT]
 #
-# ROOT defaults to the repository root. For every skills/*/ directory:
+# --check and ROOT may come in either order. ROOT defaults to the repository root. For every skills/*/ directory:
 #   - each file in shared/templates/ is copied into the skill's templates/;
 #   - in each .md file, the lines between `<!-- shared:NAME -->` and
 #     `<!-- /shared:NAME -->` are replaced by a generated note and the lines of
