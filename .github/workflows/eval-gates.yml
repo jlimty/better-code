@@ -179,7 +179,7 @@ jobs:
             status=0
             case $LANG_ID in
               go) go test -list '.*' ./... > "$list" 2> "$err" || status=$? ;;
-              python) uv run --locked --no-sync --no-build pytest --collect-only -q -o addopts= > "$list" 2> "$err" || status=$? ;;
+              python) uv run --locked --no-sync --no-build pytest --collect-only -q -o addopts= -m "not skip" > "$list" 2> "$err" || status=$? ;;
               typescript) ./node_modules/.bin/vitest list --json="$list" > "$err" 2>&1 || status=$? ;;
               *) echo "no language detected"; exit 0 ;;
             esac
@@ -193,7 +193,7 @@ jobs:
             fi
             names="$RUNNER_TEMP/names.txt"
             case $LANG_ID in
-              go) grep -E '^(Test|Fuzz|Example)' "$list" > "$names" || true ;;
+              go) go run "$GITHUB_WORKSPACE/scripts/skipped-tests.go" < "$list" > "$names" || echo "skipped-tests failed" ;;
               python) grep '::' "$list" | sed -e 's/\[.*$//' -e 's/.*:://' > "$names" || true ;;
               typescript) node -e 'for (const t of JSON.parse(require("fs").readFileSync(0, "utf8"))) console.log(t.name.split(" > ").pop())' < "$list" > "$names" ;;
             esac

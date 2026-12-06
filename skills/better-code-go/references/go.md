@@ -113,11 +113,13 @@ test:
 	sh scripts/coverage-gate.sh
 
 # Every spec rule needs a test whose own name carries its ID. The listing is
-# captured first, so its exit status is kept (a pipe would lose it).
+# captured first, so its exit status is kept (a pipe would lose it). The helper
+# keeps the test names and drops tests whose first statement is t.Skip.
 GO_TEST_TAGS ?=        # e.g. -tags=integration, if any test file has a build tag
 rules:
 	@out=$$(go test -list '.*' $(GO_TEST_TAGS) ./...) || { printf '%s\n' "$$out" >&2; echo "rules: go test -list failed" >&2; exit 1; }; \
-	printf '%s\n' "$$out" | grep -E '^(Test|Fuzz|Example)' | sh scripts/rule-coverage.sh docs/spec.md
+	names=$$(printf '%s\n' "$$out" | go run scripts/skipped-tests.go) || { echo "rules: skipped-tests failed" >&2; exit 1; }; \
+	printf '%s\n' "$$names" | sh scripts/rule-coverage.sh docs/spec.md
 
 GITLEAKS := go tool -modfile=tools/gitleaks/go.mod gitleaks
 secrets:
@@ -142,7 +144,7 @@ mutation:
 
 Add `rules` to the `check` target. Why each detail is there:
 
-- `go test -list '.*'` prints every top-level test name in every package, and `ok <pkg> <time>` lines. The `grep` keeps only lines that start with `Test`, `Fuzz` or `Example`.
+- `go test -list '.*'` prints every top-level test name in every package, and `ok <pkg> <time>` lines. `scripts/skipped-tests.go` (`templates/skipped-tests.go`) keeps the lines that start with `Test`, `Fuzz` or `Example`, and drops a `Test` or `Fuzz` function whose first statement is `t.Skip(…)`, `t.Skipf(…)` or `t.SkipNow()`, so a skipped test covers no rule. A `t.Skip` under a condition (`if os.Getenv("DATABASE_URL") == "" { t.Skip(…) }`) or after other statements still counts: the reviewer checks those. It reads the test files of each listed package, ignoring build tags, and drops a name only when every definition of it skips. It runs from the module root with `go run`; its `//go:build ignore` line keeps it out of `./...`, `go vet` and golangci-lint. If it fails, so does the gate, with `rules: skipped-tests failed`.
 - The listing runs first and its status is checked. A test file that does not compile then fails the gate with `rules: go test -list failed`, instead of a pipe hiding the error and the gate reporting missing tests. Only stdout is captured: compiler errors and warnings go to stderr, straight to the terminal, so none of them is read as a test name.
 - `go test -list` runs each package's `init` and `TestMain`. A `TestMain` that connects to a database fails the CI `rules` job, which has none, as `go test -list failed`. Skip the setup when listing: call `flag.Parse()` first, and if `flag.Lookup("test.list").Value.String() != ""`, call `m.Run()` and return at once (it only lists the tests).
 - Pass the build tags your tests use in `GO_TEST_TAGS`, or a rule tested only behind a tag (an integration test) shows as uncovered. Use the same tags in the CI `rules` job.

@@ -120,7 +120,7 @@ secrets: ## gitleaks over git history and the working tree (needs Docker)
 # Every spec rule needs a test whose own name carries its ID. The listing is
 # captured first, so its exit status is kept (a pipe would lose it).
 rules: ## Every rule in docs/spec.md has a test named after it, and no test names a missing rule
-	@out=$$(uv run pytest --collect-only -q -o addopts=) || { printf '%s\n' "$$out" >&2; echo "rules: pytest listing failed" >&2; exit 1; }; \
+	@out=$$(uv run pytest --collect-only -q -o addopts= -m "not skip") || { printf '%s\n' "$$out" >&2; echo "rules: pytest listing failed" >&2; exit 1; }; \
 	printf '%s\n' "$$out" | grep '::' | sed -e 's/\[.*$$//' -e 's/.*:://' | sh scripts/rule-coverage.sh docs/spec.md
 
 # Report only, not part of check. mutmut exits 0 even when every mutant is
@@ -145,6 +145,8 @@ Add `rules` to the `check` target. Why each detail is there:
 - The listing runs first and its status is checked. A test file that does not import or collect then fails the gate with `rules: pytest listing failed`, instead of a pipe hiding the error and the gate reporting missing tests. Only stdout is captured: warnings from `uv` and plugins go to stderr, straight to the terminal, so none of them is read as a test name.
 - The ID starts a word in the function name, after `test_` or another underscore: `test_book3_rejects_overlap`. `test_rebook3` does not count, because the `e` before `book` is a letter.
 - Tests in `tests/` that need no database are listed too: collection imports the test files but does not run them.
+- `-m "not skip"` leaves out tests marked `@pytest.mark.skip`, also through a class or module `pytestmark`, so they cover no rule. `@pytest.mark.skipif` and `xfail` tests still count, and a `pytest.skip()` call inside a test body is invisible to the gate: the reviewer checks those.
+- `-m` also drops a `skip` marker that a `conftest.py` hook adds at collection, for example when `DATABASE_URL` is unset, and the CI `rules` job has no database. Skip a test by environment with `@pytest.mark.skipif` on the test instead, or the rules it covers show as uncovered.
 
 `.gitignore` gets `.venv/`, `.coverage*`, `htmlcov/`, `mutants/`, the tool caches and `.env`; keep the gitleaks worktree allowlist in step.
 

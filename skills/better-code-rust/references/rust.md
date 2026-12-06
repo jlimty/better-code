@@ -136,11 +136,15 @@ secrets: ## gitleaks over git history and the working tree (needs Docker)
 	$(GITLEAKS) git --redact -v .
 	$(GITLEAKS) dir --redact -v --config scripts/gitleaks-worktree.toml .
 
-# Every spec rule needs a test whose own name carries its ID. The listing is
-# captured first, so its exit status is kept (a pipe would lose it).
+# Every spec rule needs a test whose own name carries its ID. The listings are
+# captured first, so their exit status is kept (a pipe would lose it). The
+# second lists only the #[ignore]d tests, which are dropped from the first.
+RUST_LIST := cargo test --locked --workspace --all-targets -- --list --format terse
 rules: ## Every rule in docs/spec.md has a test named after it, and no test names a missing rule
-	@out=$$(cargo test --locked --workspace --all-targets -- --list --format terse) || { printf '%s\n' "$$out" >&2; echo "rules: cargo test listing failed" >&2; exit 1; }; \
-	printf '%s\n' "$$out" | sed -n -e 's/: test$$//p' | sed -e 's/.*:://' | sh scripts/rule-coverage.sh docs/spec.md
+	@out=$$($(RUST_LIST)) || { printf '%s\n' "$$out" >&2; echo "rules: cargo test listing failed" >&2; exit 1; }; \
+	ign=$$($(RUST_LIST) --ignored) || { printf '%s\n' "$$ign" >&2; echo "rules: cargo test listing (--ignored) failed" >&2; exit 1; }; \
+	printf '%s\n' "$$out" | IGNORED="$$ign" awk 'BEGIN { n = split(ENVIRON["IGNORED"], a, "\n"); for (i = 1; i <= n; i++) skip[a[i]] = 1 } !($$0 in skip)' \
+		| sed -n -e 's/: test$$//p' | sed -e 's/.*:://' | sh scripts/rule-coverage.sh docs/spec.md
 
 # Report only, not part of check. See "Mutation testing".
 mutation: ## cargo-mutants over the critical modules in .cargo/mutants.toml
@@ -154,6 +158,8 @@ Add `rules` to the `check` target. Why each detail is there:
 - Parametrized-test crates put the function name in a module. rstest turns `fn book3_overlap` into `book3_overlap::case_1`, which keeps only `case_1`, so BOOK-3 shows as uncovered. Name each case after the rule: `#[case::book3_overlap]` gives `case_1_book3_overlap`. With test-case, the case's description is the name: `#[test_case(… ; "book3 overlap")]` gives `book3_overlap`.
 - `--workspace --all-targets` lists every crate's unit tests and every integration test under `tests/` (each file is its own target), so a rule tested only in `tests/` is covered. If `test` selects tests with feature flags (`--all-features`, `--features …`), pass the same flags to the listing: it must see at least the tests `test` runs. Doc tests are not listed; write rule tests as `#[test]` functions.
 - The listing runs first and its status is checked. A test target that does not compile then fails the gate with `rules: cargo test listing failed`, instead of a pipe hiding the error and the gate reporting missing tests.
+- `--ignored` lists only the `#[ignore]`d tests, with or without a reason, and `awk` drops those exact lines from the full listing, so an ignored test covers no rule. A `#[should_panic]` test still counts: it runs. The second listing reuses the first one's build.
+- The terse listing does not name the test target. If two targets print the same line (`book3_overlap` at the top of both `tests/http.rs` and `tests/store.rs`) and one is `#[ignore]`d, both are dropped and the rule shows as uncovered. Give each target's rule test its own name.
 
 If the concurrency tests live in another file, change `--test concurrency` in both lines. `.gitignore` gets `/target`, `mutants.out*/`, `lcov.info` and `.env`; keep the gitleaks worktree allowlist in step.
 

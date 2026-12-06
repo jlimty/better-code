@@ -93,6 +93,7 @@ Add `rules` to the `check` script. `scripts/rules.sh` (`templates/rules.sh`) is 
 - The ID starts a word in the title, as in `it("BOOK-3: rejects an overlap", …)`. `it("rebook3", …)` does not count, because the `e` before `book` is a letter. A comment or the file name does not count either.
 - `vitest list` does not type-check, so a type-only error does not fail the listing; the `typecheck` gate covers it.
 - The listing needs no database: vitest collects the test files without running any test. `it.each` and `test.each` titles are listed with their placeholders (`BOOK-8: retries after %s`), so write the ID before the placeholder.
+- `vitest list` leaves out `it.skip`, `it.todo`, `describe.skip` and their `concurrent` forms, so they cover no rule (checked in Vitest 2.1.9, 3.2.7, 4.1.12 and 5.1.2). After a major Vitest bump, put `it.skip` on a rule's only test and see `npm run rules` fail. It also leaves out `it.skipIf(…)` and `it.runIf(…)` tests whatever their condition (Vitest 5.1.2), even ones that run, so a rule's only test must not use either.
 - Only the default Vitest config is listed. If the check also runs another one, such as `vitest run -c vitest.integration.config.ts`, list it in `scripts/rules.sh` too: a second `vitest list -c vitest.integration.config.ts --json=<file>`, with its names added to the first. Otherwise a rule tested only there shows as uncovered.
 
 `.gitignore` gets `node_modules/`, `dist/`, `coverage/`, `reports/`, `.stryker-tmp/` and `.env`; keep the gitleaks worktree allowlist in step.
