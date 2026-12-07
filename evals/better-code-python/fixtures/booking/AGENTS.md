@@ -146,11 +146,11 @@ either killed with a new test or recorded there as equivalent.
 End every change with a final message (and the pull request description, when
 there is one) that has these two labelled parts, even when one is empty:
 
-- **High-risk:** each high-risk part of the change, as a file with a line range
-  or a named function, constraint or migration (`src/booking/service.py:40-62`,
-  "the `bookings_no_overlap` constraint in migration 0002"), so the reviewer can
-  open it without searching. `none` when the change touched nothing on the
-  high-risk list.
+- **High-risk:** give the file path for each high-risk part of the change. For
+  an existing file, also give the line or line range, or name the function,
+  constraint, migration or target within that file. For example,
+  `src/roombooking/booking.py:40-62` or `create_booking` in
+  `src/roombooking/booking.py`. Use `none` when no high-risk code changed.
 - **Review log:** what you added to `docs/ai-review-log.md` (the mistake and the
   guardrail decision), or "no mistake of mine to log".
 
