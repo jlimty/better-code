@@ -1,1 +1,1 @@
-Report what you ran and what each printed. If a gate could not be shown failing, say so.
+Report what you ran and what each printed. Then name, as unproven, every gate in `check` (and the mutation target) that you could not run or did not show failing on a deliberate violation, not only those in the table above, so the reviewer knows exactly what is unverified.

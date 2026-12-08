@@ -106,7 +106,7 @@ Run `make check` and show each new gate failing once, then restore:
 
 <!-- shared:verify-report -->
 <!-- generated from shared/blocks/verify-report.md: edit it there, then run scripts/sync-shared.sh -->
-Report what you ran and what each printed. If a gate could not be shown failing, say so.
+Report what you ran and what each printed. Then name, as unproven, every gate in `check` (and the mutation target) that you could not run or did not show failing on a deliberate violation, not only those in the table above, so the reviewer knows exactly what is unverified.
 <!-- /shared:verify-report -->
 
 ## Common mistakes
