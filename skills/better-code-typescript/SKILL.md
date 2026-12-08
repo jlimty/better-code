@@ -65,7 +65,7 @@ In TypeScript test names the rule ID goes in the test title: `it("BOOK-3: reject
 
 On top of your formatter check, `tsc --noEmit` with `strict`, and Vitest with a coverage floor:
 
-- **`lint`**: ESLint with typescript-eslint `strictTypeChecked` and the error-handling rules in `templates/eslint.config.mjs`. Copy the template; add to it, never remove from it.
+- **`lint`**: ESLint with typescript-eslint `strictTypeChecked`, `eslint-plugin-sonarjs` `recommended` and the error-handling rules in `templates/eslint.config.mjs`. Copy the template; add to it, never remove from it.
 - **`secrets`**: gitleaks over git history *and* the working tree, so a secret is caught before it is committed. It runs the official gitleaks container image, pinned by digest in `tools/gitleaks/Dockerfile`, through `scripts/secrets.sh`. **The check command needs Docker locally**; CI runners have it. Without Docker the gate fails; it never skips.
 - **`rules`**: every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks under a prefix it uses. Use `templates/rule-coverage.sh`, run through `scripts/rules.sh` (`templates/rules.sh`), which reads the test names from `vitest list --json`. `vitest list` leaves out `it.skip` and `it.todo` tests, so they do not count.
 - **`audit`**: `npm audit` over production dependencies at `moderate`, over the whole tree at `high`, and `npm audit signatures`. It is blocking.
@@ -84,9 +84,9 @@ Scripts, configs and tool pinning: [references/typescript.md](references/typescr
 - Job ids are the required check names: keep them stable and do not add `name:` to those jobs.
 - **Deploy only after every required check passes on `main`.**
 <!-- /shared:ci-rules -->
-- Tools are pinned and checksum-verified through the package manager: TypeScript, ESLint, typescript-eslint, Vitest and Stryker are exact-version dev dependencies in `package-lock.json` (sha512 `integrity` per package), installed with `npm ci`. Node is pinned in `.nvmrc` and CI reads it (`node-version-file`). `.npmrc` sets `ignore-scripts=true`. gitleaks is pinned by image digest. No release downloads.
+- Tools are pinned and checksum-verified through the package manager: TypeScript, ESLint, typescript-eslint, eslint-plugin-sonarjs, Vitest and Stryker are exact-version dev dependencies in `package-lock.json` (sha512 `integrity` per package), installed with `npm ci`. Node is pinned in `.nvmrc` and CI reads it (`node-version-file`). `.npmrc` sets `ignore-scripts=true`. gitleaks is pinned by image digest. No release downloads.
 - Dependabot covers `npm` (with TypeScript majors ignored until typescript-eslint supports them), `github-actions`, and `docker` for `/tools/gitleaks` (plus any Dockerfile or compose file of your own).
-- Optional, by situation: SonarQube/SonarCloud when an organisation and token exist; Trivy with an SBOM, report-only, when licences or a supply-chain inventory matter (`npm audit` stays the blocking vulnerability gate); browser tests, report-only until stable, when there is a UI.
+- Optional, by situation: SonarQube/SonarCloud when an organisation and token exist; Semgrep, report-only, for security patterns and custom rules from AGENTS.md (no account needed); Trivy with an SBOM, report-only, when licences or a supply-chain inventory matter (`npm audit` stays the blocking vulnerability gate); browser tests, report-only until stable, when there is a UI.
 
 Snippets for the jobs, the report-only mutation job and deploy gating: [references/ci-cd.md](references/ci-cd.md).
 

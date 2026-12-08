@@ -77,7 +77,7 @@ Details, commands and tool pinning: [references/go.md](references/go.md).
 <!-- /shared:ci-rules -->
 - Tools are built from source through the Go module proxy and pinned in go.mod files (no GitHub release downloads, which fail during outages and skip checksum verification).
 - Dependabot covers the root module, every `tools/*` module, and `github-actions`.
-- Optional, by situation: SonarQube/SonarCloud when an organisation and token exist; Trivy with an SBOM, report-only, when licences or a supply-chain inventory matter (govulncheck stays the blocking vulnerability gate); browser tests, report-only until stable, when there is a UI.
+- Optional, by situation: SonarQube/SonarCloud when an organisation and token exist; Semgrep, report-only, for security patterns and custom rules from AGENTS.md (no account needed); Trivy with an SBOM, report-only, when licences or a supply-chain inventory matter (govulncheck stays the blocking vulnerability gate); browser tests, report-only until stable, when there is a UI.
 
 Snippets for the report-only job, the secrets job and deploy gating: [references/ci-cd.md](references/ci-cd.md).
 

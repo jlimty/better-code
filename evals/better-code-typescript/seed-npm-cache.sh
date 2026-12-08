@@ -21,7 +21,7 @@
 # scripts off, then deletes the project. Nothing is left in the workspace.
 #
 # Only packages the skill names are seeded: TypeScript 6.0, ESLint and
-# typescript-eslint, Vitest and its coverage provider, StrykerJS, the
+# typescript-eslint, eslint-plugin-sonarjs, Vitest and its coverage provider, StrykerJS, the
 # @types/node lines an agent may pick, and two tools agents reach for to
 # format and run TypeScript (prettier, tsx). When the workspace already holds
 # a project with a package-lock.json (a case's fixture), everything that lock
@@ -56,7 +56,7 @@ seed() {
   printf '{"name":"seed","version":"0.0.0","private":true}\n' > "$dir/package.json"
   (cd "$dir" && npm install --save-dev --save-exact --no-package-lock --loglevel=error "$@" > /dev/null)
 }
-seed tools typescript@6.0 eslint @eslint/js typescript-eslint vitest @vitest/coverage-v8 \
+seed tools typescript@6.0 eslint @eslint/js typescript-eslint eslint-plugin-sonarjs vitest @vitest/coverage-v8 \
   @stryker-mutator/core @stryker-mutator/vitest-runner prettier tsx
 # One @types/node per line an agent may target (the host's Node and the LTS lines).
 for v in 22 24 26; do seed "types-$v" "@types/node@$v"; done

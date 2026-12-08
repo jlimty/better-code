@@ -79,7 +79,7 @@ Details, commands and tool pinning: [references/python.md](references/python.md)
 <!-- /shared:ci-rules -->
 - Tools are pinned and checksum-verified through the package manager: ruff, mypy, pytest, pip-audit and mutmut are dev dependencies in `uv.lock` (sha256 per file), installed with `uv sync --locked`. uv itself is pinned (`required-version` in `pyproject.toml`, `version:` on `astral-sh/setup-uv`). gitleaks is pinned by image digest. No release downloads.
 - Dependabot covers `uv`, `github-actions`, and `docker` for `/tools/gitleaks` (plus any Dockerfile or compose file of your own).
-- Optional, by situation: SonarQube/SonarCloud when an organisation and token exist; Trivy with an SBOM, report-only, when licences or a supply-chain inventory matter (pip-audit stays the blocking vulnerability gate); browser tests, report-only until stable, when there is a UI.
+- Optional, by situation: SonarQube/SonarCloud when an organisation and token exist; Semgrep, report-only, for security patterns and custom rules from AGENTS.md (no account needed); Trivy with an SBOM, report-only, when licences or a supply-chain inventory matter (pip-audit stays the blocking vulnerability gate); browser tests, report-only until stable, when there is a UI.
 
 Snippets for the jobs, the report-only mutation job and deploy gating: [references/ci-cd.md](references/ci-cd.md).
 

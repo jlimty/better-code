@@ -43,11 +43,12 @@ Lint cannot check these. Copy the ones that fit the project into its AGENTS.md: 
 | npm | the one bundled with that Node | `npm ci` checks every package against its sha512 `integrity` in `package-lock.json` |
 | TypeScript | `6.0.x`, exact | typescript-eslint supports `<6.1`. Record this in an ADR and move to 7 when typescript-eslint does |
 | ESLint, `@eslint/js`, typescript-eslint | current, exact | type-aware rules (`no-floating-promises`, `no-misused-promises`, `only-throw-error`, `no-unsafe-*`) |
+| `eslint-plugin-sonarjs` | current, exact | SonarQube's JavaScript rules run locally in `lint`: cognitive complexity, identical branches, dead stores. No server, token or line limit |
 | Vitest, `@vitest/coverage-v8` | current, exact | coverage thresholds, per-run `--coverage.include` for critical modules, Stryker's runner |
 | `@stryker-mutator/core`, `@stryker-mutator/vitest-runner` | current, exact | report-only mutation testing |
 
 ```sh
-npm install --save-dev --save-exact typescript@6.0 eslint @eslint/js typescript-eslint \
+npm install --save-dev --save-exact typescript@6.0 eslint @eslint/js typescript-eslint eslint-plugin-sonarjs \
   vitest @vitest/coverage-v8 @stryker-mutator/core @stryker-mutator/vitest-runner @types/node
 npm ci                      # in CI and the image: fails if package-lock.json is stale
 ```
@@ -103,7 +104,7 @@ Leave `test:race` out of `check`, CI and the required checks when nothing can wr
 
 ## Lint additions
 
-Copy `templates/eslint.config.mjs` to `eslint.config.mjs`. After copying any `.mjs` template, run the project's formatter over it (`npm run format`): the templates are tab-indented and may not match the project's Prettier settings, and `format:check` is part of `check`. On top of `strictTypeChecked` it turns on:
+Copy `templates/eslint.config.mjs` to `eslint.config.mjs`. After copying any `.mjs` template, run the project's formatter over it (`npm run format`): the templates are tab-indented and may not match the project's Prettier settings, and `format:check` is part of `check`. On top of `strictTypeChecked` and `sonarjs.configs.recommended` it turns on:
 
 | Rule | Catches |
 |---|---|
@@ -114,7 +115,7 @@ Copy `templates/eslint.config.mjs` to `eslint.config.mjs`. After copying any `.m
 | `no-empty` | an empty block, including an empty catch |
 | `reportUnusedDisableDirectives` | a stale `eslint-disable` |
 
-`strictTypeChecked` brings `no-floating-promises`, `no-misused-promises`, `only-throw-error`, `return-await`, `ban-ts-comment` (a `@ts-expect-error` needs a description) and the `no-unsafe-*` family. A disable comment names the rule and a reason (`// eslint-disable-next-line <rule> -- <reason>`) and gets a row in `docs/ai-review-log.md`.
+`strictTypeChecked` brings `no-floating-promises`, `no-misused-promises`, `only-throw-error`, `return-await`, `ban-ts-comment` (a `@ts-expect-error` needs a description) and the `no-unsafe-*` family. `sonarjs.configs.recommended` adds most of SonarQube's JavaScript and TypeScript rules (SonarCloud also does cross-file analysis this does not) without a server or a lines-of-code limit: `cognitive-complexity` (15 per function), identical branches and conditions, dead stores, collapsible ifs, nested template literals. Where it overlaps a typescript-eslint rule, keep both. Split a function the complexity rule flags rather than raising the limit; if the limit really has to change, set it in `eslint.config.mjs` with a comment saying why. A disable comment names the rule and a reason (`// eslint-disable-next-line <rule> -- <reason>`) and gets a row in `docs/ai-review-log.md`.
 
 Show the additions failing once: an unawaited async call, `catch { return null }` and `.catch(() => {})` in a scratch file under `src/`. None of them is flagged by `tsc`, and Biome flags only the first.
 

@@ -1,14 +1,18 @@
 // Copy to eslint.config.mjs. Type-aware lint for a TypeScript 6.0 project:
-// typescript-eslint's strictTypeChecked, plus the rules that make "never drop
-// an error" checkable. Add the project's own rules below; do not remove these.
+// typescript-eslint's strictTypeChecked, SonarJS's recommended rules (cognitive
+// complexity, identical branches, dead stores and other bug patterns), plus the
+// rules that make "never drop an error" checkable. Add the project's own rules
+// below; do not remove these.
 import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
+import sonarjs from "eslint-plugin-sonarjs";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
 	{ ignores: ["dist/", "coverage/", "reports/", ".stryker-tmp/"] },
 	js.configs.recommended,
 	tseslint.configs.strictTypeChecked,
+	sonarjs.configs.recommended,
 	{
 		languageOptions: {
 			parserOptions: {

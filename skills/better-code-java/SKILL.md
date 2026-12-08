@@ -87,7 +87,7 @@ Details, the pom snippets, the Makefile, and tool pinning: [references/java.md](
 - Dependabot covers `maven`, `github-actions`, and `docker` for `/tools/gitleaks` and `/tools/osv-scanner` (plus any Dockerfile or compose file of your own).
 - `deps` also runs on a weekly schedule, so a new advisory against `main` is reported without a code change. Dependency review on pull requests is an extra, not the gate.
 - A release from a tag is a deploy: it needs every required check and a tag on `main`, not a rerun of `./mvnw verify` alone.
-- Optional, by situation: SonarQube/SonarCloud when an organisation and token exist; CodeQL; Trivy, report-only, for the built image (`deps` stays the blocking gate for Maven dependencies).
+- Optional, by situation: SonarQube/SonarCloud when an organisation and token exist; Semgrep, report-only, for security patterns and custom rules from AGENTS.md (no account needed); CodeQL; Trivy, report-only, for the built image (`deps` stays the blocking gate for Maven dependencies).
 
 Snippets for the jobs, the report-only mutation job and deploy gating: [references/ci-cd.md](references/ci-cd.md).
 

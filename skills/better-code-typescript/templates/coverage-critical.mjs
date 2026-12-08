@@ -91,8 +91,9 @@ for (const { path, tests, min } of entries) {
 	}
 	const { lines, branches } = summary.total;
 	const ok = lines.pct >= min && (branches.total === 0 || branches.pct >= min);
+	const branchPct = branches.total === 0 ? "n/a" : String(branches.pct) + "%";
 	console.log(
-		`coverage-critical: ${path} from ${tests.join(", ")}: lines ${lines.pct}%, branches ${branches.total === 0 ? "n/a" : `${branches.pct}%`} (min ${min}%) ${ok ? "ok" : "FAIL"}`,
+		`coverage-critical: ${path} from ${tests.join(", ")}: lines ${lines.pct}%, branches ${branchPct} (min ${min}%) ${ok ? "ok" : "FAIL"}`,
 	);
 	if (!ok) failed = true;
 }
