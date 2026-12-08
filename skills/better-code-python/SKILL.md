@@ -112,7 +112,13 @@ If Docker is not available where you work, say so and show the `secrets` gate in
 
 <!-- shared:verify-report -->
 <!-- generated from shared/blocks/verify-report.md: edit it there, then run scripts/sync-shared.sh -->
-Report what you ran and what each printed. If a gate could not be shown failing, say so.
+Report what you ran and what each printed. Then give a `Gates:` list with one line for every gate in `check` and for the mutation target, not only those in the table above, each marked with one of:
+
+- `proven`: you showed it failing on a deliberate violation, and say which;
+- `passes, not proven`: it ran clean but you never showed it failing;
+- `not run`: it could not run here, and say why.
+
+Leave no gate off the list, so the reviewer can see exactly what still needs checking.
 <!-- /shared:verify-report -->
 
 ## Common mistakes
