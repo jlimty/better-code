@@ -50,6 +50,18 @@ Lint cannot check these. Copy the ones that fit the project into its AGENTS.md: 
 
 5. **Time-dependent tests run under more than one TZ.** If business rules depend on a zone, add a `test-tz` target that runs those packages under `TZ=UTC` and `TZ=America/New_York` with `-count=1` (the test cache ignores `TZ`). Load zones with `time.LoadLocation` and import `time/tzdata` so the host's zone database does not matter.
 
+6. **A test of graceful shutdown closes its client's idle connections first.** `http.Transport` sometimes dials a spare connection that never carries a request, and `srv.Shutdown` waits 5 seconds before closing such a connection. A test that cancels and then waits 5 seconds or less for the server to return is flaky: it fails on some runs, more often under `-race` and on CI.
+
+   ```go
+   client.CloseIdleConnections() // before cancel, or Shutdown can wait 5 s
+   cancel()
+   select {
+   case err := <-done: // ...
+   case <-time.After(5 * time.Second):
+   	t.Fatal("run did not return after cancel")
+   }
+   ```
+
 ## Lint additions
 
 Merge into whatever `.golangci.yml` the project has (golangci-lint v2 syntax):
