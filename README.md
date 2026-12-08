@@ -12,15 +12,15 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
 - 🧪 **Experimental**: passed the first two test steps, checked by an agent rather than a reviewer fluent in the language.
 - ❓ **Untested**: should load (it uses the shared Agent Skills format), but nobody has run it in this agent yet.
 
-| Skill | For | Claude Code | Codex | Copilot | Gemini CLI | Antigravity | DeepSeek Harness |
-|---|---|:-:|:-:|:-:|:-:|:-:|:-:|
-| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ❓ | ❓ | ❓ | ✅ | ❓ |
-| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | ✅ | ❓ | ❓ | ❓ | ❓ | ❓ |
-| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ❓ | ❓ | ❓ | ✅ | ❓ |
-| [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | 🧪 | ❓ | ❓ | ❓ | ❓ | ❓ |
-| [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | 🧪 | ❓ | ❓ | ❓ | ❓ | ❓ |
+| Skill | For | Claude Code | Codex | Copilot | Antigravity | DeepSeek Harness |
+|---|---|:-:|:-:|:-:|:-:|:-:|
+| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ❓ | ❓ | ✅ | ❓ |
+| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | ✅ | ❓ | ❓ | ❓ | ❓ |
+| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ❓ | ❓ | ✅ | ❓ |
+| [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | 🧪 | ❓ | ❓ | ❓ | ❓ |
+| [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | 🧪 | ❓ | ❓ | ❓ | ❓ |
 
-Copilot covers both Copilot CLI and VS Code. An experimental skill tells the user so when it is applied, and becomes graded once a fluent reviewer runs all four test steps (see "How a skill is tested"). C# will follow as an experimental skill.
+Tested with: Claude Code on Opus 5.5 at medium effort, Antigravity on `gemini-4-neon-high`. A result holds for that model; a new default model is a reason to rerun. Copilot covers both Copilot CLI and VS Code. An experimental skill tells the user so when it is applied, and becomes graded once a fluent reviewer runs all four test steps (see "How a skill is tested"). C# will follow as an experimental skill.
 
 ## What every skill adds
 
@@ -125,7 +125,7 @@ make eval
 make eval-gates
 ```
 
-- `make eval` copies the skill and its cases into `.eval-stage/` (the eval tool wants the cases below the skill) and runs the Go cases with `claude plugin eval`, once each and with the skill only. Set `EVAL_SKILL=skills/better-code-python` (or another skill) for that skill's cases, and pass the same value to `make eval-gates`. `EVAL_CASE=ci-setup` runs one case; `EVAL_RUNS=3` repeats each case.
+- `make eval` copies the skill and its cases into `.eval-stage/` (the eval tool wants the cases below the skill) and runs the Go cases with `claude plugin eval`, once each and with the skill only. Set `EVAL_SKILL=skills/better-code-python` (or another skill) for that skill's cases, and pass the same value to `make eval-gates`. `EVAL_CASE=ci-setup` runs one case; `EVAL_RUNS=3` repeats each case. Runs use Opus 5.5 (`EVAL_MODEL`), the model the Claude Code results were recorded with, at your default effort.
 - `make eval-full` adds the no-skill baseline arm. Run it when you add or change a grader: a grader counts only once it has been seen failing, on the baseline or on a planted bad output.
 - `make eval-gates` runs the check command on each project the agent built with the skill, in GitHub Actions with a PostgreSQL service. The eval sandbox has no network and no git, so gates cannot pass there. It copies the projects to a short-lived `eval/<timestamp>` branch, fills in what the sandbox kept the agent from doing (lockfiles, formatting) and says which projects needed it, then prints a table and deletes the branch.
 
