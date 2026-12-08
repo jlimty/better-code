@@ -10,14 +10,13 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
 
 - ✅ **Graded**: passed all four test steps and has regression evals, in this agent.
 - 🧪 **Experimental**: passed the first two test steps, checked by an agent rather than a reviewer fluent in the language.
-- 🔁 **Evals pass**: the skill's regression eval cases pass in this agent, checked by hand against their graders and `make eval-gates`; steps 1 and 2 were run in Claude Code only.
 - ❓ **Untested**: should load (it uses the shared Agent Skills format), but nobody has run it in this agent yet.
 
 | Skill | For | Claude Code | Codex | Copilot | Gemini CLI | Antigravity | DeepSeek Harness |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|
-| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ❓ | ❓ | ❓ | 🔁 | ❓ |
+| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ❓ | ❓ | ❓ | ✅ | ❓ |
 | [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | ✅ | ❓ | ❓ | ❓ | ❓ | ❓ |
-| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ❓ | ❓ | ❓ | 🔁 | ❓ |
+| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ❓ | ❓ | ❓ | ✅ | ❓ |
 | [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | 🧪 | ❓ | ❓ | ❓ | ❓ | ❓ |
 | [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | 🧪 | ❓ | ❓ | ❓ | ❓ | ❓ |
 
