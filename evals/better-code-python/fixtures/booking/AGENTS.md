@@ -143,19 +143,10 @@ either killed with a new test or recorded there as equivalent.
 
 ## Handoff
 
-End every change with a final message (and the pull request description, when
-there is one) that has these two labelled parts, even when one is empty:
+Every change ends with a final message (and a pull request description, when there is one) that has two labelled parts, even when one is empty.
 
-- **High-risk:** give the file path for each high-risk part of the change. For
-  an existing file, also give the line or line range, or name the function,
-  constraint, migration or target within that file. For example,
-  `src/roombooking/booking.py:40-62` or `create_booking` in
-  `src/roombooking/booking.py`. Before sending the handoff, check each file
-  reference, including CI, gate, and dependency changes. Pair each existing
-  file with its own location even when several files share one bullet. Use
-  `none` when no high-risk code changed.
-- **Review log:** what you added to `docs/ai-review-log.md` (the mistake and the
-  guardrail decision), or "no mistake of mine to log".
+- **High-risk:** For each high-risk part of the change, give the file path and, for an existing file, a line, line range, or named function, constraint, migration or target within it. Before sending, check that each existing file has its own location, even in a grouped reference. Use `none` when the change touched nothing on the high-risk list. For example, `src/roombooking/booking.py:40-62` or `create_booking` in `src/roombooking/booking.py`.
+- **Review log:** what was added to `docs/ai-review-log.md` (the mistake and the guardrail decision), or "no mistake of mine to log".
 
 ## Decisions
 

@@ -33,10 +33,10 @@ Every AI mistake found goes in `docs/ai-review-log.md`: what went wrong, what ca
 
 ## Handoff
 
-End every change with a final message (and the pull request description, when there is one) that has these two labelled parts, even when one is empty:
+Every change ends with a final message (and a pull request description, when there is one) that has two labelled parts, even when one is empty.
 
-- **High-risk:** each high-risk part of the change, as a file with a line range or a named function, constraint or migration (`internal/booking/booking.go:46-55`, "`Create` in `booking.go`"), so the reviewer can open it without searching. `none` when the change touched nothing on the high-risk list.
-- **Review log:** what you added to `docs/ai-review-log.md` (the mistake and the guardrail decision), or "no mistake of mine to log".
+- **High-risk:** For each high-risk part of the change, give the file path and, for an existing file, a line, line range, or named function, constraint, migration or target within it. Before sending, check that each existing file has its own location, even in a grouped reference. Use `none` when the change touched nothing on the high-risk list. For example, `internal/booking/booking.go:46-55` or `Create` in `internal/booking/booking.go`.
+- **Review log:** what was added to `docs/ai-review-log.md` (the mistake and the guardrail decision), or "no mistake of mine to log".
 
 ## Decisions
 

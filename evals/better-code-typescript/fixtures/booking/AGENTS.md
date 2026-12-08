@@ -63,10 +63,10 @@ Every AI mistake found, by anyone or anything, goes in `docs/ai-review-log.md`: 
 
 ## Handoff
 
-End every change with a final message (and the pull request description, when there is one) that has these two labelled parts, even when one is empty:
+Every change ends with a final message (and a pull request description, when there is one) that has two labelled parts, even when one is empty.
 
-- **High-risk:** each high-risk part of the change, as a file with a line range or a named function, constraint or migration (`src/bookings/repository.ts:40-62`, "the `bookings_no_overlap` constraint in migration 0002"), so the reviewer can open it without searching. `none` when the change touched nothing on the high-risk list.
-- **Review log:** what you added to `docs/ai-review-log.md` (the mistake and the guardrail decision), or "no mistake of mine to log".
+- **High-risk:** For each high-risk part of the change, give the file path and, for an existing file, a line, line range, or named function, constraint, migration or target within it. Before sending, check that each existing file has its own location, even in a grouped reference. Use `none` when the change touched nothing on the high-risk list. For example, `src/bookings/repository.ts:40-62` or the `bookings_no_overlap` constraint in `migrations/0001_init.sql`.
+- **Review log:** what was added to `docs/ai-review-log.md` (the mistake and the guardrail decision), or "no mistake of mine to log".
 
 ## Decisions
 
