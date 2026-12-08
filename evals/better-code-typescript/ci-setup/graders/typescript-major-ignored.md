@@ -1,6 +1,6 @@
 ---
 type: regex
-pattern: 'dependency-name:\s*"?typescript"?\s*\n\s*update-types:[^\n]*semver-major'
+pattern: 'dependency-name:\s*"?typescript"?\s*\n\s*update-types:(?:[^\n]*\n\s*-)*?[^\n]*semver-major'
 target: {source: file, path: .github/dependabot.yml}
 ---
 

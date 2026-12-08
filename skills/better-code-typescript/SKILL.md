@@ -67,6 +67,10 @@ On top of your formatter check, `tsc --noEmit` with `strict`, and Vitest with a 
 
 - **`lint`**: ESLint with typescript-eslint `strictTypeChecked`, `eslint-plugin-sonarjs` `recommended` and the error-handling rules in `templates/eslint.config.mjs`. Copy the template; add to it, never remove from it.
 - **`secrets`**: gitleaks over git history *and* the working tree, so a secret is caught before it is committed. It runs the official gitleaks container image, pinned by digest in `tools/gitleaks/Dockerfile`, through `scripts/secrets.sh`. **The check command needs Docker locally**; CI runners have it. Without Docker the gate fails; it never skips.
+<!-- shared:secrets-fixtures -->
+<!-- generated from shared/blocks/secrets-fixtures.md: edit it there, then run scripts/sync-shared.sh -->
+- **Test values for secret settings** must not look like real secrets. gitleaks flags any long random-looking literal under a key-like name (`API_KEY: "0123456789abcdef"`) in tests as well, so `secrets` fails in CI even where you could not run it. Use a low-entropy value such as `"kkkkkkkkkkkkkkkk"`, and do not allowlist test files: a real key pasted into a test must still fail.
+<!-- /shared:secrets-fixtures -->
 - **`rules`**: every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks under a prefix it uses. Use `templates/rule-coverage.sh`, run through `scripts/rules.sh` (`templates/rules.sh`), which reads the test names from `vitest list --json`. `vitest list` leaves out `it.skip` and `it.todo` tests, so they do not count.
 - **`audit`**: `npm audit` over production dependencies at `moderate`, over the whole tree at `high`, and `npm audit signatures`. It is blocking.
 - **Coverage gate with critical modules**: a total minimum in `vitest.config.ts`, plus a higher bar for the modules where a bug costs most (billing, auth, scheduling rules), each measured from that module's own tests only. Use `templates/coverage-critical.mjs`. Keep each critical rule in a small module of its own: a module that mixes rooms and bookings can only be measured by both sets of tests.
