@@ -35,6 +35,8 @@ Lint cannot check these. Copy the ones that fit the project into its AGENTS.md: 
 
 4. **Data crossing a boundary is parsed, never asserted.** Request bodies, query strings, environment variables, JSON from other services and database rows go through a schema (zod or similar) at the edge. `as SomeType`, a non-null `!`, or a typed generic such as `query<Row>()` that the driver cannot check are assertions, not checks. Lint catches `any` (`no-unsafe-*`), not these. A row type taken from SQL column aliases is acceptable only next to a test that reads that row back through the same code.
 
+5. **Every coverage ignore is specific and logged.** A `/* v8 ignore … */`, `/* c8 ignore … */` or `/* istanbul ignore … */` comment covers the smallest span that cannot be tested (`next` over `start`/`stop`; never `file`), sits under an `// eslint-disable-next-line no-warning-comments -- <one-line reason>` that names what it covers and why a test cannot reach it, and gets a row in `docs/ai-review-log.md`. The same holds for a `coverage.exclude` entry in the Vitest config that names a source file (`// eslint-disable-next-line no-restricted-syntax -- <reason>`), and for a `coverage.include` narrowed so that a source file falls outside it, which lint cannot see. Lint flags each ignore comment and each `coverage.exclude` (see "Lint additions"); the reviewer checks that every such disable names its span, that the reason holds, and that the log has its row. An HTTP or CLI adapter is not untestable: drive it with a real request against the server on an ephemeral port.
+
 ## Toolchain and pinning
 
 | Tool | Version line | Why |
@@ -114,10 +116,20 @@ Copy `templates/eslint.config.mjs` to `eslint.config.mjs`. After copying any `.m
 | `preserve-caught-error` | `throw new Error("…")` inside a catch without `{ cause: error }` |
 | `no-empty` | an empty block, including an empty catch |
 | `reportUnusedDisableDirectives` | a stale `eslint-disable` |
+| `no-warning-comments` with the coverage-ignore terms | `/* v8 ignore next */`, `/* v8 ignore start */`, `/* istanbul ignore next */` and the `c8` forms: an ignore needs a disable with its reason (rule 5) |
+| `no-restricted-syntax`: `coverage.exclude` | `coverage: { exclude: ["src/server.ts"] }` in `vitest.config.ts` |
 
 `strictTypeChecked` brings `no-floating-promises`, `no-misused-promises`, `only-throw-error`, `return-await`, `ban-ts-comment` (a `@ts-expect-error` needs a description) and the `no-unsafe-*` family. `sonarjs.configs.recommended` adds most of SonarQube's JavaScript and TypeScript rules (SonarCloud also does cross-file analysis this does not) without a server or a lines-of-code limit: `cognitive-complexity` (15 per function), identical branches and conditions, dead stores, collapsible ifs, nested template literals. Where it overlaps a typescript-eslint rule, keep both. Split a function the complexity rule flags rather than raising the limit; if the limit really has to change, set it in `eslint.config.mjs` with a comment saying why. A disable comment names the rule and a reason (`// eslint-disable-next-line <rule> -- <reason>`) and gets a row in `docs/ai-review-log.md`.
 
-Show the additions failing once: an unawaited async call, `catch { return null }` and `.catch(() => {})` in a scratch file under `src/`. None of them is flagged by `tsc`, and Biome flags only the first.
+`no-warning-comments` is taken for the coverage-ignore terms; a project that also wants it for `TODO` adds those terms to the same list. A disabled coverage ignore looks like this (checked with Vitest 5.1.2's v8 provider, which still honours the ignore under the disable comment):
+
+```ts
+// eslint-disable-next-line no-warning-comments -- socket error after headers are sent; needs a dead peer. Logged 2026-12-08.
+/* v8 ignore next */
+if (res.headersSent) return res.destroy(error);
+```
+
+Show the additions failing once: an unawaited async call, `catch { return null }`, `.catch(() => {})` and `/* v8 ignore next */` in a scratch file under `src/`, and a `coverage.exclude` entry in `vitest.config.ts`. None of them is flagged by `tsc`, and Biome flags only the first.
 
 ## Vitest config
 
@@ -136,6 +148,8 @@ export default defineConfig({
   },
 });
 ```
+
+No `coverage.exclude` for source files, and no `include` narrowed to leave one out: a file that is hard to test (the server entry point, an HTTP adapter) is tested through a real request, or its untestable lines carry a logged ignore (rule 5). Test files, type-only files and generated code are outside `src/**/*.ts` or already in Vitest's default exclude.
 
 If tests share one database, set `fileParallelism: false`, or give each worker its own database.
 

@@ -1,8 +1,8 @@
 // Copy to eslint.config.mjs. Type-aware lint for a TypeScript 6.0 project:
 // typescript-eslint's strictTypeChecked, SonarJS's recommended rules (cognitive
 // complexity, identical branches, dead stores and other bug patterns), plus the
-// rules that make "never drop an error" checkable. Add the project's own rules
-// below; do not remove these.
+// rules that make "never drop an error" checkable, and rules that make every
+// coverage ignore visible. Add the project's own rules below; do not remove these.
 import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
 import sonarjs from "eslint-plugin-sonarjs";
@@ -27,6 +27,20 @@ export default defineConfig(
 			"@typescript-eslint/no-unused-vars": ["error", { caughtErrors: "all" }],
 			"preserve-caught-error": ["error", { requireCatchParameter: true }],
 			"no-empty": ["error", { allowEmptyCatch: false }],
+			// A coverage-ignore comment needs an eslint-disable-next-line for this rule
+			// with a reason (-- <reason>) and a row in docs/ai-review-log.md. "stop" is
+			// not listed: it ends a block whose "start" already carries the reason.
+			"no-warning-comments": [
+				"error",
+				{
+					terms: [
+						"v8 ignore next", "v8 ignore start", "v8 ignore if", "v8 ignore else", "v8 ignore file",
+						"c8 ignore next", "c8 ignore start", "c8 ignore if", "c8 ignore else", "c8 ignore file",
+						"istanbul ignore",
+					],
+					location: "anywhere",
+				},
+			],
 			"no-restricted-syntax": [
 				"error",
 				{
@@ -36,6 +50,11 @@ export default defineConfig(
 				{
 					selector: "CallExpression[callee.property.name='catch'] > :function[params.length=0]",
 					message: "A .catch handler that takes no error discards it. Log it, map it, or let it propagate.",
+				},
+				{
+					selector: "Property[key.name='coverage'] > ObjectExpression > Property[key.name='exclude']",
+					message:
+						"coverage.exclude takes source out of the coverage floor. Test it; if it truly cannot be, disable this line with a reason and log it in docs/ai-review-log.md.",
 				},
 			],
 		},
