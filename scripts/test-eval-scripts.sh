@@ -191,6 +191,26 @@ else
   fail deps_fails_on_tool_module_without_tool "status $status, err: $err"
 fi
 
+p=$(deps_project deps_toolchain_line_is_not_a_tool)
+printf 'module example.com/p/tools/a\n\ntoolchain go1.27.3\n' > "$p/tools/a/go.mod"
+git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm toolchain
+run_deps "$p"
+if [ "$status" -ne 0 ] && echo "$err" | grep -q '^eval-deps: .*tools/a/go.mod.*no tool directive'; then
+  pass deps_toolchain_line_is_not_a_tool
+else
+  fail deps_toolchain_line_is_not_a_tool "status $status, err: $err"
+fi
+
+p=$(deps_project deps_accepts_tool_block)
+printf 'module example.com/p/tools/a\n\ntoolchain go1.27.3\n\ntool (\n\texample.com/a\n)\n' > "$p/tools/a/go.mod"
+git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm block
+run_deps "$p"
+if [ "$status" -eq 0 ]; then
+  pass deps_accepts_tool_block
+else
+  fail deps_accepts_tool_block "status $status, err: $err"
+fi
+
 p=$(deps_project deps_tidies_root_and_tool_modules)
 run_deps "$p"
 P=$(cd "$p" && pwd -P)

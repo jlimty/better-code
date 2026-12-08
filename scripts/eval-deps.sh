@@ -96,7 +96,7 @@ fi
 if [ -f Makefile ]; then
   for m in $(grep -o 'modfile=tools/[^ ]*/go.mod' Makefile | sed 's/^modfile=//' | sort -u); do
     [ -f "$m" ] || die "Makefile names $m, which does not exist and no bootstrap script created it"
-    grep -q '^tool' "$m" || die "Makefile names $m, which pins no tool (no tool directive) and no bootstrap script added one"
+    grep -qE '^tool[[:space:](]' "$m" || die "Makefile names $m, which pins no tool (no tool directive) and no bootstrap script added one"
   done
 fi
 
