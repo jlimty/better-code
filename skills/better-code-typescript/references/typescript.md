@@ -41,14 +41,14 @@ Lint cannot check these. Copy the ones that fit the project into its AGENTS.md: 
 |---|---|---|
 | Node | an active LTS, exact in `.nvmrc` (for example `24.11.1`); `engines.node` states the floor the code needs | CI and the image read `.nvmrc`; local work may use any Node at or above the floor |
 | npm | the one bundled with that Node | `npm ci` checks every package against its sha512 `integrity` in `package-lock.json` |
-| TypeScript | `6.0.x`, exact | typescript-eslint supports `<6.1`. Record this in an ADR and move to 7 when typescript-eslint does |
+| TypeScript | `6.0.x`, exact | typescript-eslint supports `<6.1` from 8.58.0; older 8.x stops at `<6.0`. Record this in an ADR and move to 7 when typescript-eslint does |
 | ESLint, `@eslint/js`, typescript-eslint | current, exact | type-aware rules (`no-floating-promises`, `no-misused-promises`, `only-throw-error`, `no-unsafe-*`) |
 | `eslint-plugin-sonarjs` | current, exact | SonarQube's JavaScript rules run locally in `lint`: cognitive complexity, identical branches, dead stores. No server, token or line limit |
 | Vitest, `@vitest/coverage-v8` | current, exact | coverage thresholds, per-run `--coverage.include` for critical modules, Stryker's runner |
 | `@stryker-mutator/core`, `@stryker-mutator/vitest-runner` | current, exact | report-only mutation testing |
 
 ```sh
-npm install --save-dev --save-exact typescript@6.0 eslint @eslint/js typescript-eslint eslint-plugin-sonarjs \
+npm install --save-dev --save-exact typescript@6.0 eslint @eslint/js "typescript-eslint@>=8.58.0" eslint-plugin-sonarjs \
   vitest @vitest/coverage-v8 @stryker-mutator/core @stryker-mutator/vitest-runner @types/node
 npm ci                      # in CI and the image: fails if package-lock.json is stale
 ```

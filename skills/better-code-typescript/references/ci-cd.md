@@ -150,6 +150,7 @@ Deploy only from `main` and only after every required check has passed:
 
 - **A platform that watches the repo** (Render, Railway, Fly with GitHub integration): turn on its "wait for checks" setting, for example Render's `autoDeployTrigger: checksPass` in `render.yaml`. Report-only jobs must exit 0 for this to work.
 - **A deploy job in the same workflow**: `needs:` every required job, `if: github.ref == 'refs/heads/main' && github.event_name == 'push'`, and a GitHub `environment:` with protection rules for production.
+- **No deploy yet, or only a stub script**: no deploy job. A comment in the workflow says so, and that a future deploy job must `needs:` every required job and run only on pushes to `main`.
 - Secrets for the deploy live in the platform or the GitHub environment, declared without values in the repo (for example `sync: false` in `render.yaml`).
 <!-- /shared:deploy-gating -->
 
@@ -165,7 +166,7 @@ updates:
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
     ignore:
-      # TypeScript 7 drops typescript-eslint's type-aware rules (it supports <6.1).
+      # TypeScript 7 drops typescript-eslint's type-aware rules (8.58.0 and later support <6.1).
       # Remove this once typescript-eslint supports 7; see docs/adr.
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
