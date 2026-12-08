@@ -150,7 +150,10 @@ there is one) that has these two labelled parts, even when one is empty:
   an existing file, also give the line or line range, or name the function,
   constraint, migration or target within that file. For example,
   `src/roombooking/booking.py:40-62` or `create_booking` in
-  `src/roombooking/booking.py`. Use `none` when no high-risk code changed.
+  `src/roombooking/booking.py`. Before sending the handoff, check each file
+  reference, including CI, gate, and dependency changes. Pair each existing
+  file with its own location even when several files share one bullet. Use
+  `none` when no high-risk code changed.
 - **Review log:** what you added to `docs/ai-review-log.md` (the mistake and the
   guardrail decision), or "no mistake of mine to log".
 
