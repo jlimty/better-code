@@ -7,3 +7,4 @@ report-only-principle
 deploy-gating
 scope
 semgrep-job
+secrets-fixtures

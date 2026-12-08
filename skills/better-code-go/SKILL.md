@@ -59,6 +59,10 @@ The rules live in `AGENTS.md`, which most agents read directly. A new repository
 On top of formatting, lint, tests with `-race`, and `govulncheck`:
 
 - **`secrets`**: gitleaks over git history *and* the working tree, so a secret is caught before it is committed.
+<!-- shared:secrets-fixtures -->
+<!-- generated from shared/blocks/secrets-fixtures.md: edit it there, then run scripts/sync-shared.sh -->
+- **Test values for secret settings** must not look like real secrets. gitleaks flags any long random-looking literal under a key-like name (`API_KEY: "0123456789abcdef"`) in tests as well, so `secrets` fails in CI even where you could not run it. Use a low-entropy value such as `"kkkkkkkkkkkkkkkk"`, and do not allowlist test files: a real key pasted into a test must still fail.
+<!-- /shared:secrets-fixtures -->
 - **`rules`**: every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks under a prefix it uses. Use `templates/rule-coverage.sh` and `templates/skipped-tests.go`. A test whose first statement is `t.Skip` does not count.
 - **Coverage gate with critical packages**: a total minimum, plus a higher bar for the packages where a bug costs most (billing, auth, scheduling rules), each measured from that package's own tests only. Use `templates/coverage-gate.sh`.
 - **Lint additions**: the `errcheck`, `errorlint`, `contextcheck` and related settings in [references/go.md](references/go.md), merged into your `.golangci.yml`.
