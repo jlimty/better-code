@@ -65,7 +65,7 @@ In TypeScript test names the rule ID goes in the test title: `it("BOOK-3: reject
 
 On top of your formatter check, `tsc --noEmit` with `strict`, and Vitest with a coverage floor:
 
-- **`lint`**: ESLint with typescript-eslint `strictTypeChecked`, `eslint-plugin-sonarjs` `recommended` and the error-handling rules in `templates/eslint.config.mjs`. Copy the template; add to it, never remove from it.
+- **`lint`**: ESLint with typescript-eslint `strictTypeChecked`, `eslint-plugin-sonarjs` `recommended` and the error-handling and coverage-ignore rules in `templates/eslint.config.mjs`. Copy the template; add to it, never remove from it.
 - **`secrets`**: gitleaks over git history *and* the working tree, so a secret is caught before it is committed. It runs the official gitleaks container image, pinned by digest in `tools/gitleaks/Dockerfile`, through `scripts/secrets.sh`. **The check command needs Docker locally**; CI runners have it. Without Docker the gate fails; it never skips.
 <!-- shared:secrets-fixtures -->
 <!-- generated from shared/blocks/secrets-fixtures.md: edit it there, then run scripts/sync-shared.sh -->
@@ -119,7 +119,7 @@ Run `npm run check` and show each new gate failing once, then restore:
 | `rules` | add a rule to `docs/spec.md` with no test; then a test whose name carries a number the spec lacks under a prefix it uses (`BOOK-99` when the spec has `BOOK-1`; an unknown prefix is not checked); then break the listing (a test file that does not compile); then make a rule's only test `it.skip` or `it.todo`: each must fail `npm run rules`. A rule ID only in a `describe` title around the test must fail too |
 | `audit` | `npm audit` in a scratch folder whose `package.json` holds `"lodash": "4.17.20"` (`npm install --package-lock-only --ignore-scripts` first) |
 | coverage gate | raise a critical module's `min` above its current figure |
-| `lint` | in a scratch file under `src/`: an unawaited call to an async function, `catch { return null }`, and `.catch(() => {})` |
+| `lint` | in a scratch file under `src/`: an unawaited call to an async function, `catch { return null }`, `.catch(() => {})` and `/* v8 ignore next */`; and a `coverage.exclude` entry in `vitest.config.ts` |
 | `test:race` | remove the lock or constraint the concurrency tests protect; `npm run test:race` must fail. Where the store is a database, run it once with the database unreachable too: it must fail, not pass on a stand-in |
 | report-only job | reason through it: a failing step still ends the job as success |
 
@@ -142,6 +142,7 @@ Leave no gate off the list, so the reviewer can see exactly what still needs che
 |---|---|---|
 | TypeScript 7 installed because it is the latest | typescript-eslint refuses it, and the type-aware rules that catch dropped promises and errors are gone; Biome catches 2 of 10 of those shapes | Pin `typescript` to 6.0.x and ignore its majors in Dependabot until typescript-eslint supports 7 |
 | Concurrency tests run on PGlite, SQLite `:memory:` or a mock | One connection: the "simultaneous" requests run one after another, so removing the lock still passes | `test:race` against the real engine with separate connections; the concurrency test file fails when the database is not configured |
+| Untested code hidden from coverage: `/* v8 ignore start */` around an HTTP adapter, or the server file in `coverage.exclude` | The coverage gates pass on code no test runs, and nothing tells the reviewer | Test it through a real request. A span that truly cannot be tested gets an `eslint-disable-next-line` with its reason and a row in `docs/ai-review-log.md` (rule 5 in [references/typescript.md](references/typescript.md)) |
 | A critical module's coverage taken from the whole suite | Tests for other modules meet its bar for it | `scripts/coverage-critical.mjs` with that module's own test files |
 | A placeholder secret the app accepts (`API_KEY=change-me-…` in `.env.example` or the README) | Copying the example gives a running service with a published key | Example values are rejected at startup (empty, or a marker the config check refuses) |
 | Stryker run with parallel workers against one shared test database | Workers break each other's tests, and those mutants count as killed: the score is inflated | `"concurrency": 1`, or one database per worker |
