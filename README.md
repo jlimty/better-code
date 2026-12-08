@@ -14,13 +14,13 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
 
 | Skill | For | Claude Code | Codex | Copilot | Antigravity | DeepSeek Harness |
 |---|---|:-:|:-:|:-:|:-:|:-:|
-| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ❓ | ❓ | ✅ | ❓ |
+| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ❓ | ❓ | ✅ | ✅ |
 | [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | ✅ | ❓ | ❓ | ❓ | ❓ |
-| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ❓ | ❓ | ✅ | ❓ |
+| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ❓ | ❓ | ✅ | ✅ |
 | [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | 🧪 | ❓ | ❓ | ❓ | ❓ |
 | [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | 🧪 | ❓ | ❓ | ❓ | ❓ |
 
-Tested with: Claude Code on Opus 5.5 at medium effort, Antigravity on `gemini-4-neon-high`. A result holds for that model; a new default model is a reason to rerun. Copilot covers both Copilot CLI and VS Code. An experimental skill tells the user so when it is applied, and becomes graded once a fluent reviewer runs all four test steps (see "How a skill is tested"). C# will follow as an experimental skill.
+Tested with: Claude Code on Opus 5.5 at medium effort, Antigravity on `gemini-4-neon-high`, DeepSeek Harness on `deepseek-flash` at high effort. A result holds for that model; a new default model is a reason to rerun. Copilot covers both Copilot CLI and VS Code. An experimental skill tells the user so when it is applied, and becomes graded once a fluent reviewer runs all four test steps (see "How a skill is tested"). C# will follow as an experimental skill.
 
 ## What every skill adds
 
