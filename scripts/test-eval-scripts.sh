@@ -139,8 +139,8 @@ deps_project() {
   d="$work/$1/proj"
   mkdir -p "$d/tools/a" "$d/tools/b"
   printf 'module example.com/p\n' > "$d/go.mod"
-  printf 'module example.com/p/tools/a\n' > "$d/tools/a/go.mod"
-  printf 'module example.com/p/tools/b\n' > "$d/tools/b/go.mod"
+  printf 'module example.com/p/tools/a\n\ntool example.com/a\n' > "$d/tools/a/go.mod"
+  printf 'module example.com/p/tools/b\n\ntool example.com/b\n' > "$d/tools/b/go.mod"
   printf 'lint:\n\tgo tool -modfile=tools/a/go.mod a\n' > "$d/Makefile"
   git -C "$d" init -q
   git -C "$d" add -A
@@ -159,7 +159,7 @@ run_deps() {
 
 p=$(deps_project deps_runs_bootstrap_script)
 mkdir -p "$p/scripts"
-printf 'mkdir -p tools/lint\nprintf "module example.com/p/tools/lint\\n" > tools/lint/go.mod\n' > "$p/scripts/bootstrap-tools.sh"
+printf 'mkdir -p tools/lint\nprintf "module example.com/p/tools/lint\\ntool example.com/lint\\n" > tools/lint/go.mod\n' > "$p/scripts/bootstrap-tools.sh"
 printf 'lint:\n\tgo tool -modfile=tools/lint/go.mod golangci-lint run\n' > "$p/Makefile"
 git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm bootstrap
 run_deps "$p"
@@ -167,6 +167,28 @@ if [ "$status" -eq 0 ] && [ -f "$p/tools/lint/go.mod" ]; then
   pass deps_runs_bootstrap_script
 else
   fail deps_runs_bootstrap_script "status $status, err: $err"
+fi
+
+p=$(deps_project deps_runs_script_that_pins_tools)
+mkdir -p "$p/scripts"
+printf '# go get -tool example.com/lint\nprintf "tool example.com/lint\\n" >> tools/a/go.mod\ntouch ran-pin\n' > "$p/scripts/pin-tools.sh"
+printf 'echo hi\n' > "$p/scripts/other.sh"
+git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm pin
+run_deps "$p"
+if [ "$status" -eq 0 ] && [ -f "$p/ran-pin" ] && echo "$stdout" | grep -q 'running scripts/pin-tools.sh$'; then
+  pass deps_runs_script_that_pins_tools
+else
+  fail deps_runs_script_that_pins_tools "status $status, out: $stdout err: $err"
+fi
+
+p=$(deps_project deps_fails_on_tool_module_without_tool)
+printf 'module example.com/p/tools/a\n' > "$p/tools/a/go.mod"
+git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm bare
+run_deps "$p"
+if [ "$status" -ne 0 ] && echo "$err" | grep -q '^eval-deps: .*tools/a/go.mod.*no tool directive'; then
+  pass deps_fails_on_tool_module_without_tool
+else
+  fail deps_fails_on_tool_module_without_tool "status $status, err: $err"
 fi
 
 p=$(deps_project deps_tidies_root_and_tool_modules)
