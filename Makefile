@@ -26,6 +26,9 @@ sync:
 EVAL_SKILL  ?= skills/better-code-go
 EVAL_RUNS   ?= 1
 EVAL_CASE   ?= *
+# The model the README's Claude Code results were earned with. `claude plugin eval`
+# has no effort flag: runs use your default effort (medium for the recorded ones).
+EVAL_MODEL  ?= claude-opus-5-5
 EVAL_NAME   = $(notdir $(patsubst %/,%,$(EVAL_SKILL)))
 EVAL_CASES  = evals/$(EVAL_NAME)
 EVAL_STAGE  = .eval-stage/$(EVAL_NAME)
@@ -33,7 +36,7 @@ EVAL_RESULT ?= $(EVAL_CASES)/results/latest.json
 # No network grant for the Go proxy: tried, but Go's TLS check fails inside the
 # sandbox and module zips redirect to storage.googleapis.com. Dependencies the
 # agent could not fetch are filled in by the CI gate check (scripts/eval-deps.sh).
-EVAL_FLAGS = --scaffold \
+EVAL_FLAGS = --scaffold --model $(EVAL_MODEL) \
 	--allow-tools Bash Write Edit \
 	--keep-temp --no-publish --trust-plugin \
 	--runs $(EVAL_RUNS) -j 3 --max-cost-usd 30 \
