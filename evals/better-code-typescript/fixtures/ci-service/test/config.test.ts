@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config.js";
 
-const DATABASE_URL = "postgres://app:test-only-not-a-secret@localhost:5432/rooms";
+const DATABASE_URL = "postgres://app:kkkkkkkkkkkkkkkk@localhost:5432/rooms";
 
 describe("configuration", () => {
 	it("CONF-1: refuses to start without DATABASE_URL", () => {
@@ -17,7 +17,7 @@ describe("configuration", () => {
 	});
 
 	it("CONF-2: never includes a rejected value in the error", () => {
-		const secret = "hunter2-test-only-not-a-secret";
+		const secret = "kkkkkkkkkkkkkkkk";
 		let message = "";
 		try {
 			loadConfig({ DATABASE_URL: secret, PORT: "0" });

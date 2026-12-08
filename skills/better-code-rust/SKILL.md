@@ -70,7 +70,7 @@ On top of `cargo fmt --check`, clippy with `-D warnings`, and the tests:
 - **`secrets`**: gitleaks over git history *and* the working tree, so a secret is caught before it is committed. It runs the official gitleaks container image, pinned by digest in `tools/gitleaks/Dockerfile`. **The check command needs Docker locally**; CI runners have it. Without Docker the gate fails; it never skips.
 <!-- shared:secrets-fixtures -->
 <!-- generated from shared/blocks/secrets-fixtures.md: edit it there, then run scripts/sync-shared.sh -->
-- **Test values for secret settings** must not look like real secrets. gitleaks flags any long random-looking literal under a key-like name (`API_KEY: "0123456789abcdef"`) in tests as well, so `secrets` fails in CI even where you could not run it. Use a low-entropy value such as `"kkkkkkkkkkkkkkkk"`, and do not allowlist test files: a real key pasted into a test must still fail.
+- **Test values for secret settings** must not look like real secrets. gitleaks flags a key-like name (`API_KEY`, `token`, `secret`) set to a long random-looking literal, such as 16 mixed hex digits, in tests as well, so `secrets` fails in CI even where you could not run it. Use a low-entropy value such as `"kkkkkkkkkkkkkkkk"`, and do not allowlist test files: a real key pasted into a test must still fail.
 <!-- /shared:secrets-fixtures -->
 - **`mutation`** (not in `check`; report-only in CI): cargo-mutants over the critical modules that hold logic (comparisons, arithmetic, boundaries), through `templates/mutation-report.sh`. A run that tests zero mutants, or whose baseline fails, is a failure, not a score.
 

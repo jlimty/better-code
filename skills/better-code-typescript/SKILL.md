@@ -13,7 +13,7 @@ Set the repository up the way you normally would: npm and `package-lock.json`, `
 
 Two choices are made for you, because the alternatives remove a gate:
 
-- **TypeScript 6.0, not 7.** typescript-eslint supports TypeScript `<6.1` only, and its type-aware rules are the error-handling gate below. Pin `typescript` exactly to 6.0.x, record the choice in an ADR, and move to 7 when typescript-eslint supports it.
+- **TypeScript 6.0, not 7.** typescript-eslint supports TypeScript `<6.1` only, and only from 8.58.0 (8.57 and older stop at `<6.0`), and its type-aware rules are the error-handling gate below. Pin `typescript` exactly to 6.0.x and `typescript-eslint` to 8.58.0 or later, record the choice in an ADR, and move to 7 when typescript-eslint supports it.
 - **ESLint with typescript-eslint for lint.** Biome has no type-aware rules for these cases: on the same error-handling probe it flagged 2 of 10 shapes, typescript-eslint plus this skill's rules flag all 10. Use any formatter you like.
 
 <!-- shared:scope -->
@@ -69,7 +69,7 @@ On top of your formatter check, `tsc --noEmit` with `strict`, and Vitest with a 
 - **`secrets`**: gitleaks over git history *and* the working tree, so a secret is caught before it is committed. It runs the official gitleaks container image, pinned by digest in `tools/gitleaks/Dockerfile`, through `scripts/secrets.sh`. **The check command needs Docker locally**; CI runners have it. Without Docker the gate fails; it never skips.
 <!-- shared:secrets-fixtures -->
 <!-- generated from shared/blocks/secrets-fixtures.md: edit it there, then run scripts/sync-shared.sh -->
-- **Test values for secret settings** must not look like real secrets. gitleaks flags any long random-looking literal under a key-like name (`API_KEY: "0123456789abcdef"`) in tests as well, so `secrets` fails in CI even where you could not run it. Use a low-entropy value such as `"kkkkkkkkkkkkkkkk"`, and do not allowlist test files: a real key pasted into a test must still fail.
+- **Test values for secret settings** must not look like real secrets. gitleaks flags a key-like name (`API_KEY`, `token`, `secret`) set to a long random-looking literal, such as 16 mixed hex digits, in tests as well, so `secrets` fails in CI even where you could not run it. Use a low-entropy value such as `"kkkkkkkkkkkkkkkk"`, and do not allowlist test files: a real key pasted into a test must still fail.
 <!-- /shared:secrets-fixtures -->
 - **`rules`**: every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks under a prefix it uses. Use `templates/rule-coverage.sh`, run through `scripts/rules.sh` (`templates/rules.sh`), which reads the test names from `vitest list --json`. `vitest list` leaves out `it.skip` and `it.todo` tests, so they do not count.
 - **`audit`**: `npm audit` over production dependencies at `moderate`, over the whole tree at `high`, and `npm audit signatures`. It is blocking.

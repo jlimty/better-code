@@ -7,14 +7,16 @@ import { z } from "zod";
 import { buildApp } from "../src/app.js";
 import { book, bookingJson, createRoom, openTestDb, resetDb, type TestDb } from "./helpers.js";
 
-const url = process.env["DATABASE_URL"];
-if (!url) throw new Error("concurrency tests need DATABASE_URL: an in-process stand-in cannot race");
-
 const CONNECTIONS = 20;
 let testDb: TestDb;
 let app: FastifyInstance;
 
+// The check sits here, not at the top of the file: `vitest list` (the rules gate)
+// loads this file without a database, and a top-level throw would fail it.
 beforeAll(async () => {
+	if (!process.env["DATABASE_URL"]) {
+		throw new Error("concurrency tests need DATABASE_URL: an in-process stand-in cannot race");
+	}
 	testDb = await openTestDb(CONNECTIONS);
 	app = buildApp({ db: testDb.db });
 });

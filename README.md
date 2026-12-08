@@ -12,13 +12,13 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
 - 🧪 **Experimental**: passed the first two test steps, checked by an agent rather than a reviewer fluent in the language.
 - ❓ **Untested**: should load (it uses the shared Agent Skills format), but nobody has run it in this agent yet.
 
-| Skill | For | Claude Code | Codex | Copilot | Gemini CLI | Antigravity |
-|---|---|:-:|:-:|:-:|:-:|:-:|
-| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ❓ | ❓ | ❓ | ❓ |
-| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | ✅ | ❓ | ❓ | ❓ | ❓ |
-| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ❓ | ❓ | ❓ | ❓ |
-| [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | 🧪 | ❓ | ❓ | ❓ | ❓ |
-| [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | 🧪 | ❓ | ❓ | ❓ | ❓ |
+| Skill | For | Claude Code | Codex | Copilot | Gemini CLI | Antigravity | DeepSeek Harness |
+|---|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ❓ | ❓ | ❓ | ✅ | ❓ |
+| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | ✅ | ❓ | ❓ | ❓ | ❓ | ❓ |
+| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ❓ | ❓ | ❓ | ✅ | ❓ |
+| [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | 🧪 | ❓ | ❓ | ❓ | ❓ | ❓ |
+| [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | 🧪 | ❓ | ❓ | ❓ | ❓ | ❓ |
 
 Copilot covers both Copilot CLI and VS Code. An experimental skill tells the user so when it is applied, and becomes graded once a fluent reviewer runs all four test steps (see "How a skill is tested"). C# will follow as an experimental skill.
 
@@ -61,6 +61,7 @@ git clone https://github.com/jlimty/better-code.git ~/GitHub/better-code
 | VS Code (Copilot) | `~/.copilot/skills/` | `.github/skills/` |
 | Gemini CLI | `~/.gemini/skills/` or `~/.agents/skills/` | `.gemini/skills/` or `.agents/skills/` |
 | Antigravity | `~/.gemini/config/skills/` | `.agents/skills/` |
+| DeepSeek Harness | `~/.dsh/skills/` or `~/.agents/skills/` | `.dsh/skills/` or `.agents/skills/` |
 
 `.agents/skills/` in a project is read by every tool above except Claude Code and VS Code, so one project folder plus a `.claude/skills/` link covers most teams. These paths come from each tool's documentation in December 2026; for a tool not listed (Cursor, for one), check its documentation for the folder it reads.
 
@@ -133,3 +134,4 @@ The eval sandbox is offline. Each Python and TypeScript case seeds a package cac
 You need `jq`, and `gh` logged in with push access to this repository and the `workflow` scope (`make eval-gates` pushes a workflow file). Runs use your Claude login. Neither target runs in CI or in `make check`.
 
 The evals run in Claude Code only. On another agent, check a change by hand: install the skill, give the agent a case's prompt in a copy of its fixture, and compare the result with the case's graders.
+

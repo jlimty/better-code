@@ -31,7 +31,7 @@ Lint cannot check these. Copy the ones that fit the project into its AGENTS.md: 
 
 2. **An intentional fallback says why, and keeps the error.** Lint rejects the empty catch, the unbound `catch`, the unused error and `.catch(() => …)` without a parameter. What it cannot see is a handler that takes the error and then ignores what it means. When a failure really should become a default value (a cache miss, an optional file), log the error at the level a reader would need, and name the expected case: `if (isNotFound(error)) return undefined; throw error;`.
 
-3. **No usable default secret.** Example config (`.env.example`), README snippets and test fixtures never hold a value the app would accept in production. The config check refuses an empty value and any example marker, so the app does not start without a real secret. It never prints or logs a secret, including one it generated. Test values are obviously fake (`test-only-not-a-secret`), and if gitleaks still flags one, allowlist that path and line in `scripts/gitleaks-worktree.toml` and log it in `docs/ai-review-log.md`.
+3. **No usable default secret.** Example config (`.env.example`) and README snippets never hold a value the app would accept in production. The config check refuses an empty value and any example marker, so the app does not start without a real secret. It never prints or logs a secret, including one it generated. Test values for secrets are low-entropy (`kkkkkkkkkkkkkkkk`), which gitleaks does not flag; a value that tests placeholder detection keeps its marker and pads with one repeated character (`change-me-zzzzzzzzzz`). Never allowlist test files, so a real key pasted into a test still fails.
 
 4. **Data crossing a boundary is parsed, never asserted.** Request bodies, query strings, environment variables, JSON from other services and database rows go through a schema (zod or similar) at the edge. `as SomeType`, a non-null `!`, or a typed generic such as `query<Row>()` that the driver cannot check are assertions, not checks. Lint catches `any` (`no-unsafe-*`), not these. A row type taken from SQL column aliases is acceptable only next to a test that reads that row back through the same code.
 
@@ -41,14 +41,14 @@ Lint cannot check these. Copy the ones that fit the project into its AGENTS.md: 
 |---|---|---|
 | Node | an active LTS, exact in `.nvmrc` (for example `24.11.1`); `engines.node` states the floor the code needs | CI and the image read `.nvmrc`; local work may use any Node at or above the floor |
 | npm | the one bundled with that Node | `npm ci` checks every package against its sha512 `integrity` in `package-lock.json` |
-| TypeScript | `6.0.x`, exact | typescript-eslint supports `<6.1`. Record this in an ADR and move to 7 when typescript-eslint does |
+| TypeScript | `6.0.x`, exact | typescript-eslint supports `<6.1` from 8.58.0; older 8.x stops at `<6.0`. Record this in an ADR and move to 7 when typescript-eslint does |
 | ESLint, `@eslint/js`, typescript-eslint | current, exact | type-aware rules (`no-floating-promises`, `no-misused-promises`, `only-throw-error`, `no-unsafe-*`) |
 | `eslint-plugin-sonarjs` | current, exact | SonarQube's JavaScript rules run locally in `lint`: cognitive complexity, identical branches, dead stores. No server, token or line limit |
 | Vitest, `@vitest/coverage-v8` | current, exact | coverage thresholds, per-run `--coverage.include` for critical modules, Stryker's runner |
 | `@stryker-mutator/core`, `@stryker-mutator/vitest-runner` | current, exact | report-only mutation testing |
 
 ```sh
-npm install --save-dev --save-exact typescript@6.0 eslint @eslint/js typescript-eslint eslint-plugin-sonarjs \
+npm install --save-dev --save-exact typescript@6.0 eslint @eslint/js "typescript-eslint@>=8.58.0" eslint-plugin-sonarjs \
   vitest @vitest/coverage-v8 @stryker-mutator/core @stryker-mutator/vitest-runner @types/node
 npm ci                      # in CI and the image: fails if package-lock.json is stale
 ```
