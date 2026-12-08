@@ -7,8 +7,8 @@
 #
 # The project must be a git repository with one commit of the agent's files,
 # so the step can report what it changed. In order:
-#   1. runs the project's own bootstrap script, if exactly one file matches
-#      scripts/*bootstrap*.sh;
+#   1. runs the project's own bootstrap script, if exactly one file is
+#      scripts/*bootstrap*.sh or a scripts/*.sh that runs `go get -tool`;
 #   2. runs `go mod tidy` in the root module and in each tools/*/ module;
 #   3. for a Python project (pyproject.toml), runs `uv lock` unless uv.lock
 #      exists and `uv lock --check` says it is current (an offline sandbox
@@ -22,7 +22,7 @@
 #      package-lock.json, or one that misses a runtime dependency it could not
 #      install. Nothing is installed and no script of the project runs;
 #   5. fails if the Makefile names a tools/<x>/go.mod that still does not
-#      exist: CI does not invent tool pins;
+#      exist or has no tool directive: CI does not invent tool pins;
 #   6. prints changed=true (with a diff stat) or changed=false, and appends
 #      the same line to $GITHUB_OUTPUT when it is set.
 #
@@ -34,10 +34,16 @@ die() {
   exit 1
 }
 
+# The skills name no script, so an agent picks its own name (pin-tools.sh,
+# setup-tools.sh): a script that runs `go get -tool` is a bootstrap script too.
 boots=
 n=0
-for f in scripts/*bootstrap*.sh; do
+for f in scripts/*.sh; do
   [ -f "$f" ] || continue
+  case "$f" in
+    *bootstrap*) ;;
+    *) grep -q 'go get -tool' "$f" || continue ;;
+  esac
   boots="$boots $f"
   n=$((n + 1))
 done
@@ -90,6 +96,7 @@ fi
 if [ -f Makefile ]; then
   for m in $(grep -o 'modfile=tools/[^ ]*/go.mod' Makefile | sed 's/^modfile=//' | sort -u); do
     [ -f "$m" ] || die "Makefile names $m, which does not exist and no bootstrap script created it"
+    grep -q '^tool' "$m" || die "Makefile names $m, which pins no tool (no tool directive) and no bootstrap script added one"
   done
 fi
 
