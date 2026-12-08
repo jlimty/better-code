@@ -84,7 +84,7 @@ Details, the Makefile, and tool pinning: [references/rust.md](references/rust.md
 - Tools are pinned and checksum-verified: the toolchain is an exact version in `rust-toolchain.toml`, which CI reads (`rustup toolchain install`). Crates are checked against `Cargo.lock` with `--locked` everywhere. cargo-deny, cargo-llvm-cov and cargo-mutants come from `make tools` (`cargo install --locked <tool>@<version>`) locally and in CI alike. gitleaks and Docker base images are pinned by digest. No release downloads and no third-party install actions.
 - Dependabot covers `cargo`, `rust-toolchain`, `github-actions`, and `docker` for `/tools/gitleaks` (plus any Dockerfile or compose file of your own). The cargo tool versions in the Makefile are bumped by hand.
 - A release from a tag is a deploy: it needs every required check, not a rerun of the tests alone.
-- Optional, by situation: SonarQube/SonarCloud when an organisation and token exist; Trivy with an SBOM, report-only, for the built image (cargo-deny stays the blocking gate for crates).
+- Optional, by situation: SonarQube/SonarCloud when an organisation and token exist; Semgrep, report-only, for security patterns and custom rules from AGENTS.md (no account needed); Trivy with an SBOM, report-only, for the built image (cargo-deny stays the blocking gate for crates).
 
 Snippets for the jobs, the report-only mutation job and deploy gating: [references/ci-cd.md](references/ci-cd.md).
 
