@@ -27,6 +27,15 @@
 # a project with a package-lock.json (a case's fixture), everything that lock
 # pins is seeded too, so `npm ci` works. Runtime dependencies an agent picks
 # itself stay uninstallable offline.
+#
+# `npm audit` (and `npm audit signatures`) under offline=true asks no registry
+# and prints "found 0 vulnerabilities" with exit 0, even for a package with
+# known advisories, so an agent would report a passing audit that never ran.
+# The `npm` shim therefore refuses `audit` while npm is offline, with exit 1
+# and "audit needs the registry; not run here". Installs still read the cache.
+#
+# SEED_NPM_SHIM_ONLY=1 skips the cache seeding and only writes the shims and
+# config (the repo's own tests use it; it needs no network).
 set -eu
 
 ws=$(pwd)
@@ -50,6 +59,7 @@ export npm_config_fund=false
 export npm_config_update_notifier=false
 
 seed() {
+  [ "${SEED_NPM_SHIM_ONLY:-}" != 1 ] || return 0
   dir=$tmp/$1
   shift
   mkdir -p "$dir"
@@ -63,7 +73,7 @@ for v in 22 24 26; do seed "types-$v" "@types/node@$v"; done
 
 # A fixture's own lock: every tarball it pins, into a throwaway copy, so
 # `npm ci` works offline. No install scripts run as the operator.
-if [ -f "$ws/package-lock.json" ]; then
+if [ -f "$ws/package-lock.json" ] && [ "${SEED_NPM_SHIM_ONLY:-}" != 1 ]; then
   mkdir "$tmp/ws"
   cp "$ws/package.json" "$ws/package-lock.json" "$tmp/ws/"
   [ ! -f "$ws/.npmrc" ] || cp "$ws/.npmrc" "$tmp/ws/"
@@ -74,10 +84,28 @@ npm_dir=$(npm root -g)/npm
 [ -f "$npm_dir/bin/npm-cli.js" ] || { echo "seed-npm-cache: no npm at $npm_dir" >&2; exit 1; }
 mkdir -p "$home/.local/lib" "$home/.local/bin"
 cp -R "$npm_dir" "$home/.local/lib/npm"
-for tool in npm npx; do
-  printf '#!/bin/sh\nexec node "%s/.local/lib/npm/bin/%s-cli.js" "$@"\n' "$home" "$tool" > "$home/.local/bin/$tool"
-  chmod +x "$home/.local/bin/$tool"
+printf '#!/bin/sh\nexec node "%s/.local/lib/npm/bin/npx-cli.js" "$@"\n' "$home" > "$home/.local/bin/npx"
+# The npm shim: its command is the first argument that is not an option.
+# `npm config get offline` reads the same config the audit would (env,
+# project and user .npmrc), so an online npm still audits.
+cat > "$home/.local/bin/npm" <<EOF
+#!/bin/sh
+cli="$home/.local/lib/npm/bin/npm-cli.js"
+for arg do
+  case \$arg in
+    -*) ;;
+    audit)
+      if [ "\$(node "\$cli" config get offline 2>/dev/null)" = true ]; then
+        echo "npm audit: audit needs the registry; not run here (npm is offline in this eval run, so an offline audit would report 0 vulnerabilities without checking)" >&2
+        exit 1
+      fi
+      break ;;
+    *) break ;;
+  esac
 done
+exec node "\$cli" "\$@"
+EOF
+chmod +x "$home/.local/bin/npm" "$home/.local/bin/npx"
 for rc in .zshenv .zshrc .bashrc .bash_profile .profile; do
   printf 'export PATH="%s/.local/bin:$PATH"\n' "$home" >> "$home/$rc"
 done

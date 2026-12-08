@@ -1,6 +1,6 @@
 #!/bin/sh
 # Fixture tests for the eval scripts (eval-collect, eval-deps, eval-report,
-# eval-push's dry run). Each case builds its own fixture, runs one script, and
+# eval-push's dry run, the TypeScript eval's npm seeder). Each case builds its own fixture, runs one script, and
 # prints PASS or FAIL. Exits 1 if any case failed. Nothing here calls Claude or
 # GitHub. Run from anywhere: sh scripts/test-eval-scripts.sh
 set -eu
@@ -473,6 +473,39 @@ else
   fail push_commit_contains_workflow "status $status: $stdout"
 fi
 [ -d "$repo" ] && case $repo in /*) rm -rf "$repo" ;; esac
+
+# --- seed-npm-cache (shims and config only: no network) ---
+
+# An offline `npm audit` reports 0 vulnerabilities without asking the registry,
+# so the seeded npm must refuse it, directly and through `npm run audit`.
+h="$work/seed_npm/home"
+mkdir -p "$h/cwd"
+printf '{"name":"x","version":"1.0.0","private":true,"scripts":{"audit":"npm audit --audit-level=high"}}\n' > "$h/cwd/package.json"
+status=0
+err=$(cd "$h/cwd" && SEED_NPM_SHIM_ONLY=1 sh "$here/../evals/better-code-typescript/seed-npm-cache.sh" 2>&1 > /dev/null) || status=$?
+if [ "$status" -ne 0 ]; then
+  fail seed_npm_shim_only "status $status: $err"
+else
+  pass seed_npm_shim_only
+  for cmd in "audit" "audit signatures" "--loglevel=error audit" "run audit"; do
+    name="seed_npm_refuses_offline_$(echo "$cmd" | tr -c 'a-z\n' _)"
+    status=0
+    # shellcheck disable=SC2086 # cmd is split into npm's arguments on purpose
+    out=$(cd "$h/cwd" && HOME="$h" PATH="$h/.local/bin:$PATH" npm $cmd 2>&1) || status=$?
+    if [ "$status" -ne 0 ] && echo "$out" | grep -q 'audit needs the registry; not run here'; then
+      pass "$name"
+    else
+      fail "$name" "status $status: $out"
+    fi
+  done
+  status=0
+  out=$(cd "$h/cwd" && HOME="$h" PATH="$h/.local/bin:$PATH" npm -v 2>&1) || status=$?
+  if [ "$status" -eq 0 ] && [ -n "$out" ]; then
+    pass seed_npm_other_commands_run
+  else
+    fail seed_npm_other_commands_run "status $status: $out"
+  fi
+fi
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"
