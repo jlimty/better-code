@@ -23,7 +23,7 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
 
 **Models tested** for the ✅ and ⚠️ results above:
 
-- **Claude Code:** Opus 5.5 at medium effort passes. Sonnet 5.5 at medium effort falls short on Go, the only skill it was run on (regression cases only). It passed CI setup, the existing repository and feature work, but finished the new project in only 1 of 4 runs. In the other three it stopped when the sandbox blocked Go module downloads, before writing the Makefile or `AGENTS.md`; Opus works around the block.
+- **Claude Code:** Opus 5.5 at medium effort passes. Sonnet 5.5 at medium effort falls short (regression cases only). In Python and TypeScript it passed 8 of 9 runs each (three per case): one Python final report overstated what it had verified, and one TypeScript feature-work run fell short on the review log, each failed by all three judges. In Go it finished the new project in only 1 of 4 runs: in the other three it stopped when the sandbox blocked Go module downloads, before writing the Makefile or `AGENTS.md`; Opus works around the block.
 - **Codex:** `gpt-6.2-sol` at medium effort passes. `gpt-6.1-terra` at high effort fell short: it set up the gates but skipped proving several of them, and named high-risk areas without a line or function.
 - **Copilot:** `auto`, which picked `mai-code-2-flash` for every run, falls short. Only the regression cases ran (steps 3 and 4, plus CI setup), twice, so steps 1 and 2 are still to do. In both rounds:
   - the Go `AGENTS.md` cut the handoff rule to one line, without saying what each part must hold;
