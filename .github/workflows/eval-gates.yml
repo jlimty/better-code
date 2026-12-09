@@ -42,13 +42,16 @@ jobs:
     env:
       PROJECT: ${{ matrix.path }}
     # For Python and TypeScript projects that test against PostgreSQL (the
-    # default postgres:postgres@localhost:5432 the booking fixtures expect). Go
+    # postgres:postgres@localhost:5432 the booking fixtures expect). Go
     # projects ignore it.
     services:
       postgres:
         image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres
+          # A test database for Python projects (TEST_DATABASE_URL below); the
+          # default postgres database still exists for TypeScript projects.
+          POSTGRES_DB: app_test
         ports:
           - 5432:5432
         options: >-
@@ -135,7 +138,17 @@ jobs:
       - name: make check
         if: steps.lang.outputs.lang != 'typescript'
         working-directory: ${{ runner.temp }}/p
-        run: make check
+        # A Python project that depends on psycopg gets the service above as
+        # TEST_DATABASE_URL (the name the Python skill tells its tests to read),
+        # pointing at app_test, unless its own environment sets it. The URL is in
+        # SQLAlchemy's form when the project uses SQLAlchemy, libpq's otherwise.
+        # The app's own DATABASE_URL is left alone.
+        run: |
+          if [ -z "${TEST_DATABASE_URL:-}" ] && [ -f pyproject.toml ] && grep -qiE '"psycopg[^a-z0-9_-]' pyproject.toml; then
+            if grep -qiE '"sqlalchemy[^a-z0-9_-]' pyproject.toml; then scheme=postgresql+psycopg; else scheme=postgresql; fi
+            export TEST_DATABASE_URL="$scheme://postgres:postgres@localhost:5432/app_test"
+          fi
+          make check
       # npm ci installs from the lock with no dependency's install scripts (the
       # skill sets ignore-scripts in .npmrc too); DATABASE_URL points at the service above
       # unless the project's own environment says otherwise, and only for a
