@@ -6,6 +6,9 @@
 #   make eval-full  the same with the no-skill baseline arm, for new or changed graders
 #   make eval-gates make check on each with-skill project, in GitHub Actions (pushes a
 #                   short-lived eval/* branch; RESULT=<path> picks another eval result)
+#   make eval-clean delete caches, temp files and installed dependencies from an
+#                   eval's kept run directories (eval and eval-full do this once they finish;
+#                   RESULT=<path> picks another eval result)
 #   make eval-muse  the same cases with Muse Code (`muse exec`, needs a Muse login);
 #                   MUSE_MODEL and MUSE_EFFORT pick the model, EVAL_RUNS and EVAL_CASE
 #                   work as for eval
@@ -13,7 +16,7 @@
 # Eval cases live in evals/<skill>/, outside the skill folders, so an installed
 # skill carries none of them. `claude plugin eval` wants them below the skill,
 # so eval-stage copies the skill and its cases into .eval-stage/ first.
-.PHONY: check sync eval eval-full eval-gates eval-stage eval-muse eval-gates-muse
+.PHONY: check sync eval eval-full eval-gates eval-clean eval-stage eval-muse eval-gates-muse
 
 check:
 	sh scripts/check-frontmatter.sh
@@ -50,7 +53,9 @@ EVAL_FLAGS = --scaffold --model $(EVAL_MODEL) \
 
 # The eval tool writes its reports below the staged skill and refuses a linked
 # results folder, so EVAL_RUN copies them back to evals/<skill>/results/ and
-# keeps the tool's exit status.
+# keeps the tool's exit status. Grading is done by then, so it also deletes the
+# per-run caches, temp files and installed dependencies from the kept
+# directories (scripts/eval-clean.sh); the workspaces stay for eval-gates.
 eval-stage:
 	[ -f $(EVAL_SKILL)/SKILL.md ] || { echo "eval: no skill at $(EVAL_SKILL)" >&2; exit 1; }
 	[ -d $(EVAL_CASES) ] || { echo "eval: no cases at $(EVAL_CASES)" >&2; exit 1; }
@@ -62,6 +67,7 @@ eval-stage:
 
 EVAL_RUN = status=0; CLAUDE_CODE_EFFORT_LEVEL=$(EVAL_EFFORT) claude plugin eval $(EVAL_STAGE) --ablation $(1) $(EVAL_FLAGS) || status=$$?; \
 	if [ -d $(EVAL_STAGE)/evals/results ]; then cp -R $(EVAL_STAGE)/evals/results/. $(EVAL_CASES)/results/; fi; \
+	if [ -f $(EVAL_RESULT) ]; then sh scripts/eval-clean.sh $(EVAL_RESULT) || true; fi; \
 	exit $$status
 
 eval: eval-stage
@@ -72,6 +78,9 @@ eval-full: eval-stage
 
 eval-gates:
 	sh scripts/eval-gates.sh $(or $(RESULT),$(EVAL_RESULT))
+
+eval-clean:
+	sh scripts/eval-clean.sh $(or $(RESULT),$(EVAL_RESULT))
 
 # Muse Code runs the same cases with scripts/muse-eval.sh, which grades them
 # with scripts/muse-grade.py (the same graders, Haiku judges) and lays the

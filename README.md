@@ -157,7 +157,9 @@ make eval-gates
 
 The eval sandbox is offline. Each Python and TypeScript case seeds a package cache first (`evals/better-code-python/seed-uv-cache.sh`, `evals/better-code-typescript/seed-npm-cache.sh`) so the agent can install the dev tools the skill names and run its own gates. A gate failure that the agent could not have seen in the sandbox (for example one that needs Docker or PostgreSQL) is still a real finding.
 
-You need `jq`, and `gh` logged in with push access to this repository and the `workflow` scope (`make eval-gates` pushes a workflow file). Runs use your Claude login. Neither target runs in CI or in `make check`.
+Each run's sandbox home is a directory the eval tool keeps in your temp folder, and the agent can use no cache outside it, so every Go run builds its own Go build and module caches (a few hundred MB) and every Python or TypeScript run gets its own seeded uv or npm cache. Once a run is graded these are dead weight, as are the run's temp folder and the dependencies the agent installed in its workspace (`node_modules`, `.venv`), which the CI gate check installs again: `make eval` and `make eval-full` delete them all when they finish (`scripts/eval-clean.sh`), keeping the rest of each workspace, its trace and config for `make eval-gates`. `make eval-clean RESULT=<path>` does the same for an older result.
+
+You need `jq`, and `gh` logged in with push access to this repository and the `workflow` scope (`make eval-gates` pushes a workflow file). Runs use your Claude login. None of these targets runs in CI or in `make check`.
 
 The same cases run in Muse Code:
 
@@ -168,7 +170,14 @@ make eval-gates-muse
 
 - `make eval-muse` runs each case with `muse exec` (`scripts/muse-eval.sh`) and grades it with `scripts/muse-grade.py`: the same graders, with three Haiku votes for each judged one. Runs use `muse-wonder-1.0` (`MUSE_MODEL`) at medium effort (`MUSE_EFFORT`); `EVAL_SKILL`, `EVAL_CASE` and `EVAL_RUNS` work as for `make eval`. The skill goes in each workspace's `.agents/skills/`, and your own skills and rules from `~/.claude` and `~/.codex` are left out. A skill counts as loaded when Muse reads it with its `read_skill` tool or opens `SKILL.md` itself. Results go to `evals/<skill>/results/muse-latest/`. You need a Muse login (`muse login`, or a key stored with `muse auth set --api-key-stdin`).
 - Muse's sandbox stays on, but its default network mode reaches package registries, so the agent can download dependencies and the cases skip their cache-seeding step. Its sandbox blocks listening ports, like Codex's.
+- Muse runs with your own home, so its Go, npm and uv caches are your usual ones, shared by every run, and `muse-eval.sh` deletes installed dependencies (`node_modules`, `.venv`) from each workspace once it is graded.
 - `make eval-gates-muse` is `make eval-gates` for those projects.
 
 On another agent, check a change by hand: install the skill, give the agent a case's prompt in a copy of its fixture, and compare the result with the case's graders.
+
+A harness script for such runs should keep disk use flat across runs:
+
+- Point `GOCACHE`, `GOMODCACHE`, `npm_config_cache` and `UV_CACHE_DIR` at one cache folder shared by every run, not one per run. Where the agent's sandbox can only reach the run's own folder, delete those caches when the run is graded instead.
+- Put per-run home folders under a folder whose name ends in `.noindex` (for example `runs.noindex/`). Some agents copy themselves into the run's home (Copilot CLI puts a copy of its package, app bundle included, in `Library/Caches/copilot`); in an indexed folder Spotlight finds every copy, and Launchpad shows one icon per run.
+- Once grading is done, delete each run's `home/Library/Caches`, Go caches and installed dependencies, and keep the workspace, trace, prompt and report.
 
