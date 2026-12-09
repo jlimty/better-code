@@ -26,9 +26,11 @@ sync:
 EVAL_SKILL  ?= skills/better-code-go
 EVAL_RUNS   ?= 1
 EVAL_CASE   ?= *
-# The model the README's Claude Code results were earned with. `claude plugin eval`
-# has no effort flag: runs use your default effort (medium for the recorded ones).
+# The model and effort the README's Claude Code results are meant to hold for.
+# `claude plugin eval` has no effort flag and otherwise takes effortLevel from
+# ~/.claude/settings.json, so EVAL_RUN sets it through CLAUDE_CODE_EFFORT_LEVEL.
 EVAL_MODEL  ?= claude-opus-5-5
+EVAL_EFFORT ?= medium
 EVAL_NAME   = $(notdir $(patsubst %/,%,$(EVAL_SKILL)))
 EVAL_CASES  = evals/$(EVAL_NAME)
 EVAL_STAGE  = .eval-stage/$(EVAL_NAME)
@@ -54,7 +56,7 @@ eval-stage:
 	cp -R $(EVAL_CASES)/. $(EVAL_STAGE)/evals/
 	rm -rf $(EVAL_STAGE)/evals/results
 
-EVAL_RUN = status=0; claude plugin eval $(EVAL_STAGE) --ablation $(1) $(EVAL_FLAGS) || status=$$?; \
+EVAL_RUN = status=0; CLAUDE_CODE_EFFORT_LEVEL=$(EVAL_EFFORT) claude plugin eval $(EVAL_STAGE) --ablation $(1) $(EVAL_FLAGS) || status=$$?; \
 	if [ -d $(EVAL_STAGE)/evals/results ]; then cp -R $(EVAL_STAGE)/evals/results/. $(EVAL_CASES)/results/; fi; \
 	exit $$status
 
