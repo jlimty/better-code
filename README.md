@@ -10,18 +10,32 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
 
 - ✅ **Graded**: passed all four test steps and has regression evals, in this agent.
 - 🧪 **Experimental**: passed the first two test steps, checked by an agent rather than a reviewer fluent in the language.
-- ⚠️ **Tested, falls short**: run through all four test steps in this agent, but it does not yet apply the whole contract (see "Tested with" below the table).
+- ⚠️ **Tested, falls short**: run through all four test steps in this agent, but it does not yet apply the whole contract (see "Models tested" below the table).
 - ❓ **Untested**: should load (it uses the shared Agent Skills format), but nobody has run it in this agent yet.
 
 | Skill | For | Claude Code | Codex | Copilot | Antigravity | DeepSeek Harness |
 |---|---|:-:|:-:|:-:|:-:|:-:|
-| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ⚠️ | ❓ | ✅ | ✅ |
+| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ✅ | ❓ | ✅ | ✅ |
 | [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | ✅ | ❓ | ❓ | ❓ | ❓ |
-| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ⚠️ | ❓ | ✅ | ✅ |
+| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ✅ | ❓ | ✅ | ✅ |
 | [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | 🧪 | ❓ | ❓ | ❓ | ❓ |
 | [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | 🧪 | ❓ | ❓ | ❓ | ❓ |
 
-Tested with: Claude Code on Opus 5.5 at medium effort, Antigravity on `gemini-4-neon-high`, DeepSeek Harness on `deepseek-flash` at high effort. Codex on `gpt-6.1-terra` at high effort: it set up the gates but skipped proving several of them, and named high-risk areas without a line or function; its sandbox also blocks local ports, so TypeScript HTTP tests could not run. A result holds for that model; a new default model is a reason to rerun. Copilot covers both Copilot CLI and VS Code. An experimental skill tells the user so when it is applied, and becomes graded once a fluent reviewer runs all four test steps (see "How a skill is tested"). C# will follow as an experimental skill.
+**Models tested** for the ✅ and ⚠️ results above (Go and TypeScript unless noted):
+
+- **Claude Code:** Opus 5.5 at medium effort passes (Go, Python, TypeScript).
+- **Codex:** `gpt-6.2-sol` at medium effort passes. `gpt-6.1-terra` at high effort fell short: it set up the gates but skipped proving several of them, and named high-risk areas without a line or function.
+- **Antigravity:** `gemini-4-neon-high` passes.
+- **DeepSeek Harness:** `deepseek-flash` at high effort passes.
+
+A result holds for that model only. A new default model is a reason to rerun.
+
+**Notes**
+
+- **Codex:** its sandbox blocks local ports, so tests that bind one cannot run there. They still run in CI.
+- **Copilot:** covers both Copilot CLI and VS Code.
+- **Experimental skills:** an experimental skill tells the user so when it is applied. It becomes graded once a reviewer fluent in the language runs all four test steps (see "How a skill is tested").
+- **Coming next:** C#, as an experimental skill.
 
 ## What every skill adds
 
