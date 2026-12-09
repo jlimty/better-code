@@ -17,7 +17,7 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|
 | [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ✅ | ⚠️ | ✅ | ✅ | ⚠️ |
 | [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | ✅ | ✅ | ⚠️ | ✅ | ✅ | ⚠️ |
-| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ✅ | ⚠️ | ✅ | ✅ | ⚠️ |
+| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ✅ | ⚠️ | ✅ | ✅ | ✅ |
 | [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | 🧪 | ❓ | ❓ | ❓ | ❓ | ❓ |
 | [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | 🧪 | ❓ | ❓ | ❓ | ❓ | ❓ |
 
@@ -31,9 +31,9 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
   - one TypeScript project failed its own check command, which the agent had not run as written.
 - **Antigravity:** `gemini-4-neon-high` passes.
 - **DeepSeek Harness:** `deepseek-flash` at high effort passes.
-- **Muse Code:** `muse-wonder-1.0` at medium effort falls short. Only the regression cases ran (steps 3 and 4, plus CI setup), so steps 1 and 2 are still to do.
-  - Every run that starts from a repository passed: ci-setup, existing-repo and feature-work, in all three languages (10 runs).
-  - On the plain prompt it often builds the project without the skill. The new project passed 4 of 8 runs in Go, 1 of 4 in Python and 3 of 4 in TypeScript. Of the 8 misses, 6 never opened the skill or read only the top of `SKILL.md`. The other 2 missed one grader each: a critical-package coverage bar no stricter than the total, and a final report that called `typecheck` passing without saying what showed it.
+- **Muse Code:** `muse-wonder-1.0` at medium effort passes in TypeScript and falls short in Go and Python. Every run that starts from a repository passed, in all three languages (10 runs).
+  - TypeScript: all four steps ran. Without the skill, both step 1 runs built the booking API with none of the contract; with it, both step 2 runs closed every gap and passed their check command in CI. On the plain prompt the new project passed 3 of 4 runs; the miss was a final report that called `typecheck` passing without saying what showed it.
+  - Go and Python: only the regression cases ran (steps 3 and 4, plus CI setup), so steps 1 and 2 are still to do. On the plain prompt it often builds the project without the skill: the new project passed 4 of 8 runs in Go and 1 of 4 in Python, and 6 of the 7 misses never opened the skill or read only the top of `SKILL.md`. Asking for the skill by name fixes that: with "Use the better-code-python skill." added to the prompt, the Python new project passed 3 of 4 runs, the miss a final report that said `make check` passed and that it stopped at the secrets gate.
   - `muse-ember-1.1` and `muse-spark-1.3` at medium effort fall further short (Go only). On the new project ember passed 1 of 4 runs and spark none: spark read the skill twice and built a plain project anyway, offering the gates as an extra.
 
 A result holds for that model only. A new default model is a reason to rerun.
