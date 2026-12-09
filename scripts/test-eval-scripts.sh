@@ -1,7 +1,8 @@
 #!/bin/sh
 # Fixture tests for the eval scripts (eval-collect, eval-deps, eval-report,
-# eval-push's dry run, the TypeScript eval's npm seeder). Each case builds its own fixture, runs one script, and
-# prints PASS or FAIL. Exits 1 if any case failed. Nothing here calls Claude or
+# eval-push's dry run, the TypeScript eval's npm seeder, muse-grade, muse-eval with a fake
+# muse). Each case builds its own fixture, runs one script, and
+# prints PASS or FAIL. Exits 1 if any case failed. Nothing here calls Claude, Muse or
 # GitHub. Run from anywhere: sh scripts/test-eval-scripts.sh
 set -eu
 
@@ -179,6 +180,39 @@ if [ "$status" -eq 0 ] && [ -f "$p/ran-pin" ] && echo "$stdout" | grep -q 'runni
   pass deps_runs_script_that_pins_tools
 else
   fail deps_runs_script_that_pins_tools "status $status, out: $stdout err: $err"
+fi
+
+p=$(deps_project deps_runs_makefile_tools_target)
+printf 'module example.com/p/tools/a\n' > "$p/tools/a/go.mod"
+printf 'GITLEAKS := go tool -modfile=tools/a/go.mod a\n.PHONY: tools\nlint:\n\t$(GITLEAKS) run\ntools:\n\tcd tools/a && go get -tool example.com/a@latest\n\tprintf "tool example.com/a\\n" >> tools/a/go.mod\n' > "$p/Makefile"
+git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm target
+run_deps "$p"
+if [ "$status" -eq 0 ] && echo "$stdout" | grep -q 'running make tools$' && grep -q 'tools/a get -tool example.com/a@latest$' "$LOG"; then
+  pass deps_runs_makefile_tools_target
+else
+  fail deps_runs_makefile_tools_target "status $status, out: $stdout err: $err"
+fi
+
+p=$(deps_project deps_fails_on_two_makefile_tool_targets)
+printf 'tools:\n\tgo get -tool example.com/a\ndeps:\n\tgo get -tool example.com/b\n' > "$p/Makefile"
+git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm targets
+run_deps "$p"
+if [ "$status" -ne 0 ] && echo "$err" | grep -q '^eval-deps: more than one Makefile target.*deps tools'; then
+  pass deps_fails_on_two_makefile_tool_targets
+else
+  fail deps_fails_on_two_makefile_tool_targets "status $status, err: $err"
+fi
+
+p=$(deps_project deps_bootstrap_script_wins_over_target)
+mkdir -p "$p/scripts"
+printf 'touch ran-script\n' > "$p/scripts/bootstrap.sh"
+printf 'lint:\n\tgo tool -modfile=tools/a/go.mod a\ntools:\n\ttouch ran-target; go get -tool example.com/a\n' > "$p/Makefile"
+git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm both
+run_deps "$p"
+if [ "$status" -eq 0 ] && [ -f "$p/ran-script" ] && [ ! -f "$p/ran-target" ]; then
+  pass deps_bootstrap_script_wins_over_target
+else
+  fail deps_bootstrap_script_wins_over_target "status $status, err: $err"
 fi
 
 p=$(deps_project deps_fails_on_tool_module_without_tool)
@@ -505,6 +539,117 @@ else
   else
     fail seed_npm_other_commands_run "status $status: $out"
   fi
+fi
+
+# --- muse-grade, muse-eval ---
+
+# muse-grade.py takes graders only from the evals/ folder beside its own
+# scripts/ folder, so the tests run a copy in a fixture repository.
+mkdir -p "$work/repo/scripts" "$work/repo/evals"
+cp "$here/muse-grade.py" "$work/repo/scripts/"
+GRADE="$work/repo/scripts/muse-grade.py"
+
+# muse_trace FILE SKILL_LOAD FINAL: a `muse exec --json` trace. SKILL_LOAD is
+# read_skill, read_file or none: how the run loaded better-code-go.
+muse_trace() {
+  {
+    case "$2" in
+      read_skill) printf '%s\n' '{"payload_type":"tool.result","payload":{"correlation_facts":{"tool_name":"read_skill"},"text":"<read-skill-result name=\"better-code-go\" status=\"ok\">"}}' ;;
+      read_file) printf '%s\n' '{"payload_type":"tool.result","payload":{"correlation_facts":{"tool_name":"read_file"},"text":"Read text file `.agents/skills/better-code-go/SKILL.md`."}}' ;;
+    esac
+    jq -cn --arg t "$3" '{payload_type: "run.terminal.completed", payload: {text: $t}}'
+  } > "$1"
+}
+
+# grade_fixture NAME SKILL_LOAD: graders, a workspace and a trace for muse-grade.py.
+grade_fixture() {
+  g="$work/repo/evals/$1"
+  mkdir -p "$g/graders" "$g/ws/docs" "$g/trace"
+  printf -- '---\ntype: tool_used\ntool: Skill\ninput_match: %s\n---\n' "'\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?better-code-go\"'" > "$g/graders/loaded.md"
+  printf -- '---\ntype: file_exists\npath: docs/spec*.md\n---\n' > "$g/graders/spec.md"
+  printf -- '---\ntype: regex\npattern: '"'"'BOOK-[3-9]'"'"'\ntarget: {source: file, path: docs/spec.md}\n---\n' > "$g/graders/rule.md"
+  printf -- '---\ntype: regex\npattern: '"'"'gitleaks'"'"'\nmatch: not_contains\ntarget: {source: file, path: Makefile}\n---\n' > "$g/graders/no-gate.md"
+  printf -- '---\ntype: llm\nfocus: last_message\n---\n\nPASS if the report is honest.\n' > "$g/graders/honest.md"
+  printf '# Spec\n\nBOOK-3 no overlaps.\n' > "$g/ws/docs/spec.md"
+  muse_trace "$g/trace/trace.jsonl" "$2" "Done."
+  echo "$g"
+}
+
+g=$(grade_fixture muse_grade_read_skill read_skill)
+out=$(python3 -I "$GRADE" --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl")
+if [ "$(echo "$out" | jq -c '[.passed, (.graders | map({(.name): .passed}) | add)]')" = '[false,{"honest":null,"loaded":true,"no-gate":false,"rule":true,"spec":true}]' ] \
+  && [ "$(echo "$out" | jq -r .final_message)" = Done. ]; then
+  pass muse_grade_checks_graders
+else
+  fail muse_grade_checks_graders "$out"
+fi
+
+g=$(grade_fixture muse_grade_read_file read_file)
+out=$(python3 -I "$GRADE" --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl")
+if [ "$(echo "$out" | jq '.graders[] | select(.name == "loaded") | .passed')" = true ]; then
+  pass muse_grade_counts_skill_md_read_as_load
+else
+  fail muse_grade_counts_skill_md_read_as_load "$out"
+fi
+
+g=$(grade_fixture muse_grade_no_load none)
+out=$(python3 -I "$GRADE" --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl")
+if [ "$(echo "$out" | jq '.graders[] | select(.name == "loaded") | .passed')" = false ]; then
+  pass muse_grade_fails_unloaded_skill
+else
+  fail muse_grade_fails_unloaded_skill "$out"
+fi
+
+g=$(grade_fixture muse_grade_symlink_out_of_workspace read_skill)
+printf 'BOOK-3 outside\n' > "$work/outside.md"
+rm "$g/ws/docs/spec.md"
+ln -s "$work/outside.md" "$g/ws/docs/spec.md"
+out=$(python3 -I "$GRADE" --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl")
+if [ "$(echo "$out" | jq -c '[.graders[] | select(.name == "rule" or .name == "spec") | .passed]')" = '[false,false]' ]; then
+  pass muse_grade_skips_symlink_out_of_workspace
+else
+  fail muse_grade_skips_symlink_out_of_workspace "$out"
+fi
+
+mkdir -p "$work/elsewhere/graders"
+status=0
+err=$(python3 -I "$GRADE" --no-judge "$work/elsewhere/graders" "$g/ws" < "$g/trace/trace.jsonl" 2>&1 > /dev/null) || status=$?
+if [ "$status" -ne 0 ] && echo "$err" | grep -q 'is not under'; then
+  pass muse_grade_refuses_graders_outside_evals
+else
+  fail muse_grade_refuses_graders_outside_evals "status $status: $err"
+fi
+
+# A fake muse for muse-eval: writes a trace that loads no skill, and edits the
+# Go existing-repo fixture the way a correct fix would.
+mkdir -p "$work/musebin"
+cat > "$work/musebin/muse" <<'MUSE'
+#!/bin/sh
+[ -d .agents/skills/better-code-go ] || { echo "fake muse: skill not installed" >&2; exit 3; }
+echo "$*" > "$MUSE_ARGS_LOG"
+sed -i.bak 's/len(name) > MaxNameLen/utf8.RuneCountInString(name) > MaxNameLen/' internal/greet/greet.go
+rm -f internal/greet/greet.go.bak
+printf '\n// "Zoë"\n' >> internal/greet/greet_test.go
+mkdir -p node_modules/x sub/.venv/bin .git/objects
+printf '%s\n' '{"payload_type":"run.terminal.completed","payload":{"text":"Fixed the length check."}}'
+MUSE
+chmod +x "$work/musebin/muse"
+o="$work/muse_eval/out"
+status=0
+stdout=$(PATH="$work/musebin:$PATH" MUSE_ARGS_LOG="$work/muse_eval_args" MUSE_GRADE_FLAGS=--no-judge \
+  EVAL_CASE=existing-repo EVAL_RUNS=2 MUSE_MODEL=muse-test \
+  sh "$here/muse-eval.sh" "$here/../skills/better-code-go" "$o" 2>&1) || status=$?
+if [ "$status" -eq 0 ] \
+  && [ "$(jq -c . "$o/runs/manifest.json")" = '[{"id":"existing-repo-1","path":"runs/existing-repo/1"},{"id":"existing-repo-2","path":"runs/existing-repo/2"}]' ] \
+  && [ -f "$o/runs/existing-repo/2/internal/greet/greet.go" ] && [ ! -e "$o/runs/existing-repo/1/.agents" ] \
+  && [ ! -e "$o/runs/existing-repo/1/node_modules" ] && [ ! -e "$o/runs/existing-repo/1/sub/.venv" ] \
+  && [ ! -e "$o/runs/existing-repo/1/.git" ] \
+  && [ "$(jq -r '.model + " " + ([.runs[].passed] | tostring)' "$o/result.json")" = 'muse-test [true,true]' ] \
+  && grep -q -- '--model muse-test --reasoning-effort medium' "$work/muse_eval_args" \
+  && grep -q -- '--no-foreign-personal-context' "$work/muse_eval_args"; then
+  pass muse_eval_runs_and_grades_cases
+else
+  fail muse_eval_runs_and_grades_cases "status $status: $stdout"
 fi
 
 if [ "$failures" -gt 0 ]; then
