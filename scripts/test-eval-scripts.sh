@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fixture tests for the eval scripts (eval-collect, eval-deps, eval-report,
+# Fixture tests for the eval scripts (eval-collect, eval-clean, eval-deps, eval-report,
 # eval-push's dry run, the TypeScript eval's npm seeder, muse-grade, muse-eval with a fake
 # muse). Each case builds its own fixture, runs one script, and
 # prints PASS or FAIL. Exits 1 if any case failed. Nothing here calls Claude, Muse or
@@ -120,6 +120,78 @@ if [ ! -e "$r/out/runs/a/1/key" ] && echo "$err" | grep -q 'skipping a-1: .*syml
   pass collect_skips_symlinked_workspace
 else
   fail collect_skips_symlinked_workspace "status $status, copied: $(ls "$r/out/runs/a/1" 2>/dev/null), err: $err"
+fi
+
+# --- eval-clean ---
+
+CLEAN="$here/eval-clean.sh"
+
+# Caches, temp folders and installed dependencies in both arms go; the rest of
+# each workspace, traces and config stay.
+r="$work/clean_deletes_caches"
+mkdir -p "$r"
+make_result "$r"
+for k in a-with a-without b-with; do
+  chmod 700 "$r/$k/sealed"
+  h="$r/$k/sealed/home"
+  mkdir -p "$h/Library/Caches/go-build" "$h/go/pkg/mod/x@v1" "$h/.npm" "$h/.cache/uv" "$h/.local/lib/npm" "$h/.local/bin" "$r/$k/config"
+  : > "$h/Library/Caches/go-build/obj"
+  : > "$h/go/pkg/mod/x@v1/x.go"
+  chmod -R a-w "$h/go/pkg/mod"
+  mkdir -p "$r/$k/sealed/tmp/x" "$h/cwd/node_modules/eslint" "$h/cwd/.venv/bin" "$h/cwd/sub dir/__pycache__"
+  : > "$h/cwd/node_modules/eslint/index.js"
+  chmod -R a-w "$h/cwd/.venv"
+  : > "$r/$k/config/settings.json"
+  chmod 000 "$r/$k/sealed"
+done
+status=0
+msg=$(sh "$CLEAN" "$r/result.json" 2>&1) || status=$?
+left=$(cd "$r" && find . \( -path '*/home/*' \( -name Caches -o -name go -o -name .npm -o -name .cache -o -name lib \
+  -o -name node_modules -o -name .venv -o -name __pycache__ \) \) -o -path '*/sealed/tmp' | sort | tr '\n' ' ')
+if [ "$status" -eq 0 ] && [ -z "$left" ] \
+  && [ -f "$r/a-with/sealed/home/cwd/AGENTS.md" ] && [ -f "$r/a-without/out/trace.jsonl" ] \
+  && [ -f "$r/b-with/sealed/home/cwd/sub dir/file with space.txt" ] \
+  && [ -d "$r/b-with/sealed/home/.local/bin" ] && [ -f "$r/b-with/config/settings.json" ] \
+  && echo "$msg" | grep -q '3 kept runs'; then
+  pass clean_deletes_caches
+else
+  fail clean_deletes_caches "status $status, left: $left, msg: $msg"
+fi
+
+# A cache path or dependency folder the agent replaced with a symlink is
+# skipped, and the host folder it points at is untouched.
+r="$work/clean_skips_symlinks"
+mkdir -p "$r/outside/Caches" "$r/outside/node_modules" "$r/k/out" "$r/k/sealed/home/cwd"
+: > "$r/outside/Caches/keep"
+: > "$r/outside/node_modules/keep"
+: > "$r/k/out/trace.jsonl"
+ln -s "$r/outside" "$r/k/sealed/home/Library"
+ln -s "$r/outside" "$r/k/sealed/home/cwd/sub"
+ln -s "$r/outside/node_modules" "$r/k/sealed/home/cwd/node_modules"
+jq -n --arg d "$r" '{cases: [{name: "a", arms: {with: [{tracePath: ($d + "/k/out/trace.jsonl")}]}}]}' > "$r/result.json"
+status=0
+err=$(sh "$CLEAN" "$r/result.json" 2>&1 > /dev/null) || status=$?
+if [ "$status" -eq 0 ] && [ -f "$r/outside/Caches/keep" ] && [ -f "$r/outside/node_modules/keep" ] && echo "$err" | grep -q 'skipping .*Library/Caches: a symlink'; then
+  pass clean_skips_symlinks
+else
+  fail clean_skips_symlinks "status $status, err: $err"
+fi
+
+# A tracePath outside a kept eval directory (no out/ and sealed/ beside it)
+# is skipped, whatever caches sit near it.
+r="$work/clean_skips_non_eval_paths"
+mkdir -p "$r/proj/out" "$r/proj/sealed/tmp" "$r/proj/node_modules"
+: > "$r/proj/out/trace.jsonl"
+rmdir "$r/proj/sealed/tmp" "$r/proj/sealed"
+mkdir -p "$r/proj/sealed-not"
+jq -n --arg d "$r" '{cases: [{name: "a", arms: {with: [{tracePath: ($d + "/proj/out/trace.jsonl")},
+  {tracePath: ($d + "/proj/node_modules")}, {tracePath: "/nonexistent/x"}]}}]}' > "$r/result.json"
+status=0
+err=$(sh "$CLEAN" "$r/result.json" 2>&1 > /dev/null) || status=$?
+if [ "$status" -eq 0 ] && [ -d "$r/proj/node_modules" ] && [ "$(echo "$err" | grep -c 'not in a kept eval directory')" -eq 3 ]; then
+  pass clean_skips_non_eval_paths
+else
+  fail clean_skips_non_eval_paths "status $status, err: $err"
 fi
 
 # --- eval-deps ---
