@@ -51,10 +51,15 @@ def check(entry: dict[str, object], workdir: Path) -> bool:
     # fail_under) cannot widen or loosen this measurement. `source` makes
     # coverage find every file in the directory, imported or not; the report
     # then keeps the files the path matches.
-    rc.write_text(
-        f"[run]\nbranch = True\nsource = {source}\ndata_file = {data}\n"
-        f"[report]\ninclude = {path}\n"
-    )
+    lines = [
+        "[run]",
+        "branch = True",
+        f"source = {source}",
+        f"data_file = {data}",
+        "[report]",
+        f"include = {path}",
+    ]
+    rc.write_text("\n".join(lines) + "\n")
     print(f"== {path} from {' '.join(tests)} (minimum {minimum}%)", flush=True)
     run = [
         sys.executable,
