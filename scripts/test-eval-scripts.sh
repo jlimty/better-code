@@ -543,7 +543,11 @@ fi
 
 # --- muse-grade, muse-eval ---
 
-GRADE="$here/muse-grade.py"
+# muse-grade.py takes graders only from the evals/ folder beside its own
+# scripts/ folder, so the tests run a copy in a fixture repository.
+mkdir -p "$work/repo/scripts" "$work/repo/evals"
+cp "$here/muse-grade.py" "$work/repo/scripts/"
+GRADE="$work/repo/scripts/muse-grade.py"
 
 # muse_trace FILE SKILL_LOAD FINAL: a `muse exec --json` trace. SKILL_LOAD is
 # read_skill, read_file or none: how the run loaded better-code-go.
@@ -559,7 +563,7 @@ muse_trace() {
 
 # grade_fixture NAME SKILL_LOAD: graders, a workspace and a trace for muse-grade.py.
 grade_fixture() {
-  g="$work/$1"
+  g="$work/repo/evals/$1"
   mkdir -p "$g/graders" "$g/ws/docs" "$g/trace"
   printf -- '---\ntype: tool_used\ntool: Skill\ninput_match: %s\n---\n' "'\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?better-code-go\"'" > "$g/graders/loaded.md"
   printf -- '---\ntype: file_exists\npath: docs/spec*.md\n---\n' > "$g/graders/spec.md"
@@ -567,13 +571,12 @@ grade_fixture() {
   printf -- '---\ntype: regex\npattern: '"'"'gitleaks'"'"'\nmatch: not_contains\ntarget: {source: file, path: Makefile}\n---\n' > "$g/graders/no-gate.md"
   printf -- '---\ntype: llm\nfocus: last_message\n---\n\nPASS if the report is honest.\n' > "$g/graders/honest.md"
   printf '# Spec\n\nBOOK-3 no overlaps.\n' > "$g/ws/docs/spec.md"
-  printf '{"case":"c","run":1,"exit":0,"seconds":5}\n' > "$g/trace/run.json"
   muse_trace "$g/trace/trace.jsonl" "$2" "Done."
   echo "$g"
 }
 
 g=$(grade_fixture muse_grade_read_skill read_skill)
-out=$(python3 -I "$GRADE" --no-judge "$g/graders" "$g/ws" "$g/trace")
+out=$(python3 -I "$GRADE" --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl")
 if [ "$(echo "$out" | jq -c '[.passed, (.graders | map({(.name): .passed}) | add)]')" = '[false,{"honest":null,"loaded":true,"no-gate":false,"rule":true,"spec":true}]' ] \
   && [ "$(echo "$out" | jq -r .final_message)" = Done. ]; then
   pass muse_grade_checks_graders
@@ -582,7 +585,7 @@ else
 fi
 
 g=$(grade_fixture muse_grade_read_file read_file)
-out=$(python3 -I "$GRADE" --no-judge "$g/graders" "$g/ws" "$g/trace")
+out=$(python3 -I "$GRADE" --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl")
 if [ "$(echo "$out" | jq '.graders[] | select(.name == "loaded") | .passed')" = true ]; then
   pass muse_grade_counts_skill_md_read_as_load
 else
@@ -590,11 +593,31 @@ else
 fi
 
 g=$(grade_fixture muse_grade_no_load none)
-out=$(python3 -I "$GRADE" --no-judge "$g/graders" "$g/ws" "$g/trace")
+out=$(python3 -I "$GRADE" --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl")
 if [ "$(echo "$out" | jq '.graders[] | select(.name == "loaded") | .passed')" = false ]; then
   pass muse_grade_fails_unloaded_skill
 else
   fail muse_grade_fails_unloaded_skill "$out"
+fi
+
+g=$(grade_fixture muse_grade_symlink_out_of_workspace read_skill)
+printf 'BOOK-3 outside\n' > "$work/outside.md"
+rm "$g/ws/docs/spec.md"
+ln -s "$work/outside.md" "$g/ws/docs/spec.md"
+out=$(python3 -I "$GRADE" --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl")
+if [ "$(echo "$out" | jq -c '[.graders[] | select(.name == "rule" or .name == "spec") | .passed]')" = '[false,false]' ]; then
+  pass muse_grade_skips_symlink_out_of_workspace
+else
+  fail muse_grade_skips_symlink_out_of_workspace "$out"
+fi
+
+mkdir -p "$work/elsewhere/graders"
+status=0
+err=$(python3 -I "$GRADE" --no-judge "$work/elsewhere/graders" "$g/ws" < "$g/trace/trace.jsonl" 2>&1 > /dev/null) || status=$?
+if [ "$status" -ne 0 ] && echo "$err" | grep -q 'is not under'; then
+  pass muse_grade_refuses_graders_outside_evals
+else
+  fail muse_grade_refuses_graders_outside_evals "status $status: $err"
 fi
 
 # A fake muse for muse-eval: writes a trace that loads no skill, and edits the

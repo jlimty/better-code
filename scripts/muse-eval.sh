@@ -67,7 +67,10 @@ if [ "${1:-}" = --one ]; then
   printf '{"case":"%s","run":%s,"exit":%s,"seconds":%s}\n' \
     "$case" "$i" "$status" "$(($(date +%s) - start))" > "$td/run.json"
   # shellcheck disable=SC2086
-  python3 -I "$here/muse-grade.py" ${MUSE_GRADE_FLAGS:-} "$cdir/graders" "$ws" "$td" > "$td/grade.json"
+  python3 -I "$here/muse-grade.py" ${MUSE_GRADE_FLAGS:-} "$cdir/graders" "$ws" < "$td/trace.jsonl" > "$td/graders.json"
+  # A run that did not exit cleanly fails, whatever its graders say.
+  jq -s '.[0] + .[1] | .passed = (.passed and .exit == 0)' "$td/run.json" "$td/graders.json" > "$td/grade.json"
+  rm -f "$td/graders.json"
   rm -rf "$ws/.agents"
   # Git repositories the agent made (eval-push commits the projects as plain
   # files, as eval-collect leaves them), installed dependencies and caches:

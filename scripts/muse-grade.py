@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Grades one Muse Code eval run against a case's graders, as `claude plugin eval` does.
 
-  muse-grade.py [--no-judge] GRADERS_DIR WORKSPACE TRACE_DIR
+  muse-grade.py [--no-judge] GRADERS_DIR WORKSPACE < trace.jsonl
 
-TRACE_DIR holds trace.jsonl (`muse exec --json`) and run.json. Prints the
-grade as JSON. regex, file_exists and tool_used graders are checked here; an
+Reads the run's trace (`muse exec --json`) on stdin and prints the grade as
+JSON. GRADERS_DIR must be a case's graders folder under this repository's
+evals/. The workspace is agent-written: a file a grader names is read only if
+its real path, symlinks resolved, stays inside the workspace. regex, file_exists and tool_used graders are checked here; an
 llm grader gets three `claude -p --model haiku` votes (the eval tool's default
 judge) and passes on a majority. --no-judge skips llm graders (they then count
 as neither passed nor failed). Nothing in the workspace is run.
@@ -22,15 +24,28 @@ import re
 import subprocess
 import sys
 
+EVALS = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "evals"))
+
 args = sys.argv[1:]
 judge_on = "--no-judge" not in args
 args = [a for a in args if a != "--no-judge"]
-if len(args) != 3:
-    sys.exit("usage: muse-grade.py [--no-judge] GRADERS_DIR WORKSPACE TRACE_DIR")
-graders_dir, ws, trace_dir = args
+if len(args) != 2:
+    sys.exit("usage: muse-grade.py [--no-judge] GRADERS_DIR WORKSPACE < trace.jsonl")
+graders_dir = os.path.realpath(args[0])
+if not graders_dir.startswith(EVALS + os.sep):
+    sys.exit(f"muse-grade: {args[0]} is not under {EVALS}")
+ws = os.path.realpath(args[1])
+if not os.path.isdir(ws):
+    sys.exit(f"muse-grade: no workspace at {args[1]}")
 
-trace_path = os.path.join(trace_dir, "trace.jsonl")
-trace_text = open(trace_path, errors="replace").read()
+
+def in_ws(rel):
+    """The real path of rel in the workspace, or None if it resolves outside it."""
+    p = os.path.realpath(os.path.join(ws, rel))
+    return p if p.startswith(ws + os.sep) else None
+
+
+trace_text = sys.stdin.read()
 events = []
 for line in trace_text.splitlines():
     try:
@@ -68,7 +83,7 @@ def skill_loads(skill):
 
 def files():
     res = []
-    for top, dirs, fs in os.walk(ws):
+    for top, dirs, fs in os.walk(ws):  # does not follow directory symlinks
         dirs[:] = [d for d in dirs if d not in (".git", ".agents")]
         res += [os.path.relpath(os.path.join(top, f), ws) for f in fs]
     return sorted(res)
@@ -100,8 +115,8 @@ def text_of(target):
     if target == "last_message":
         return final
     if isinstance(target, dict) and target.get("source") == "file":
-        p = os.path.join(ws, target["path"])
-        return open(p, errors="replace").read() if os.path.isfile(p) else None
+        p = in_ws(target["path"])
+        return open(p, errors="replace").read() if p and os.path.isfile(p) else None
     raise ValueError(f"unknown target {target!r}")
 
 
@@ -135,7 +150,8 @@ def grade(path):
         if text is None:
             res["note"] = "target file missing"
     elif kind == "file_exists":
-        res["passed"] = bool(glob.glob(os.path.join(ws, meta["path"])))
+        res["passed"] = any(in_ws(os.path.relpath(m, ws))
+                            for m in glob.glob(os.path.join(glob.escape(ws), meta["path"])))
     elif kind == "tool_used":
         if meta.get("tool") != "Skill":
             raise ValueError(f"{name}: only tool_used on Skill is supported")
@@ -163,10 +179,8 @@ def grade(path):
     return res
 
 
-paths = sorted(glob.glob(os.path.join(graders_dir, "*.md")))
+paths = sorted(os.path.join(graders_dir, f) for f in os.listdir(graders_dir) if f.endswith(".md"))
 with cf.ThreadPoolExecutor(6) as ex:
     graded = list(ex.map(grade, paths))
-run = json.load(open(os.path.join(trace_dir, "run.json")))
-print(json.dumps({**run,
-                  "passed": all(g["passed"] is not False for g in graded) and run["exit"] == 0,
+print(json.dumps({"passed": all(g["passed"] is not False for g in graded),
                   "graders": graded, "final_message": final}, indent=2))
