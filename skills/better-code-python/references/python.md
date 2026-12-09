@@ -4,7 +4,7 @@
 
 Lint cannot check these. Copy the ones that fit the project into its AGENTS.md: a rule about HTTP handlers, a database or concurrent writers does not belong in a command-line tool that has none.
 
-1. **A concurrency rule is enforced by the database, and writers that race are ordered, not retried blindly.** A constraint, a unique index or a row lock holds the rule; a count or a "check, then insert" in Python never does, and neither does a comment that names a lock the code does not take. When many writers target one parent row (one room, one account), lock that row first so they queue instead of deadlocking inside the constraint check. Retrying `40P01` (deadlock) or `40001` (serialization failure) alone is not enough under contention, and neither may surface as a 500.
+1. **A concurrency rule is enforced by the database, and writers that race are ordered, not retried blindly.** A constraint, a unique index or a row lock holds the rule; a count or a "check, then insert" in Python never does, and neither does a comment that names a lock the code does not take. When many writers target one parent row (one room, one account), lock that row first so they queue instead of deadlocking inside the constraint check. Retrying `40P01` (deadlock) or `40001` (serialization failure) alone is not enough under contention, and neither may surface as a 500. The concurrency tests run against the real database, which they find in `TEST_DATABASE_URL`: a database whose name ends in `_test`, in the form the driver takes (`postgresql+psycopg://postgres:postgres@localhost:5432/app_test` through SQLAlchemy). The project's CI sets it to a PostgreSQL service. Without it the tests fail with a message naming the variable; they never skip.
 
    ```python
    def create_booking(session: Session, room_id: uuid.UUID, data: BookingCreate) -> Booking:
@@ -160,7 +160,7 @@ Add `rules` to the `check` target. Why each detail is there:
 - The ID starts a word in the function name, after `test_` or another underscore: `test_book3_rejects_overlap`. `test_rebook3` does not count, because the `e` before `book` is a letter.
 - Tests in `tests/` that need no database are listed too: collection imports the test files but does not run them.
 - `-m "not skip"` leaves out tests marked `@pytest.mark.skip`, also through a class or module `pytestmark`, so they cover no rule. `@pytest.mark.skipif` and `xfail` tests still count, and a `pytest.skip()` call inside a test body is invisible to the gate: the reviewer checks those.
-- `-m` also drops a `skip` marker that a `conftest.py` hook adds at collection, for example when `DATABASE_URL` is unset, and the CI `rules` job has no database. Skip a test by environment with `@pytest.mark.skipif` on the test instead, or the rules it covers show as uncovered.
+- `-m` also drops a `skip` marker that a `conftest.py` hook adds at collection, so a test skipped that way (for example when `TEST_DATABASE_URL` is unset) shows its rules as uncovered. A test that needs the database fails without it instead (rule 1 above); collection does not run it, so the CI `rules` job needs no database. Any other skip by environment goes on the test as `@pytest.mark.skipif`.
 
 `.gitignore` gets `.venv/`, `.coverage*`, `htmlcov/`, `mutants/`, the tool caches and `.env`; keep the gitleaks worktree allowlist in step.
 
