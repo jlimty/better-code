@@ -10,14 +10,14 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
 
 - ✅ **Graded**: passed all four test steps and has regression evals, in this agent.
 - 🧪 **Experimental**: passed the first two test steps, checked by an agent rather than a reviewer fluent in the language.
-- ⚠️ **Tested, falls short**: run through all four test steps in this agent, but it does not yet apply the whole contract (see "Models tested" below the table).
+- ⚠️ **Tested, falls short**: tested in this agent, but it does not yet apply the whole contract ("Models tested" below the table says which steps ran and what fell short).
 - ❓ **Untested**: should load (it uses the shared Agent Skills format), but nobody has run it in this agent yet.
 
 | Skill | For | Claude Code | Codex | Copilot | Antigravity | DeepSeek Harness |
 |---|---|:-:|:-:|:-:|:-:|:-:|
-| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ✅ | ❓ | ✅ | ✅ |
-| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | ✅ | ✅ | ❓ | ✅ | ✅ |
-| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ✅ | ❓ | ✅ | ✅ |
+| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ✅ | ⚠️ | ✅ | ✅ |
+| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | ✅ | ✅ | ⚠️ | ✅ | ✅ |
+| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ✅ | ⚠️ | ✅ | ✅ |
 | [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | 🧪 | ❓ | ❓ | ❓ | ❓ |
 | [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | 🧪 | ❓ | ❓ | ❓ | ❓ |
 
@@ -25,6 +25,10 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
 
 - **Claude Code:** Opus 5.5 at medium effort passes.
 - **Codex:** `gpt-6.2-sol` at medium effort passes. `gpt-6.1-terra` at high effort fell short: it set up the gates but skipped proving several of them, and named high-risk areas without a line or function.
+- **Copilot:** `auto`, which picked `mai-code-2-flash` for every run, falls short. Only the regression cases ran (steps 3 and 4, plus CI setup), twice, so steps 1 and 2 are still to do. In both rounds:
+  - the Go `AGENTS.md` cut the handoff rule to one line, without saying what each part must hold;
+  - the TypeScript feature-work high-risk list named areas without a file;
+  - one TypeScript project failed its own check command, which the agent had not run as written.
 - **Antigravity:** `gemini-4-neon-high` passes.
 - **DeepSeek Harness:** `deepseek-flash` at high effort passes.
 
@@ -34,7 +38,7 @@ A result holds for that model only. A new default model is a reason to rerun.
 
 - **Codex:** its sandbox blocks local ports, so tests that bind one cannot run there. They still run in CI. Python was tested with the sandbox's network access on, so the agent could install its own packages.
 - **Antigravity:** the `agy` command line ends a run when a command needs to leave its sandbox, as a database test does, so Python's step 2 and feature work were run in the Antigravity app, with a person approving each command.
-- **Copilot:** covers both Copilot CLI and VS Code.
+- **Copilot:** covers both Copilot CLI and VS Code. It was tested with Copilot CLI on Copilot Free, where `auto` is the only model, so no model could be pinned. Copilot CLI has no sandbox of its own, so the second round was wrapped in macOS `sandbox-exec`, with writes kept to the run's folder and the network on. The sandbox did not change the results.
 - **Experimental skills:** an experimental skill tells the user so when it is applied. It becomes graded once a reviewer fluent in the language runs all four test steps (see "How a skill is tested").
 - **Coming next:** C#, as an experimental skill.
 
