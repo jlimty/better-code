@@ -16,23 +16,24 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
 | Skill | For | Claude Code | Codex | Copilot | Antigravity | DeepSeek Harness |
 |---|---|:-:|:-:|:-:|:-:|:-:|
 | [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ✅ | ❓ | ✅ | ✅ |
-| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | ✅ | ❓ | ❓ | ❓ | ✅ |
+| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | ✅ | ✅ | ❓ | ✅ | ✅ |
 | [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ✅ | ❓ | ✅ | ✅ |
 | [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | 🧪 | ❓ | ❓ | ❓ | ❓ |
 | [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | 🧪 | ❓ | ❓ | ❓ | ❓ |
 
-**Models tested** for the ✅ and ⚠️ results above (Go and TypeScript unless noted):
+**Models tested** for the ✅ and ⚠️ results above:
 
-- **Claude Code:** Opus 5.5 at medium effort passes (Go, Python, TypeScript).
+- **Claude Code:** Opus 5.5 at medium effort passes.
 - **Codex:** `gpt-6.2-sol` at medium effort passes. `gpt-6.1-terra` at high effort fell short: it set up the gates but skipped proving several of them, and named high-risk areas without a line or function.
 - **Antigravity:** `gemini-4-neon-high` passes.
-- **DeepSeek Harness:** `deepseek-flash` at high effort passes (Go, Python, TypeScript).
+- **DeepSeek Harness:** `deepseek-flash` at high effort passes.
 
 A result holds for that model only. A new default model is a reason to rerun.
 
 **Notes**
 
-- **Codex:** its sandbox blocks local ports, so tests that bind one cannot run there. They still run in CI.
+- **Codex:** its sandbox blocks local ports, so tests that bind one cannot run there. They still run in CI. Python was tested with the sandbox's network access on, so the agent could install its own packages.
+- **Antigravity:** the `agy` command line ends a run when a command needs to leave its sandbox, as a database test does, so Python's step 2 and feature work were run in the Antigravity app, with a person approving each command.
 - **Copilot:** covers both Copilot CLI and VS Code.
 - **Experimental skills:** an experimental skill tells the user so when it is applied. It becomes graded once a reviewer fluent in the language runs all four test steps (see "How a skill is tested").
 - **Coming next:** C#, as an experimental skill.
