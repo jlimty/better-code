@@ -99,15 +99,16 @@ Every tool is built from source through the module proxy and checked against a g
 go get -tool golang.org/x/vuln/cmd/govulncheck@latest
 go tool govulncheck ./...
 
-# gitleaks and gremlins: their own modules under tools/ (run from the repo root)
+# golangci-lint, gitleaks and gremlins: their own modules under tools/ (run from the repo root)
 root=$(go list -m)
-mkdir -p tools/gitleaks tools/gremlins
+mkdir -p tools/golangci-lint tools/gitleaks tools/gremlins
+(cd tools/golangci-lint && go mod init "$root/tools/golangci-lint" && go get -tool github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest)
 (cd tools/gitleaks && go mod init "$root/tools/gitleaks" && go get -tool github.com/zricethezav/gitleaks/v8@latest)
 (cd tools/gremlins && go mod init "$root/tools/gremlins" && go get -tool github.com/go-gremlins/gremlins/cmd/gremlins@latest)
 go tool -modfile=tools/gitleaks/go.mod gitleaks version   # proves it builds
 ```
 
-golangci-lint is pinned the same way (its own `tools/` module), or by exact version in both the Makefile and the CI action.
+The Makefile runs every tool through `go tool` (for example `go tool -modfile=tools/golangci-lint/go.mod golangci-lint run ./...`), never a binary on PATH: a copy already installed on your machine makes `make check` pass there and fail on a clean checkout. For the same reason the CI lint job runs `make lint` rather than golangci-lint's own action, so CI and the Makefile use one pinned version.
 
 ## Makefile targets
 

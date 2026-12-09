@@ -6,10 +6,14 @@
 #   make eval-full  the same with the no-skill baseline arm, for new or changed graders
 #   make eval-gates make check on each with-skill project, in GitHub Actions (pushes a
 #                   short-lived eval/* branch; RESULT=<path> picks another eval result)
+#   make eval-muse  the same cases with Muse Code (`muse exec`, needs a Muse login);
+#                   MUSE_MODEL and MUSE_EFFORT pick the model, EVAL_RUNS and EVAL_CASE
+#                   work as for eval
+#   make eval-gates-muse  eval-gates for the projects of the last eval-muse run
 # Eval cases live in evals/<skill>/, outside the skill folders, so an installed
 # skill carries none of them. `claude plugin eval` wants them below the skill,
 # so eval-stage copies the skill and its cases into .eval-stage/ first.
-.PHONY: check sync eval eval-full eval-gates eval-stage
+.PHONY: check sync eval eval-full eval-gates eval-stage eval-muse eval-gates-muse
 
 check:
 	sh scripts/check-frontmatter.sh
@@ -68,3 +72,18 @@ eval-full: eval-stage
 
 eval-gates:
 	sh scripts/eval-gates.sh $(or $(RESULT),$(EVAL_RESULT))
+
+# Muse Code runs the same cases with scripts/muse-eval.sh, which grades them
+# with scripts/muse-grade.py (the same graders, Haiku judges) and lays the
+# workspaces out for eval-push.sh.
+MUSE_MODEL  ?= muse-wonder-1.0
+MUSE_EFFORT ?= medium
+MUSE_RESULT = $(EVAL_CASES)/results/muse-latest
+
+eval-muse:
+	rm -rf $(MUSE_RESULT)
+	MUSE_MODEL=$(MUSE_MODEL) MUSE_EFFORT=$(MUSE_EFFORT) EVAL_RUNS=$(EVAL_RUNS) EVAL_CASE='$(EVAL_CASE)' \
+		sh scripts/muse-eval.sh $(EVAL_SKILL) $(MUSE_RESULT)
+
+eval-gates-muse:
+	sh scripts/eval-push.sh $(or $(RESULT),$(MUSE_RESULT))

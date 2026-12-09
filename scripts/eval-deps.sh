@@ -9,6 +9,8 @@
 # so the step can report what it changed. In order:
 #   1. runs the project's own bootstrap script, if exactly one file is
 #      scripts/*bootstrap*.sh or a scripts/*.sh that runs `go get -tool`;
+#      with no such script, runs `make <target>` if exactly one Makefile
+#      target's recipe runs `go get -tool` (a `tools` or `deps` target);
 #   2. runs `go mod tidy` in the root module and in each tools/*/ module;
 #   3. for a Python project (pyproject.toml), runs `uv lock` unless uv.lock
 #      exists and `uv lock --check` says it is current (an offline sandbox
@@ -51,6 +53,19 @@ done
 if [ "$n" -eq 1 ]; then
   echo "eval-deps: running${boots}"
   sh $boots
+elif [ -f Makefile ]; then
+  # Some agents put the bootstrap in the Makefile instead (`make tools`).
+  targets=$(awk '
+    /^[A-Za-z0-9_.\/-]+[ \t]*:([^=]|$)/ { t = $0; sub(/[ \t]*:.*/, "", t); next }
+    /^\t/ && t != "" && /go get -tool/ { print t; t = "" ; next }
+    !/^\t/ { t = "" }
+  ' Makefile | sort -u)
+  nt=$(printf '%s' "$targets" | grep -c . || true)
+  [ "$nt" -le 1 ] || die "more than one Makefile target runs go get -tool: $(echo $targets)"
+  if [ "$nt" -eq 1 ]; then
+    echo "eval-deps: running make $targets"
+    make "$targets"
+  fi
 fi
 
 if [ -f go.mod ]; then
@@ -95,8 +110,8 @@ fi
 
 if [ -f Makefile ]; then
   for m in $(grep -o 'modfile=tools/[^ ]*/go.mod' Makefile | sed 's/^modfile=//' | sort -u); do
-    [ -f "$m" ] || die "Makefile names $m, which does not exist and no bootstrap script created it"
-    grep -qE '^tool[[:space:](]' "$m" || die "Makefile names $m, which pins no tool (no tool directive) and no bootstrap script added one"
+    [ -f "$m" ] || die "Makefile names $m, which does not exist and no bootstrap script or target created it"
+    grep -qE '^tool[[:space:](]' "$m" || die "Makefile names $m, which pins no tool (no tool directive) and no bootstrap script or target added one"
   done
 fi
 

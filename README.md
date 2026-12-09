@@ -13,13 +13,13 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
 - ⚠️ **Tested, falls short**: tested in this agent, but it does not yet apply the whole contract ("Models tested" below the table says which steps ran and what fell short).
 - ❓ **Untested**: should load (it uses the shared Agent Skills format), but nobody has run it in this agent yet.
 
-| Skill | For | Claude Code | Codex | Copilot | Antigravity | DeepSeek Harness |
-|---|---|:-:|:-:|:-:|:-:|:-:|
-| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ✅ | ⚠️ | ✅ | ✅ |
-| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | ✅ | ✅ | ⚠️ | ✅ | ✅ |
-| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ✅ | ⚠️ | ✅ | ✅ |
-| [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | 🧪 | ❓ | ❓ | ❓ | ❓ |
-| [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | 🧪 | ❓ | ❓ | ❓ | ❓ |
+| Skill | For | Claude Code | Codex | Copilot | Antigravity | DeepSeek Harness | Muse Code |
+|---|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ✅ | ⚠️ | ✅ | ✅ | ⚠️ |
+| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | ✅ | ✅ | ⚠️ | ✅ | ✅ | ⚠️ |
+| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ✅ | ⚠️ | ✅ | ✅ | ⚠️ |
+| [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | 🧪 | ❓ | ❓ | ❓ | ❓ | ❓ |
+| [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | 🧪 | ❓ | ❓ | ❓ | ❓ | ❓ |
 
 **Models tested** for the ✅ and ⚠️ results above:
 
@@ -31,6 +31,10 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
   - one TypeScript project failed its own check command, which the agent had not run as written.
 - **Antigravity:** `gemini-4-neon-high` passes.
 - **DeepSeek Harness:** `deepseek-flash` at high effort passes.
+- **Muse Code:** `muse-wonder-1.0` at medium effort falls short. Only the regression cases ran (steps 3 and 4, plus CI setup), so steps 1 and 2 are still to do.
+  - Every run that starts from a repository passed: ci-setup, existing-repo and feature-work, in all three languages (10 runs).
+  - On the plain prompt it often builds the project without the skill. The new project passed 4 of 8 runs in Go, 1 of 4 in Python and 3 of 4 in TypeScript. Of the 8 misses, 6 never opened the skill or read only the top of `SKILL.md`. The other 2 missed one grader each: a critical-package coverage bar no stricter than the total, and a final report that called `typecheck` passing without saying what showed it.
+  - `muse-ember-1.1` and `muse-spark-1.3` at medium effort fall further short (Go only). On the new project ember passed 1 of 4 runs and spark none: spark read the skill twice and built a plain project anyway, offering the gates as an extra.
 
 A result holds for that model only. A new default model is a reason to rerun.
 
@@ -38,6 +42,7 @@ A result holds for that model only. A new default model is a reason to rerun.
 
 - **Codex:** its sandbox blocks local ports, so tests that bind one cannot run there. They still run in CI. Python was tested with the sandbox's network access on, so the agent could install its own packages.
 - **Antigravity:** the `agy` command line ends a run when a command needs to leave its sandbox, as a database test does, so Python's step 2 and feature work were run in the Antigravity app, with a person approving each command.
+- **Muse Code:** its sandbox blocks local ports, like Codex's, and PostgreSQL, so tests that need either run only in CI. With the current skills, the only gate failures in CI were tests the agents had named as not run: a Python concurrency test against PostgreSQL, and a TypeScript coverage bar. Its default network mode reaches package registries, so unlike the Claude runs the agent can download dependencies. It reads a project's `.agents/skills/` only once the workspace is trusted.
 - **Copilot:** covers both Copilot CLI and VS Code. It was tested with Copilot CLI on Copilot Free, where `auto` is the only model, so no model could be pinned. Copilot CLI has no sandbox of its own, so the second round was wrapped in macOS `sandbox-exec`, with writes kept to the run's folder and the network on. The sandbox did not change the results.
 - **Experimental skills:** an experimental skill tells the user so when it is applied. It becomes graded once a reviewer fluent in the language runs all four test steps (see "How a skill is tested").
 - **Coming next:** C#, as an experimental skill.
@@ -82,6 +87,7 @@ git clone https://github.com/jlimty/better-code.git ~/GitHub/better-code
 | Gemini CLI | `~/.gemini/skills/` or `~/.agents/skills/` | `.gemini/skills/` or `.agents/skills/` |
 | Antigravity | `~/.gemini/config/skills/` | `.agents/skills/` |
 | DeepSeek Harness | `~/.dsh/skills/` or `~/.agents/skills/` | `.dsh/skills/` or `.agents/skills/` |
+| Muse Code | `~/.agents/skills/` (it also reads `~/.claude/skills/` and `~/.codex/skills/`) | `.agents/skills/`, once the workspace is trusted |
 
 `.agents/skills/` in a project is read by every tool above except Claude Code and VS Code, so one project folder plus a `.claude/skills/` link covers most teams. These paths come from each tool's documentation in December 2026; for a tool not listed (Cursor, for one), check its documentation for the folder it reads.
 
@@ -147,11 +153,22 @@ make eval-gates
 
 - `make eval` copies the skill and its cases into `.eval-stage/` (the eval tool wants the cases below the skill) and runs the Go cases with `claude plugin eval`, once each and with the skill only. Set `EVAL_SKILL=skills/better-code-python` (or another skill) for that skill's cases, and pass the same value to `make eval-gates`. `EVAL_CASE=ci-setup` runs one case; `EVAL_RUNS=3` repeats each case. Runs use Opus 5.5 (`EVAL_MODEL`) at medium effort (`EVAL_EFFORT`), whatever your own Claude Code default is.
 - `make eval-full` adds the no-skill baseline arm. Run it when you add or change a grader: a grader counts only once it has been seen failing, on the baseline or on a planted bad output.
-- `make eval-gates` runs the check command on each project the agent built with the skill, in GitHub Actions with a PostgreSQL service. The eval sandbox has no network and no git, so gates cannot pass there. It copies the projects to a short-lived `eval/<timestamp>` branch, fills in what the sandbox kept the agent from doing (lockfiles, formatting) and says which projects needed it, then prints a table and deletes the branch.
+- `make eval-gates` runs the check command on each project the agent built with the skill, in GitHub Actions with a PostgreSQL service. The eval sandbox has no network and no git, so gates cannot pass there. It copies the projects to a short-lived `eval/<timestamp>` branch, fills in what the sandbox kept the agent from doing (lockfiles, formatting, Go tool pins through the project's own bootstrap script or `go get -tool` Makefile target) and says which projects needed it, then prints a table and deletes the branch.
 
 The eval sandbox is offline. Each Python and TypeScript case seeds a package cache first (`evals/better-code-python/seed-uv-cache.sh`, `evals/better-code-typescript/seed-npm-cache.sh`) so the agent can install the dev tools the skill names and run its own gates. A gate failure that the agent could not have seen in the sandbox (for example one that needs Docker or PostgreSQL) is still a real finding.
 
 You need `jq`, and `gh` logged in with push access to this repository and the `workflow` scope (`make eval-gates` pushes a workflow file). Runs use your Claude login. Neither target runs in CI or in `make check`.
 
-The evals run in Claude Code only. On another agent, check a change by hand: install the skill, give the agent a case's prompt in a copy of its fixture, and compare the result with the case's graders.
+The same cases run in Muse Code:
+
+```sh
+make eval-muse
+make eval-gates-muse
+```
+
+- `make eval-muse` runs each case with `muse exec` (`scripts/muse-eval.sh`) and grades it with `scripts/muse-grade.py`: the same graders, with three Haiku votes for each judged one. Runs use `muse-wonder-1.0` (`MUSE_MODEL`) at medium effort (`MUSE_EFFORT`); `EVAL_SKILL`, `EVAL_CASE` and `EVAL_RUNS` work as for `make eval`. The skill goes in each workspace's `.agents/skills/`, and your own skills and rules from `~/.claude` and `~/.codex` are left out. A skill counts as loaded when Muse reads it with its `read_skill` tool or opens `SKILL.md` itself. Results go to `evals/<skill>/results/muse-latest/`. You need a Muse login (`muse login`, or a key stored with `muse auth set --api-key-stdin`).
+- Muse's sandbox stays on, but its default network mode reaches package registries, so the agent can download dependencies and the cases skip their cache-seeding step. Its sandbox blocks listening ports, like Codex's.
+- `make eval-gates-muse` is `make eval-gates` for those projects.
+
+On another agent, check a change by hand: install the skill, give the agent a case's prompt in a copy of its fixture, and compare the result with the case's graders.
 
