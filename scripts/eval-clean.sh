@@ -15,7 +15,7 @@
 # the run's temp folder (<kept>/sealed/tmp), and from the workspace the
 # dependencies the agent installed and tool caches (node_modules, .venv,
 # __pycache__, .mypy_cache, .ruff_cache, .pytest_cache): the gate check in CI
-# installs its own, as scripts/muse-eval.sh assumes for Muse runs.
+# installs its own, as scripts/eval-agent.sh assumes for its runs.
 #
 # Kept: the rest of the workspace (home/cwd, which scripts/eval-collect.sh
 # copies for the gate check), the trace and the rest of <kept>/out, and

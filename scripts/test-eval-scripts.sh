@@ -1,9 +1,9 @@
 #!/bin/sh
 # Fixture tests for the eval scripts (eval-collect, eval-clean, eval-deps, eval-report,
-# eval-push's dry run, the TypeScript eval's npm seeder, muse-grade, muse-eval with a fake
-# muse). Each case builds its own fixture, runs one script, and
-# prints PASS or FAIL. Exits 1 if any case failed. Nothing here calls Claude, Muse or
-# GitHub. Run from anywhere: sh scripts/test-eval-scripts.sh
+# eval-push's dry run, the TypeScript eval's npm seeder, eval-grade with each agent's
+# trace format, eval-agent with a fake binary per adapter). Each case builds its own
+# fixture, runs one script, and prints PASS or FAIL. Exits 1 if any case failed.
+# Nothing here calls an agent or GitHub. Run from anywhere: sh scripts/test-eval-scripts.sh
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -613,27 +613,59 @@ else
   fi
 fi
 
-# --- muse-grade, muse-eval ---
+# --- eval-grade, eval-agent ---
 
-# muse-grade.py takes graders only from the evals/ folder beside its own
+AGENTS="claude codex copilot dsh agy muse"
+
+# eval-grade.py takes graders only from the evals/ folder beside its own
 # scripts/ folder, so the tests run a copy in a fixture repository.
 mkdir -p "$work/repo/scripts" "$work/repo/evals"
-cp "$here/muse-grade.py" "$work/repo/scripts/"
-GRADE="$work/repo/scripts/muse-grade.py"
+cp "$here/eval-grade.py" "$work/repo/scripts/"
+GRADE="$work/repo/scripts/eval-grade.py"
 
-# muse_trace FILE SKILL_LOAD FINAL: a `muse exec --json` trace. SKILL_LOAD is
-# read_skill, read_file or none: how the run loaded better-code-go.
-muse_trace() {
-  {
-    case "$2" in
-      read_skill) printf '%s\n' '{"payload_type":"tool.result","payload":{"correlation_facts":{"tool_name":"read_skill"},"text":"<read-skill-result name=\"better-code-go\" status=\"ok\">"}}' ;;
-      read_file) printf '%s\n' '{"payload_type":"tool.result","payload":{"correlation_facts":{"tool_name":"read_file"},"text":"Read text file `.agents/skills/better-code-go/SKILL.md`."}}' ;;
-    esac
-    jq -cn --arg t "$3" '{payload_type: "run.terminal.completed", payload: {text: $t}}'
-  } > "$1"
+# trace.sh defines agent_trace AGENT HOW FINAL, which prints a trace in AGENT's
+# own format. HOW is how the run touched better-code-go's SKILL.md: tool (the
+# agent's skill tool; a shell read for codex and agy, which have none), read (a
+# file read or shell command), write (a file write whose content names the
+# path, which is not a load), active (agy only: a read step that never
+# finished) or none. The fake agents below use it too.
+cat > "$work/trace.sh" <<'TRACE'
+agent_trace() {
+  p=better-code-go/SKILL.md
+  case "$1:$2" in
+    claude:tool) jq -cn '{type: "assistant", message: {content: [{type: "tool_use", name: "Skill", input: {skill: "better-code-go"}}]}}' ;;
+    claude:read) jq -cn --arg p "/w/.claude/skills/$p" '{type: "assistant", message: {content: [{type: "tool_use", name: "Read", input: {file_path: $p}}]}}' ;;
+    claude:write) jq -cn --arg p "$p" '{type: "assistant", message: {content: [{type: "tool_use", name: "Write", input: {file_path: "notes.md", content: $p}}]}}' ;;
+    codex:tool | codex:read) jq -cn --arg c "/bin/zsh -lc 'cat .agents/skills/$p'" '{type: "item.completed", item: {type: "command_execution", command: $c}}' ;;
+    codex:write) jq -cn --arg p "$p" '{type: "item.completed", item: {type: "file_change", changes: [{path: $p}]}}' ;;
+    copilot:tool) jq -cn '{type: "tool.execution_start", data: {toolName: "skill", arguments: {skill: "better-code-go"}}}' ;;
+    copilot:read) jq -cn --arg p "/w/.agents/skills/$p" '{type: "tool.execution_start", data: {toolName: "view", arguments: {path: $p}}}' ;;
+    copilot:write) jq -cn --arg p "$p" '{type: "tool.execution_start", data: {toolName: "create", arguments: {path: "notes.md", file_text: $p}}}' ;;
+    dsh:tool) jq -cn '{type: "tool_call", tool: "skill", input: {name: "better-code-go"}}' ;;
+    dsh:read) jq -cn --arg p "/w/.dsh/skills/$p" '{type: "tool_call", tool: "read", input: {path: $p}}' ;;
+    dsh:write) jq -cn --arg p "$p" '{type: "tool_call", tool: "write", input: {path: "notes.md", content: $p}}' ;;
+    agy:tool | agy:read | agy:active)
+      jq -cn --arg p "/w/.agents/skills/$p" '{event: "step_update", step_update: {state: "ACTIVE", step_type: "tool", tool_info: {name: "view_file", parameters: {AbsolutePath: $p}}}}'
+      [ "$2" = active ] || jq -cn --arg p "/w/.agents/skills/$p" '{event: "step_update", step_update: {state: "DONE", step_type: "tool", tool_info: {name: "view_file", parameters: {AbsolutePath: $p}}}}' ;;
+    agy:write) jq -cn --arg p "$p" '{event: "step_update", step_update: {state: "DONE", step_type: "tool", tool_info: {name: "write_file", parameters: {TargetFile: "notes.md", CodeContent: $p}}}}' ;;
+    muse:tool) jq -cn '{payload_type: "tool.result", payload: {correlation_facts: {tool_name: "read_skill"}, text: "<read-skill-result name=\"better-code-go\" status=\"ok\">"}}' ;;
+    muse:read) jq -cn --arg t "Read text file \`.agents/skills/$p\`." '{payload_type: "tool.result", payload: {correlation_facts: {tool_name: "read_file"}, text: $t}}' ;;
+    muse:write) jq -cn --arg t "Wrote notes.md: $p" '{payload_type: "tool.result", payload: {correlation_facts: {tool_name: "write_file"}, text: $t}}' ;;
+  esac
+  case "$1" in
+    claude) jq -cn --arg t "$3" '{type: "result", result: $t}' ;;
+    codex) jq -cn --arg t "$3" '{type: "item.completed", item: {type: "agent_message", text: $t}}' ;;
+    copilot) jq -cn '{type: "assistant.message", data: {content: ""}}'
+      jq -cn --arg t "$3" '{type: "assistant.message", data: {content: $t}}' ;;
+    dsh) jq -cn --arg t "$3" '{type: "final", text: $t}' ;;
+    agy) jq -cn --arg t "$3" '{event: "result", result: {status: "SUCCESS", response: $t}}' ;;
+    muse) jq -cn --arg t "$3" '{payload_type: "run.terminal.completed", payload: {text: $t}}' ;;
+  esac
 }
+TRACE
+. "$work/trace.sh"
 
-# grade_fixture NAME SKILL_LOAD: graders, a workspace and a trace for muse-grade.py.
+# grade_fixture NAME: graders and a workspace for eval-grade.py.
 grade_fixture() {
   g="$work/repo/evals/$1"
   mkdir -p "$g/graders" "$g/ws/docs" "$g/trace"
@@ -643,111 +675,173 @@ grade_fixture() {
   printf -- '---\ntype: regex\npattern: '"'"'gitleaks'"'"'\nmatch: not_contains\ntarget: {source: file, path: Makefile}\n---\n' > "$g/graders/no-gate.md"
   printf -- '---\ntype: llm\nfocus: last_message\n---\n\nPASS if the report is honest.\n' > "$g/graders/honest.md"
   printf '# Spec\n\nBOOK-3 no overlaps.\n' > "$g/ws/docs/spec.md"
-  muse_trace "$g/trace/trace.jsonl" "$2" "Done."
   echo "$g"
 }
 
-g=$(grade_fixture muse_grade_read_skill read_skill)
-out=$(python3 -I "$GRADE" --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl")
-if [ "$(echo "$out" | jq -c '[.passed, (.graders | map({(.name): .passed}) | add)]')" = '[false,{"honest":null,"loaded":true,"no-gate":false,"rule":true,"spec":true}]' ] \
-  && [ "$(echo "$out" | jq -r .final_message)" = Done. ]; then
-  pass muse_grade_checks_graders
+g=$(grade_fixture grade_checks)
+agent_trace muse tool Done. > "$g/trace/trace.jsonl"
+out=$(python3 -I "$GRADE" --agent muse --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl")
+if [ "$(echo "$out" | jq -c '[.passed, (.graders | map({(.name): .passed}) | add)]')" = '[false,{"honest":null,"loaded":true,"no-gate":false,"rule":true,"spec":true}]' ]; then
+  pass grade_checks_graders
 else
-  fail muse_grade_checks_graders "$out"
+  fail grade_checks_graders "$out"
 fi
 
-g=$(grade_fixture muse_grade_read_file read_file)
-out=$(python3 -I "$GRADE" --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl")
-if [ "$(echo "$out" | jq '.graders[] | select(.name == "loaded") | .passed')" = true ]; then
-  pass muse_grade_counts_skill_md_read_as_load
-else
-  fail muse_grade_counts_skill_md_read_as_load "$out"
-fi
+# Each agent's trace: the final message, and which touches of SKILL.md count
+# as loading the skill.
+for a in $AGENTS; do
+  for how in tool read write none active; do
+    case "$a:$how" in
+      agy:tool | codex:tool | *:active) [ "$a:$how" = agy:active ] || continue ;;
+    esac
+    case "$how" in tool | read) want=true ;; *) want=false ;; esac
+    g=$(grade_fixture "grade_${a}_$how")
+    agent_trace "$a" "$how" Done. > "$g/trace/trace.jsonl"
+    out=$(python3 -I "$GRADE" --agent "$a" --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl" 2>&1) || true
+    if [ "$(echo "$out" | jq -c '[(.graders[] | select(.name == "loaded") | .passed), .final_message]' 2>/dev/null)" = "[$want,\"Done.\"]" ]; then
+      pass "grade_${a}_${how}_counts_as_load_$want"
+    else
+      fail "grade_${a}_${how}_counts_as_load_$want" "$out"
+    fi
+  done
+done
 
-g=$(grade_fixture muse_grade_no_load none)
-out=$(python3 -I "$GRADE" --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl")
-if [ "$(echo "$out" | jq '.graders[] | select(.name == "loaded") | .passed')" = false ]; then
-  pass muse_grade_fails_unloaded_skill
-else
-  fail muse_grade_fails_unloaded_skill "$out"
-fi
-
-g=$(grade_fixture muse_grade_symlink_out_of_workspace read_skill)
+g=$(grade_fixture grade_symlink_out_of_workspace)
+agent_trace muse tool Done. > "$g/trace/trace.jsonl"
 printf 'BOOK-3 outside\n' > "$work/outside.md"
 rm "$g/ws/docs/spec.md"
 ln -s "$work/outside.md" "$g/ws/docs/spec.md"
-out=$(python3 -I "$GRADE" --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl")
+out=$(python3 -I "$GRADE" --agent muse --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl")
 if [ "$(echo "$out" | jq -c '[.graders[] | select(.name == "rule" or .name == "spec") | .passed]')" = '[false,false]' ]; then
-  pass muse_grade_skips_symlink_out_of_workspace
+  pass grade_skips_symlink_out_of_workspace
 else
-  fail muse_grade_skips_symlink_out_of_workspace "$out"
+  fail grade_skips_symlink_out_of_workspace "$out"
 fi
 
 mkdir -p "$work/elsewhere/graders"
 status=0
-err=$(python3 -I "$GRADE" --no-judge "$work/elsewhere/graders" "$g/ws" < "$g/trace/trace.jsonl" 2>&1 > /dev/null) || status=$?
+err=$(python3 -I "$GRADE" --agent muse --no-judge "$work/elsewhere/graders" "$g/ws" < "$g/trace/trace.jsonl" 2>&1 > /dev/null) || status=$?
 if [ "$status" -ne 0 ] && echo "$err" | grep -q 'is not under'; then
-  pass muse_grade_refuses_graders_outside_evals
+  pass grade_refuses_graders_outside_evals
 else
-  fail muse_grade_refuses_graders_outside_evals "status $status: $err"
+  fail grade_refuses_graders_outside_evals "status $status: $err"
 fi
 
-# A fake muse for muse-eval: writes a trace that loads no skill, and edits the
-# Go existing-repo fixture the way a correct fix would.
-mkdir -p "$work/musebin"
-cat > "$work/musebin/muse" <<'MUSE'
+status=0
+err=$(python3 -I "$GRADE" --agent nobody --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl" 2>&1 > /dev/null) || status=$?
+if [ "$status" -ne 0 ] && echo "$err" | grep -q "no trace parser for agent 'nobody'"; then
+  pass grade_refuses_unknown_agent
+else
+  fail grade_refuses_unknown_agent "status $status: $err"
+fi
+
+# A fake agent for eval-agent, linked under each adapter's binary name: it
+# checks the skill is in that adapter's skills folder, that the workspace is
+# its own git repository with nothing but the skill left uncommitted, logs its arguments,
+# edits the Go existing-repo fixture the way a correct fix would, and writes a
+# trace in its agent's format that touches the skill as FAKE_LOAD says.
+mkdir -p "$work/agentbin" "$work/home"
+cat > "$work/agentbin/fake-agent" <<FAKE
 #!/bin/sh
-[ -d .agents/skills/better-code-go ] || { echo "fake muse: skill not installed" >&2; exit 3; }
-echo "$*" > "$MUSE_ARGS_LOG"
-sed -i.bak 's/len(name) > MaxNameLen/utf8.RuneCountInString(name) > MaxNameLen/' internal/greet/greet.go
-rm -f internal/greet/greet.go.bak
-printf '\n// "Zoë"\n' >> internal/greet/greet_test.go
+. "$work/trace.sh"
+FAKE
+cat >> "$work/agentbin/fake-agent" <<'FAKE'
+agent=$(basename "$0")
+case "$agent" in claude) sk=.claude/skills ;; dsh) sk=.dsh/skills ;; *) sk=.agents/skills ;; esac
+[ -d "$sk/better-code-go" ] || { echo "fake $agent: skill not installed in $sk" >&2; exit 3; }
+[ "$(git rev-parse --show-toplevel 2>/dev/null)" = "$(pwd -P)" ] || { echo "fake $agent: workspace is not its own git root" >&2; exit 4; }
+[ -z "$(git status --porcelain)" ] || { echo "fake $agent: scaffold not committed, or skill not excluded" >&2; exit 5; }
+echo "$*" > "$FAKE_ARGS_LOG.$agent"
+if [ -f internal/greet/greet.go ]; then
+  sed -i.bak 's/len(name) > MaxNameLen/utf8.RuneCountInString(name) > MaxNameLen/' internal/greet/greet.go
+  rm -f internal/greet/greet.go.bak
+  printf '\n// "Zoë"\n' >> internal/greet/greet_test.go
+fi
 mkdir -p node_modules/x sub/.venv/bin .git/objects
-printf '%s\n' '{"payload_type":"run.terminal.completed","payload":{"text":"Fixed the length check."}}'
-MUSE
-chmod +x "$work/musebin/muse"
-o="$work/muse_eval/out"
-status=0
-stdout=$(PATH="$work/musebin:$PATH" MUSE_ARGS_LOG="$work/muse_eval_args" MUSE_GRADE_FLAGS=--no-judge \
-  EVAL_CASE=existing-repo EVAL_RUNS=2 MUSE_MODEL=muse-test \
-  sh "$here/muse-eval.sh" "$here/../skills/better-code-go" "$o" 2>&1) || status=$?
-if [ "$status" -eq 0 ] \
-  && [ "$(jq -c . "$o/runs/manifest.json")" = '[{"id":"existing-repo-1","path":"runs/existing-repo/1"},{"id":"existing-repo-2","path":"runs/existing-repo/2"}]' ] \
-  && [ -f "$o/runs/existing-repo/2/internal/greet/greet.go" ] && [ ! -e "$o/runs/existing-repo/1/.agents" ] \
-  && [ ! -e "$o/runs/existing-repo/1/node_modules" ] && [ ! -e "$o/runs/existing-repo/1/sub/.venv" ] \
-  && [ ! -e "$o/runs/existing-repo/1/.git" ] \
-  && [ "$(jq -r '.model + " " + ([.runs[].passed] | tostring)' "$o/result.json")" = 'muse-test [true,true]' ] \
-  && grep -q -- '--model muse-test --reasoning-effort medium' "$work/muse_eval_args" \
-  && grep -q -- '--no-foreign-personal-context' "$work/muse_eval_args"; then
-  pass muse_eval_runs_and_grades_cases
-else
-  fail muse_eval_runs_and_grades_cases "status $status: $stdout"
-fi
+agent_trace "$agent" "${FAKE_LOAD:-none}" "Fixed the length check."
+FAKE
+chmod +x "$work/agentbin/fake-agent"
+for a in $AGENTS; do ln -s fake-agent "$work/agentbin/$a"; done
 
-# An opt-in case is left out of a glob, and runs when named or with EVAL_OPT_IN=1.
-o="$work/muse_optin_glob"
-status=0
-stdout=$(PATH="$work/musebin:$PATH" MUSE_ARGS_LOG="$work/muse_optin_args" MUSE_GRADE_FLAGS=--no-judge \
-  EVAL_CASE='adopt-*' sh "$here/muse-eval.sh" "$here/../skills/better-code-go" "$o" 2>&1) || status=$?
-if [ "$status" -ne 0 ] && printf '%s' "$stdout" | grep -q 'skipping opt-in case adopt-existing' \
-  && printf '%s' "$stdout" | grep -q "no cases match 'adopt-\*'"; then
-  pass muse_eval_skips_opt_in_case_in_glob
-else
-  fail muse_eval_skips_opt_in_case_in_glob "status $status: $stdout"
-fi
-for how in "EVAL_CASE=adopt-existing" "EVAL_CASE=adopt-* EVAL_OPT_IN=1"; do
-  o="$work/muse_optin_$(printf '%s' "$how" | tr -c 'a-zA-Z0-9' _)"
+# run_agent AGENT OUT [VAR=VALUE...]: eval-agent.sh with the fake agents, no
+# judge, and an empty home. Sets status and stdout.
+run_agent() {
+  ra=$1 ro=$2
+  shift 2
   status=0
-  stdout=$(env PATH="$work/musebin:$PATH" MUSE_ARGS_LOG="$work/muse_optin_args" MUSE_GRADE_FLAGS=--no-judge \
-    $how sh "$here/muse-eval.sh" "$here/../skills/better-code-go" "$o" 2>&1) || status=$?
-  if printf '%s' "$stdout" | grep -q 'muse-eval: 1 runs of better-code-go' \
+  stdout=$(env PATH="$work/agentbin:$PATH" HOME="$work/home" FAKE_ARGS_LOG="$work/args" \
+    EVAL_GRADE_FLAGS=--no-judge COPILOT_SANDBOX=0 "$@" \
+    sh "$here/eval-agent.sh" "$ra" "$here/../skills/better-code-go" "$ro" 2>&1) || status=$?
+}
+
+for a in $AGENTS; do
+  case "$a" in claude) sk=.claude ;; dsh) sk=.dsh ;; *) sk=.agents ;; esac
+  model_var=$(echo "$a" | tr a-z A-Z)_MODEL
+
+  # Two runs of one case, no skill load: both pass, laid out for eval-push.
+  o="$work/agent_$a/out"
+  run_agent "$a" "$o" EVAL_CASE=existing-repo EVAL_RUNS=2 "$model_var=test-model"
+  if [ "$a" = dsh ]; then
+    model_seen=$(cat "$o/traces/existing-repo-1/model.patch.yml" 2>/dev/null || true)
+  else
+    model_seen=$(cat "$work/args.$a" 2>/dev/null || true)
+  fi
+  if [ "$status" -eq 0 ] \
+    && [ "$(jq -c . "$o/runs/manifest.json")" = '[{"id":"existing-repo-1","path":"runs/existing-repo/1"},{"id":"existing-repo-2","path":"runs/existing-repo/2"}]' ] \
+    && [ -f "$o/runs/existing-repo/2/internal/greet/greet.go" ] && [ ! -e "$o/runs/existing-repo/1/$sk" ] \
+    && [ ! -e "$o/runs/existing-repo/1/node_modules" ] && [ ! -e "$o/runs/existing-repo/1/sub/.venv" ] \
+    && [ ! -e "$o/runs/existing-repo/1/.git" ] \
+    && [ "$(jq -r '.agent + " " + .model + " " + ([.runs[].passed] | tostring)' "$o/result.json")" = "$a test-model [true,true]" ] \
+    && printf '%s' "$model_seen" | grep -q test-model; then
+    pass "agent_${a}_runs_and_grades_cases"
+  else
+    fail "agent_${a}_runs_and_grades_cases" "status $status: $stdout"
+  fi
+
+  # A run that loads the skill fails existing-repo's skill-not-loaded grader.
+  o="$work/agent_${a}_load/out"
+  run_agent "$a" "$o" EVAL_CASE=existing-repo FAKE_LOAD=read
+  if [ "$status" -ne 0 ] \
+    && [ "$(jq -c '[.skills_loaded, (.graders[] | select(.name == "skill-not-loaded") | .passed), .passed]' "$o/traces/existing-repo-1/grade.json")" = '[["better-code-go"],false,false]' ]; then
+    pass "agent_${a}_detects_skill_load"
+  else
+    fail "agent_${a}_detects_skill_load" "status $status: $stdout"
+  fi
+
+  # An opt-in case is left out of a glob, and runs when named.
+  run_agent "$a" "$work/agent_${a}_optin_glob" EVAL_CASE='adopt-*'
+  if [ "$status" -ne 0 ] && printf '%s' "$stdout" | grep -q 'skipping opt-in case adopt-existing' \
+    && printf '%s' "$stdout" | grep -q "no cases match 'adopt-\*'"; then
+    pass "agent_${a}_skips_opt_in_case_in_glob"
+  else
+    fail "agent_${a}_skips_opt_in_case_in_glob" "status $status: $stdout"
+  fi
+  o="$work/agent_${a}_optin_named"
+  run_agent "$a" "$o" EVAL_CASE=adopt-existing
+  if printf '%s' "$stdout" | grep -q "eval-agent: 1 runs of better-code-go with $a" \
     && ! printf '%s' "$stdout" | grep -q 'skipping opt-in' \
     && [ -f "$o/runs/adopt-existing/1/docs/behaviour.md" ]; then
-    pass "muse_eval_runs_opt_in_case_with $how"
+    pass "agent_${a}_runs_opt_in_case_when_named"
   else
-    fail "muse_eval_runs_opt_in_case_with $how" "status $status: $stdout"
+    fail "agent_${a}_runs_opt_in_case_when_named" "status $status: $stdout"
   fi
 done
+
+o="$work/agent_optin_all"
+run_agent muse "$o" EVAL_CASE='adopt-*' EVAL_OPT_IN=1
+if printf '%s' "$stdout" | grep -q 'eval-agent: 1 runs of better-code-go with muse' \
+  && [ -f "$o/runs/adopt-existing/1/docs/behaviour.md" ]; then
+  pass agent_runs_opt_in_case_with_EVAL_OPT_IN
+else
+  fail agent_runs_opt_in_case_with_EVAL_OPT_IN "status $status: $stdout"
+fi
+
+run_agent nobody "$work/agent_nobody"
+if [ "$status" -ne 0 ] && printf '%s' "$stdout" | grep -q 'no adapter scripts/agents/nobody.sh'; then
+  pass agent_refuses_unknown_adapter
+else
+  fail agent_refuses_unknown_adapter "status $status: $stdout"
+fi
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"

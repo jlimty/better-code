@@ -1,0 +1,159 @@
+#!/bin/sh
+# Runs a skill's eval cases with one coding agent and grades them with
+# scripts/eval-grade.py: the same cases, the same graders and the same layout
+# for every agent. `make eval` (`claude plugin eval`) stays the main Claude Code
+# run; the claude adapter runs Claude Code this way too, for a like-for-like
+# comparison with the other agents.
+#
+#   sh scripts/eval-agent.sh AGENT SKILL_DIR OUT_DIR
+#
+# AGENT is an adapter in scripts/agents/ (claude, codex, copilot, dsh, agy,
+# muse). Each adapter defines its project skills folder, how to launch the
+# agent headless in the workspace (model and effort from its own env vars, for
+# example CODEX_MODEL and CODEX_EFFORT) and which trace parser in eval-grade.py
+# reads its output. What is shared lives here:
+#
+# - Case selection. EVAL_CASE is a shell glob over case names (default *),
+#   EVAL_RUNS repeats each case (1), EVAL_JOBS runs that many at once (4). A
+#   case with an opt-in file runs only when EVAL_CASE names it exactly or
+#   EVAL_OPT_IN=1, so a new case does not change what earlier results rest on.
+# - Workspaces. For case C, run i, the agent works in OUT_DIR/runs/C/i, a git
+#   repository of its own with the scaffold committed, set up by the case's scaffold without its offline cache-seeding line: these agents
+#   run with their sandbox's own network mode, which reaches package
+#   registries. The skill is copied into the adapter's skills folder there, and
+#   removed again before grading. The trace, prompt, timing, stderr and grade
+#   are in OUT_DIR/traces/C-i/.
+# - Grading. eval-grade.py --agent AGENT, with EVAL_GRADE_FLAGS (--no-judge
+#   skips llm graders). A run that did not exit cleanly fails.
+# - Output. OUT_DIR/result.json holds every run's grade, and
+#   OUT_DIR/runs/manifest.json lists the workspaces in the layout
+#   scripts/eval-push.sh takes, so `sh scripts/eval-push.sh OUT_DIR` runs their
+#   gates in GitHub Actions.
+#
+# Exits 1 if any run fails a grader.
+set -eu
+
+die() {
+  echo "eval-agent: $*" >&2
+  exit 1
+}
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/.." && pwd)
+
+[ $# -ge 1 ] || die "usage: eval-agent.sh AGENT SKILL_DIR OUT_DIR"
+if [ "$1" = --one ]; then agent=$2; else agent=$1; fi
+case "$agent" in
+  *[!a-z0-9-]* | '') die "bad agent name '$agent'" ;;
+esac
+[ -f "$here/agents/$agent.sh" ] || die "no adapter scripts/agents/$agent.sh (have: $(cd "$here/agents" && ls | sed 's/\.sh$//' | tr '\n' ' '))"
+# The adapter sets AGENT_BIN, AGENT_SKILLS, AGENT_MODEL, AGENT_EFFORT (and
+# optionally AGENT_LEAVES) and
+# defines agent_run PROMPT_FILE TRACE_DIR, run in the workspace with the trace
+# on stdout.
+# shellcheck source=/dev/null
+. "$here/agents/$agent.sh"
+
+# One run: eval-agent.sh --one AGENT SKILL_DIR OUT_DIR CASE I
+if [ "$1" = --one ]; then
+  skill_dir=$3 out=$4 case=$5 i=$6
+  name=$(basename "$skill_dir")
+  cdir=$root/evals/$name/$case
+  ws=$out/runs/$case/$i
+  td=$out/traces/$case-$i
+  rm -rf "$ws" "$td"
+  mkdir -p "$ws" "$td"
+  if [ -f "$cdir/case.yaml" ]; then
+    prompt=$(sed -n 's/^  prompt: "\(.*\)"$/\1/p' "$cdir/case.yaml")
+    tmo=$(sed -n 's/^  timeout_seconds: *//p' "$cdir/case.yaml")
+    scaffold=$(sed -n 's/^  scaffold_script: *//p' "$cdir/case.yaml")
+  else
+    prompt=$(awk 'n >= 2 { print } /^---$/ { n++ }' "$cdir/prompt.md" | sed '/./,$!d')
+    tmo=$(sed -n 's/^timeout_seconds: *//p' "$cdir/prompt.md")
+    scaffold=
+  fi
+  [ -n "$prompt" ] && [ -n "$tmo" ] || die "$case: no prompt or timeout_seconds"
+  printf '%s\n' "$prompt" > "$td/prompt.txt"
+  if [ -n "$scaffold" ]; then
+    # $0 stays the scaffold's own path, so its dirname lookups still work.
+    (cd "$ws" && sh -c "$(sed '/seed-[a-z]*-cache\.sh/d' "$cdir/$scaffold")" "$cdir/$scaffold")
+  fi
+  # The workspace is its own git repository, with the scaffold committed, as a
+  # user's project would be. Agents find project skills from the repository
+  # root (DeepSeek Harness looks only there), and without this the root would
+  # be the better-code checkout the results folder sits in. The skills folder
+  # is excluded, so the agent's git status shows only its own work.
+  (cd "$ws" && git init -q && printf '/%s/\n' "$AGENT_SKILLS" >> .git/info/exclude && git add -A \
+    && git -c user.name=eval -c user.email=eval@example.invalid -c commit.gpgsign=false \
+      -c core.hooksPath=/dev/null commit -q --allow-empty -m scaffold)
+  mkdir -p "$ws/$AGENT_SKILLS"
+  cp -R "$skill_dir" "$ws/$AGENT_SKILLS/"
+
+  start=$(date +%s)
+  status=0
+  (cd "$ws" && agent_run "$td/prompt.txt" "$td" "$tmo") > "$td/trace.jsonl" 2> "$td/stderr.txt" || status=$?
+  printf '{"case":"%s","run":%s,"agent":"%s","exit":%s,"seconds":%s}\n' \
+    "$case" "$i" "$agent" "$status" "$(($(date +%s) - start))" > "$td/run.json"
+  # The installed skill is not the agent's work: remove it, and the skills
+  # folder if that leaves it empty, before the workspace is graded or pushed.
+  rm -rf "${ws:?}/$AGENT_SKILLS/$name"
+  # Files the agent itself leaves behind that are not the run's work, named by
+  # the adapter's AGENT_LEAVES (paths relative to the workspace).
+  for p in ${AGENT_LEAVES:-}; do rm -rf "${ws:?}/$p"; done
+  (cd "$ws" && rmdir -p "$AGENT_SKILLS" 2> /dev/null || true)
+  # shellcheck disable=SC2086
+  python3 -I "$here/eval-grade.py" --agent "$agent" ${EVAL_GRADE_FLAGS:-} "$cdir/graders" "$ws" \
+    < "$td/trace.jsonl" > "$td/graders.json"
+  jq -s '.[0] + .[1] | .passed = (.passed and .exit == 0)' "$td/run.json" "$td/graders.json" > "$td/grade.json"
+  rm -f "$td/graders.json"
+  # Git repositories the agent made (eval-push commits the projects as plain
+  # files, as eval-collect leaves them), installed dependencies and caches:
+  # CI installs its own, and a project that does not ignore them would push
+  # hundreds of megabytes.
+  find "$ws" -type d \( -name .git -o -name .venv -o -name node_modules -o -name __pycache__ \
+    -o -name .mypy_cache -o -name .ruff_cache -o -name .pytest_cache \) -prune -exec rm -rf {} +
+  jq -r '"\(.case)-\(.run): \(if .passed then "pass" else "FAIL" end) (\([.graders[] | select(.passed)] | length)/\(.graders | length)) \(.seconds)s"' "$td/grade.json"
+  exit 0
+fi
+
+[ $# -eq 3 ] || die "usage: eval-agent.sh AGENT SKILL_DIR OUT_DIR"
+skill_dir=$(cd "$2" && pwd)
+out=$3
+name=$(basename "$skill_dir")
+[ -f "$skill_dir/SKILL.md" ] || die "no skill at $2"
+[ -d "$root/evals/$name" ] || die "no cases at evals/$name"
+command -v "$AGENT_BIN" > /dev/null || die "$AGENT_BIN is not installed (adapter $agent)"
+[ ! -e "$out/runs" ] || die "$out/runs already exists"
+mkdir -p "$out/runs" "$out/traces"
+out=$(cd "$out" && pwd)
+
+list=$out/list
+: > "$list"
+for c in "$root/evals/$name"/*/; do
+  c=$(basename "$c")
+  # shellcheck disable=SC2254
+  case "$c" in ${EVAL_CASE:-*}) ;; *) continue ;; esac
+  [ -f "$root/evals/$name/$c/case.yaml" ] || [ -f "$root/evals/$name/$c/prompt.md" ] || continue
+  if [ -f "$root/evals/$name/$c/opt-in" ] && [ "${EVAL_CASE:-*}" != "$c" ] && [ "${EVAL_OPT_IN:-0}" != 1 ]; then
+    echo "eval-agent: skipping opt-in case $c (EVAL_CASE=$c or EVAL_OPT_IN=1 runs it)" >&2
+    continue
+  fi
+  i=1
+  while [ "$i" -le "${EVAL_RUNS:-1}" ]; do
+    echo "$c $i" >> "$list"
+    i=$((i + 1))
+  done
+done
+[ -s "$list" ] || die "no cases match '${EVAL_CASE:-*}'"
+echo "eval-agent: $(wc -l < "$list" | tr -d ' ') runs of $name with $agent, ${AGENT_MODEL:-default model} at ${AGENT_EFFORT:-default} effort"
+
+xargs -P "${EVAL_JOBS:-4}" -n 2 sh "$here/eval-agent.sh" --one "$agent" "$skill_dir" "$out" < "$list"
+rm -f "$list"
+
+jq -s '[.[] | {id: "\(.case)-\(.run)", path: "runs/\(.case)/\(.run)"}]' "$out"/traces/*/grade.json > "$out/runs/manifest.json"
+jq -s '{agent: $a, model: $m, effort: $e, runs: [.[] | del(.final_message)]}' \
+  --arg a "$agent" --arg m "${AGENT_MODEL:-}" --arg e "${AGENT_EFFORT:-}" \
+  "$out"/traces/*/grade.json > "$out/result.json"
+failed=$(jq '[.runs[] | select(.passed | not)] | length' "$out/result.json")
+echo "eval-agent: $(jq '.runs | length' "$out/result.json") runs, $failed failed; result in $out/result.json"
+[ "$failed" -eq 0 ]
