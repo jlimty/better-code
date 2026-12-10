@@ -724,6 +724,31 @@ else
   fail muse_eval_runs_and_grades_cases "status $status: $stdout"
 fi
 
+# An opt-in case is left out of a glob, and runs when named or with EVAL_OPT_IN=1.
+o="$work/muse_optin_glob"
+status=0
+stdout=$(PATH="$work/musebin:$PATH" MUSE_ARGS_LOG="$work/muse_optin_args" MUSE_GRADE_FLAGS=--no-judge \
+  EVAL_CASE='adopt-*' sh "$here/muse-eval.sh" "$here/../skills/better-code-go" "$o" 2>&1) || status=$?
+if [ "$status" -ne 0 ] && printf '%s' "$stdout" | grep -q 'skipping opt-in case adopt-existing' \
+  && printf '%s' "$stdout" | grep -q "no cases match 'adopt-\*'"; then
+  pass muse_eval_skips_opt_in_case_in_glob
+else
+  fail muse_eval_skips_opt_in_case_in_glob "status $status: $stdout"
+fi
+for how in "EVAL_CASE=adopt-existing" "EVAL_CASE=adopt-* EVAL_OPT_IN=1"; do
+  o="$work/muse_optin_$(printf '%s' "$how" | tr -c 'a-zA-Z0-9' _)"
+  status=0
+  stdout=$(env PATH="$work/musebin:$PATH" MUSE_ARGS_LOG="$work/muse_optin_args" MUSE_GRADE_FLAGS=--no-judge \
+    $how sh "$here/muse-eval.sh" "$here/../skills/better-code-go" "$o" 2>&1) || status=$?
+  if printf '%s' "$stdout" | grep -q 'muse-eval: 1 runs of better-code-go' \
+    && ! printf '%s' "$stdout" | grep -q 'skipping opt-in' \
+    && [ -f "$o/runs/adopt-existing/1/docs/behaviour.md" ]; then
+    pass "muse_eval_runs_opt_in_case_with $how"
+  else
+    fail "muse_eval_runs_opt_in_case_with $how" "status $status: $stdout"
+  fi
+done
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"
   exit 1

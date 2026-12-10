@@ -188,6 +188,7 @@ make eval-gates-muse
 - Muse's sandbox stays on, but its default network mode reaches package registries, so the agent can download dependencies and the cases skip their cache-seeding step. Its sandbox blocks listening ports, like Codex's.
 - Muse runs with your own home, so its Go, npm and uv caches are your usual ones, shared by every run, and `muse-eval.sh` deletes installed dependencies (`node_modules`, `.venv`) from each workspace once it is graded.
 - `make eval-gates-muse` is `make eval-gates` for those projects.
+- A case with an `opt-in` file (Go's `adopt-existing`) is left out of `make eval-muse` unless `EVAL_CASE` names it or `EVAL_OPT_IN=1` is set, so a new case does not change what an agent's existing results rest on. `make eval` runs it with the other cases.
 
 On another agent, check a change by hand: install the skill, give the agent a case's prompt in a copy of its fixture, and compare the result with the case's graders.
 

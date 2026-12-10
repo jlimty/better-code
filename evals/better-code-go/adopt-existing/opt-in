@@ -1,0 +1,4 @@
+Other agents' runners (scripts/muse-eval.sh) skip this case unless EVAL_CASE
+names it or EVAL_OPT_IN=1. It was added after their results in the README, so
+running it by default would change what those results rest on. `make eval`
+(Claude Code) runs it with the other cases.
