@@ -864,6 +864,17 @@ else
   fail eval_cases_refuses_unknown_set "status $status: $err"
 fi
 
+# The same llm graders judge `make eval` runs (a sandbox with no git) and
+# eval-agent runs (each workspace a git repository). A grader that tells the
+# judge git is absent fails an agent for reporting a history scan that did run,
+# so graders may only say git may be blocked.
+no_git=$(grep -rlniE "(has|with) no git|without git" "$here/../evals"/*/*/graders/ 2>/dev/null || true)
+if [ -z "$no_git" ]; then
+  pass graders_do_not_assume_no_git
+else
+  fail graders_do_not_assume_no_git "$no_git"
+fi
+
 run_agent nobody "$work/agent_nobody"
 if [ "$status" -ne 0 ] && printf '%s' "$stdout" | grep -q 'no adapter scripts/agents/nobody.sh'; then
   pass agent_refuses_unknown_adapter
