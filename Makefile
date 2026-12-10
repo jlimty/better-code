@@ -9,14 +9,20 @@
 #   make eval-clean delete caches, temp files and installed dependencies from an
 #                   eval's kept run directories (eval and eval-full do this once they finish;
 #                   RESULT=<path> picks another eval result)
-#   make eval-muse  the same cases with Muse Code (`muse exec`, needs a Muse login);
-#                   MUSE_MODEL and MUSE_EFFORT pick the model, EVAL_RUNS and EVAL_CASE
-#                   work as for eval
-#   make eval-gates-muse  eval-gates for the projects of the last eval-muse run
+#   make eval-agent AGENT=<name>  the same cases with another agent through
+#                   scripts/eval-agent.sh and its adapter scripts/agents/<name>.sh
+#                   (claude, codex, copilot, dsh, agy, muse); the adapter's env vars
+#                   (CODEX_MODEL, CODEX_EFFORT, ...) pick the model, EVAL_RUNS and
+#                   EVAL_CASE work as for eval
+#   make eval-gates-agent AGENT=<name>  eval-gates for the projects of the last
+#                   eval-agent run with that agent
+#   make eval-muse, eval-gates-muse, eval-agy, eval-gates-agy  the same with
+#                   AGENT=muse or AGENT=agy
 # Eval cases live in evals/<skill>/, outside the skill folders, so an installed
 # skill carries none of them. `claude plugin eval` wants them below the skill,
 # so eval-stage copies the skill and its cases into .eval-stage/ first.
-.PHONY: check sync eval eval-full eval-gates eval-clean eval-stage eval-muse eval-gates-muse
+.PHONY: check sync eval eval-full eval-gates eval-clean eval-stage eval-agent eval-gates-agent \
+	eval-muse eval-gates-muse eval-agy eval-gates-agy
 
 check:
 	sh scripts/check-frontmatter.sh
@@ -82,17 +88,28 @@ eval-gates:
 eval-clean:
 	sh scripts/eval-clean.sh $(or $(RESULT),$(EVAL_RESULT))
 
-# Muse Code runs the same cases with scripts/muse-eval.sh, which grades them
-# with scripts/muse-grade.py (the same graders, Haiku judges) and lays the
-# workspaces out for eval-push.sh.
-MUSE_MODEL  ?= muse-wonder-1.0
-MUSE_EFFORT ?= medium
-MUSE_RESULT = $(EVAL_CASES)/results/muse-latest
+# Other agents run the same cases with scripts/eval-agent.sh, which grades them
+# with scripts/eval-grade.py (the same graders, Haiku judges) and lays the
+# workspaces out for eval-push.sh. Results go to evals/<skill>/results/<agent>-latest/.
+AGENT_RESULT = $(EVAL_CASES)/results/$(AGENT)-latest
+
+eval-agent:
+	@[ -n "$(AGENT)" ] || { echo "eval-agent: set AGENT, one of: $(basename $(notdir $(wildcard scripts/agents/*.sh)))" >&2; exit 1; }
+	rm -rf $(AGENT_RESULT)
+	EVAL_RUNS=$(EVAL_RUNS) EVAL_CASE='$(EVAL_CASE)' sh scripts/eval-agent.sh $(AGENT) $(EVAL_SKILL) $(AGENT_RESULT)
+
+eval-gates-agent:
+	@[ -n "$(AGENT)" ] || { echo "eval-gates-agent: set AGENT" >&2; exit 1; }
+	sh scripts/eval-push.sh $(or $(RESULT),$(AGENT_RESULT))
 
 eval-muse:
-	rm -rf $(MUSE_RESULT)
-	MUSE_MODEL=$(MUSE_MODEL) MUSE_EFFORT=$(MUSE_EFFORT) EVAL_RUNS=$(EVAL_RUNS) EVAL_CASE='$(EVAL_CASE)' \
-		sh scripts/muse-eval.sh $(EVAL_SKILL) $(MUSE_RESULT)
+	@$(MAKE) --no-print-directory eval-agent AGENT=muse
 
 eval-gates-muse:
-	sh scripts/eval-push.sh $(or $(RESULT),$(MUSE_RESULT))
+	@$(MAKE) --no-print-directory eval-gates-agent AGENT=muse
+
+eval-agy:
+	@$(MAKE) --no-print-directory eval-agent AGENT=agy
+
+eval-gates-agy:
+	@$(MAKE) --no-print-directory eval-gates-agent AGENT=agy
