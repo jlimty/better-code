@@ -40,6 +40,23 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
 
 ¹ Regression cases only (steps 3 and 4, plus CI setup), so steps 1 and 2 are still to do. Muse Code `muse-wonder-1.0` ran all four steps in TypeScript.
 
+**Brownfield results (Go).** One run of each brownfield case per agent, through `make eval-agent EVAL_SET=brownfield`. Claude Code also ran them through `make eval`. A result holds for the model listed only.
+
+| Agent | Model and effort | Bug fix (`existing-repo`) | Adoption (`adopt-existing`) | CI gates |
+|---|---|:-:|:-:|:-:|
+| Claude Code | Opus 5.5, medium | ✅ 8/8 | ✅ 13/13 | ✅ |
+| Codex | `gpt-6-luna` (account default), medium | ⚠️ 7/8² | ✅ 13/13 | ✅ |
+| Copilot | `auto` (picked `mai-code-2-flash`) | ⚠️ 7/8² | ⚠️ 9/13² | ✅ |
+| Antigravity | `gemini-4-neon-high` | ❓ | ❓ | — |
+| DeepSeek Harness | `deepseek-flash`, high | ✅ 8/8 | ✅ 13/13 | ✅ |
+| Muse Code | `muse-wonder-1.0`, medium | ✅ 8/8 | ⚠️ 12/13² | ✅ |
+
+² **Where it fell short:**
+- **Codex:** fixed the bug but added no regression test and ran no tests.
+- **Copilot `auto`:** loaded the skill for a bug fix. Its adoption report left out the coverage minimums, the file for the high-risk change, what each gate showed, and the unconfirmed reserved-name rule.
+- **Muse Code:** gave the coverage starting points without saying they were the gate's minimums. That was one of its two runs; the other passed.
+- **Antigravity:** out of quota on Dec 10 2026, so it has not run these cases.
+
 **Where a model fell short**
 
 - **Sonnet 5.5, medium:**
@@ -253,7 +270,7 @@ What differs is each agent's own sandbox and network, set in its adapter, `scrip
 
 Every agent here can reach the package registries, so each case's scaffold runs without its offline cache-seeding step. That is one difference from `make eval`, whose sandbox is offline. Another is the cache. These runs use your own home, so the Go, npm and uv caches are your usual ones, shared by every run. The runner deletes the agent's git folders and installed dependencies (`node_modules`, `.venv`, tool caches) from each workspace once it is graded. CI installs its own.
 
-You need the agent installed and logged in, `jq`, and a Claude login for the judge. `scripts/test-eval-scripts.sh` checks every adapter with a fake agent that writes that agent's trace format. Every adapter except Antigravity's has also run Go's `existing-repo` for real. Antigravity's account was out of quota, so its adapter is tested with the fake only. The DeepSeek Harness adapter finds the `dsh` that the desktop app bundles when `dsh` is not on your `PATH` (`DSH_BIN` names another).
+You need the agent installed and logged in, `jq`, and a Claude login for the judge. `scripts/test-eval-scripts.sh` checks every adapter with a fake agent that writes that agent's trace format. Every adapter except Antigravity's has also run Go's brownfield cases for real. Antigravity's account was out of quota, so its adapter is tested with the fake only. The DeepSeek Harness adapter finds the `dsh` that the desktop app bundles when `dsh` is not on your `PATH` (`DSH_BIN` names another).
 
 A harness of your own for these runs should keep disk use flat across runs:
 
