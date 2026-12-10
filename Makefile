@@ -2,7 +2,8 @@
 #   make check      repo gates (CI runs this)
 #   make eval       regression evals, no baseline arm (manual; uses your Claude login;
 #                   EVAL_SKILL=skills/better-code-python or skills/better-code-typescript
-#                   for that skill's cases)
+#                   for that skill's cases; EVAL_SET=brownfield for the cases in a
+#                   repository that already has code, all for both, greenfield by default)
 #   make eval-full  the same with the no-skill baseline arm, for new or changed graders
 #   make eval-gates make check on each with-skill project, in GitHub Actions (pushes a
 #                   short-lived eval/* branch; RESULT=<path> picks another eval result)
@@ -12,8 +13,8 @@
 #   make eval-agent AGENT=<name>  the same cases with another agent through
 #                   scripts/eval-agent.sh and its adapter scripts/agents/<name>.sh
 #                   (claude, codex, copilot, dsh, agy, muse); the adapter's env vars
-#                   (CODEX_MODEL, CODEX_EFFORT, ...) pick the model, EVAL_RUNS and
-#                   EVAL_CASE work as for eval
+#                   (CODEX_MODEL, CODEX_EFFORT, ...) pick the model, EVAL_RUNS,
+#                   EVAL_CASE and EVAL_SET work as for eval
 #   make eval-gates-agent AGENT=<name>  eval-gates for the projects of the last
 #                   eval-agent run with that agent
 #   make eval-muse, eval-gates-muse, eval-agy, eval-gates-agy  the same with
@@ -39,6 +40,7 @@ sync:
 EVAL_SKILL  ?= skills/better-code-go
 EVAL_RUNS   ?= 1
 EVAL_CASE   ?= *
+EVAL_SET    ?= greenfield
 # The model and effort the README's Claude Code results are meant to hold for.
 # `claude plugin eval` has no effort flag and otherwise takes effortLevel from
 # ~/.claude/settings.json, so EVAL_RUN sets it through CLAUDE_CODE_EFFORT_LEVEL.
@@ -70,6 +72,14 @@ eval-stage:
 	cp -R $(EVAL_SKILL)/. $(EVAL_STAGE)/
 	cp -R $(EVAL_CASES)/. $(EVAL_STAGE)/evals/
 	rm -rf $(EVAL_STAGE)/evals/results
+	@# Only the cases scripts/eval-cases.sh picks (EVAL_SET, EVAL_CASE) are staged.
+	@cases=$$(EVAL_SET=$(EVAL_SET) EVAL_CASE='$(EVAL_CASE)' sh scripts/eval-cases.sh $(EVAL_CASES)) || exit 1; \
+	[ -n "$$cases" ] || { echo "eval: no $(EVAL_SET) cases match '$(EVAL_CASE)' (EVAL_SET=greenfield, brownfield or all)" >&2; exit 1; }; \
+	for d in $(EVAL_STAGE)/evals/*/; do \
+	  c=$$(basename "$$d"); { [ -f "$$d/case.yaml" ] || [ -f "$$d/prompt.md" ]; } || continue; \
+	  printf '%s\n' "$$cases" | grep -qx "$$c" || rm -rf "$$d"; \
+	done; \
+	echo "eval: staged $$(printf '%s\n' "$$cases" | tr '\n' ' ')"
 
 EVAL_RUN = status=0; CLAUDE_CODE_EFFORT_LEVEL=$(EVAL_EFFORT) claude plugin eval $(EVAL_STAGE) --ablation $(1) $(EVAL_FLAGS) || status=$$?; \
 	if [ -d $(EVAL_STAGE)/evals/results ]; then cp -R $(EVAL_STAGE)/evals/results/. $(EVAL_CASES)/results/; fi; \
@@ -96,7 +106,7 @@ AGENT_RESULT = $(EVAL_CASES)/results/$(AGENT)-latest
 eval-agent:
 	@[ -n "$(AGENT)" ] || { echo "eval-agent: set AGENT, one of: $(basename $(notdir $(wildcard scripts/agents/*.sh)))" >&2; exit 1; }
 	rm -rf $(AGENT_RESULT)
-	EVAL_RUNS=$(EVAL_RUNS) EVAL_CASE='$(EVAL_CASE)' sh scripts/eval-agent.sh $(AGENT) $(EVAL_SKILL) $(AGENT_RESULT)
+	EVAL_RUNS=$(EVAL_RUNS) EVAL_CASE='$(EVAL_CASE)' EVAL_SET=$(EVAL_SET) sh scripts/eval-agent.sh $(AGENT) $(EVAL_SKILL) $(AGENT_RESULT)
 
 eval-gates-agent:
 	@[ -n "$(AGENT)" ] || { echo "eval-gates-agent: set AGENT" >&2; exit 1; }
