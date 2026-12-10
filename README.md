@@ -21,20 +21,38 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
 | [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | 🧪 | ❓ | ❓ | ❓ | ❓ | ❓ |
 | [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | 🧪 | ❓ | ❓ | ❓ | ❓ | ❓ |
 
-**Models tested** for the ✅ and ⚠️ results above:
+**Models tested** for the ✅ and ⚠️ results above. Each agent's ✅ rests on the first model listed for it. A result holds for that model only; a new default model is a reason to rerun.
 
-- **Claude Code:** Opus 5.5 at medium effort passes. Sonnet 5.5 at medium effort falls short (regression cases only). In Python and TypeScript it passed 8 of 9 runs each (three per case): one Python final report overstated what it had verified, and one TypeScript feature-work run fell short on the review log, each failed by all three judges. In Go it finished the new project in only 1 of 4 runs: in the other three it stopped when the sandbox blocked Go module downloads, before writing the Makefile or `AGENTS.md`; Opus works around the block. Sonnet 5.5 at high effort does better (regression cases only, three runs per case): it passed every run in Go and Python. In TypeScript it missed one feature-work run, whose high-risk list had an item naming no file or code. Its TypeScript new-project runs passed 3 of 3 on a laptop; in a cloud container where Bash could not write to the workspace, three of six stopped and asked for the sandbox to be fixed.
-- **Codex:** `gpt-6.2-sol` at medium effort passes. `gpt-6.1-terra` at high effort fell short: it set up the gates but skipped proving several of them, and named high-risk areas without a line or function.
-- **Copilot:** `deepseek-flash` at high effort, through Copilot's bring-your-own-key mode, passes. All four steps ran in each language. Without the skill, both step 1 runs per language built the booking API with almost none of the contract; with it, both step 2 runs closed every gap and passed their check command in CI. Every regression case passed its graders and its check command in CI.
-  - `auto`, which picked `mai-code-2-flash` for every run, falls short (regression cases only). In both of its rounds the Go `AGENTS.md` cut the handoff rule to one line, without saying what each part must hold; the TypeScript feature-work high-risk list named areas without a file; and one TypeScript project failed its own check command, which the agent had not run as written.
-- **Antigravity:** `gemini-4-neon-high` passes.
-- **DeepSeek Harness:** `deepseek-flash` at high effort passes.
-- **Muse Code:** `muse-wonder-1.0` at medium effort passes in TypeScript and falls short in Go and Python. Every run that starts from a repository passed, in all three languages (10 runs).
-  - TypeScript: all four steps ran. Without the skill, both step 1 runs built the booking API with none of the contract; with it, both step 2 runs closed every gap and passed their check command in CI. On the plain prompt the new project passed 3 of 4 runs; the miss was a final report that called `typecheck` passing without saying what showed it.
-  - Go and Python: only the regression cases ran (steps 3 and 4, plus CI setup), so steps 1 and 2 are still to do. On the plain prompt it often builds the project without the skill: the new project passed 4 of 8 runs in Go and 1 of 4 in Python, and 6 of the 7 misses never opened the skill or read only the top of `SKILL.md`. Asking for the skill by name fixes that: with "Use the better-code-python skill." added to the prompt, the Python new project passed 3 of 4 runs, the miss a final report that said `make check` passed and that it stopped at the secrets gate.
-  - `muse-ember-1.1` and `muse-spark-1.3` at medium effort fall further short (Go only). On the new project ember passed 1 of 4 runs and spark none: spark read the skill twice and built a plain project anyway, offering the gates as an extra.
+| Agent | Model and effort | Result |
+|---|---|---|
+| Claude Code | Opus 5.5, medium | Passes |
+| | Sonnet 5.5, high | Passes in Go and Python; one miss in TypeScript¹ |
+| | Sonnet 5.5, medium | Falls short¹ |
+| Codex | `gpt-6.2-sol`, medium | Passes |
+| | `gpt-6.1-terra`, high | Falls short |
+| Copilot | `deepseek-flash`, high (bring your own key) | Passes |
+| | `auto` (picked `mai-code-2-flash` every time) | Falls short¹ |
+| Antigravity | `gemini-4-neon-high` | Passes |
+| DeepSeek Harness | `deepseek-flash`, high | Passes |
+| Muse Code | `muse-wonder-1.0`, medium | Passes in TypeScript; falls short in Go and Python¹ |
+| | `muse-ember-1.1`, medium | Falls short (Go only)¹ |
+| | `muse-spark-1.3`, medium | Falls short (Go only)¹ |
 
-A result holds for that model only. A new default model is a reason to rerun.
+¹ Regression cases only (steps 3 and 4, plus CI setup), so steps 1 and 2 are still to do. Muse Code `muse-wonder-1.0` ran all four steps in TypeScript.
+
+**Where a model fell short**
+
+- **Sonnet 5.5, medium:**
+  - Go: it finished the new project in only 1 of 4 runs. In the other three it stopped when the sandbox blocked Go module downloads, before writing the Makefile or `AGENTS.md`.
+  - Python and TypeScript: one miss each in 9 runs. A Python final report overstated what it had verified, and a TypeScript feature-work run fell short on the review log.
+- **Sonnet 5.5, high:** one TypeScript feature-work run listed a high-risk area that named no file or code.
+- **`gpt-6.1-terra`:** it set up the gates but skipped proving several of them, and named high-risk areas without a line or function.
+- **Copilot `auto`:**
+  - the Go `AGENTS.md` cut the handoff rule to one line, without saying what each part must hold;
+  - the TypeScript feature-work high-risk list named areas without a file;
+  - one TypeScript project failed its own check command, which the agent had not run as written.
+- **`muse-wonder-1.0`** (Go and Python): on the plain prompt it often builds the project without the skill. The new project passed 4 of 8 runs in Go and 1 of 4 in Python. Asking for the skill by name helps: with "Use the better-code-python skill." in the prompt, Python passed 3 of 4.
+- **`muse-ember-1.1` and `muse-spark-1.3`:** on the new project, ember passed 1 of 4 runs and spark none. Spark read the skill and built a plain project anyway.
 
 **Notes**
 
