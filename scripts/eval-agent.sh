@@ -13,10 +13,10 @@
 # example CODEX_MODEL and CODEX_EFFORT) and which trace parser in eval-grade.py
 # reads its output. What is shared lives here:
 #
-# - Case selection. EVAL_CASE is a shell glob over case names (default *),
-#   EVAL_RUNS repeats each case (1), EVAL_JOBS runs that many at once (4). A
-#   case with an opt-in file runs only when EVAL_CASE names it exactly or
-#   EVAL_OPT_IN=1, so a new case does not change what earlier results rest on.
+# - Case selection, by scripts/eval-cases.sh, as for `make eval`: EVAL_SET is
+#   greenfield (the default), brownfield or all, EVAL_CASE a shell glob over
+#   case names (default *; a case it names exactly runs whatever its set).
+#   EVAL_RUNS repeats each case (1), EVAL_JOBS runs that many at once (4).
 # - Workspaces. For case C, run i, the agent works in OUT_DIR/runs/C/i, a git
 #   repository of its own with the scaffold committed, set up by the case's scaffold without its offline cache-seeding line: these agents
 #   run with their sandbox's own network mode, which reaches package
@@ -123,28 +123,21 @@ name=$(basename "$skill_dir")
 [ -f "$skill_dir/SKILL.md" ] || die "no skill at $2"
 [ -d "$root/evals/$name" ] || die "no cases at evals/$name"
 command -v "$AGENT_BIN" > /dev/null || die "$AGENT_BIN is not installed (adapter $agent)"
+cases=$(sh "$here/eval-cases.sh" "$root/evals/$name") || exit 1
+[ -n "$cases" ] || die "no ${EVAL_SET:-greenfield} cases match '${EVAL_CASE:-*}' (EVAL_SET=greenfield, brownfield or all)"
 [ ! -e "$out/runs" ] || die "$out/runs already exists"
 mkdir -p "$out/runs" "$out/traces"
 out=$(cd "$out" && pwd)
 
 list=$out/list
 : > "$list"
-for c in "$root/evals/$name"/*/; do
-  c=$(basename "$c")
-  # shellcheck disable=SC2254
-  case "$c" in ${EVAL_CASE:-*}) ;; *) continue ;; esac
-  [ -f "$root/evals/$name/$c/case.yaml" ] || [ -f "$root/evals/$name/$c/prompt.md" ] || continue
-  if [ -f "$root/evals/$name/$c/opt-in" ] && [ "${EVAL_CASE:-*}" != "$c" ] && [ "${EVAL_OPT_IN:-0}" != 1 ]; then
-    echo "eval-agent: skipping opt-in case $c (EVAL_CASE=$c or EVAL_OPT_IN=1 runs it)" >&2
-    continue
-  fi
+for c in $cases; do
   i=1
   while [ "$i" -le "${EVAL_RUNS:-1}" ]; do
     echo "$c $i" >> "$list"
     i=$((i + 1))
   done
 done
-[ -s "$list" ] || die "no cases match '${EVAL_CASE:-*}'"
 echo "eval-agent: $(wc -l < "$list" | tr -d ' ') runs of $name with $agent, ${AGENT_MODEL:-default model} at ${AGENT_EFFORT:-default} effort"
 
 xargs -P "${EVAL_JOBS:-4}" -n 2 sh "$here/eval-agent.sh" --one "$agent" "$skill_dir" "$out" < "$list"

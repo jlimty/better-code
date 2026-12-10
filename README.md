@@ -86,6 +86,31 @@ Each skill has the same four-part contract, in its own language:
 
 Each skill's `SKILL.md` and `references/` give the language specifics.
 
+## When a skill applies
+
+You don't have to call a skill. Two things decide what it does, and the agent works both out:
+
+1. **Whether it loads.** The agent reads each skill's one-line description before it starts, and loads the skill when the task matches it. That means starting a project in the skill's language, or being asked to set up or audit its gates, CI, `AGENTS.md` or review controls. A routine bug fix or feature does not load it. You can also ask for a skill by name (see Install).
+2. **How much applies.** Once loaded, the Scope table at the top of each `SKILL.md` picks one row. It goes by what you asked for and by what the repository already has:
+
+| You ask for | The repository | What the agent does |
+|---|---|---|
+| The controls (gates, `AGENTS.md`, review) | is new or empty | Builds the whole contract |
+| The controls | already has code | Adopts the contract into it: reads `references/adoption.md` first, then adds to the existing check command, CI and instruction files instead of placing new ones beside them |
+| One part (CI, one gate, `AGENTS.md`) | either | That part only, built on what is there |
+| An audit of the controls | either | A report of each item as present, missing or weaker, and no changes |
+| A bug fix or feature | has the contract | Follows the repository's own `AGENTS.md`; the skill adds nothing |
+| A bug fix or feature | lacks the contract | Does the task and adds nothing; its final message names the missing controls and offers to add them |
+
+So the agent never adopts the contract on its own initiative because it noticed missing gates: your request has to ask for controls. You don't have to say the repository is an existing one, though. The agent sees that from the code.
+
+In an existing repository, each gate starts from what the repository is today and only tightens from there:
+- coverage bars start at today's coverage;
+- a secret already in history is reported for you to rotate, and accepted only by its own fingerprint, so a new one still fails;
+- existing jobs, files and stricter settings are kept.
+
+The adoption guide in each skill's `references/adoption.md` covers this gate by gate. Go's brownfield eval cases, `existing-repo` and `adopt-existing`, check the two existing-code rows: the skill stays out of a bug fix, and is adopted when asked (see "When to run the brownfield cases" under Regression evals).
+
 ## Install
 
 Clone the repository once, then link each skill you want into the skills folder your agent reads. A link means edits here take effect everywhere. Copying the folder works too.
@@ -160,7 +185,16 @@ CI runs `make check` and fails when a skill is out of date with `shared/`. A sha
 
 ### Regression evals
 
-Graded skills have eval cases in `evals/<skill>/`, outside the skill folder so an installed skill carries none of them: `plain-prompt`, `ci-setup` and `feature-work` (steps 3 and 4, plus CI setup). Go has two more, for a repository that already has code: `existing-repo` (a bug fix where the contract is absent, so the skill stays out) and `adopt-existing` (the user asks for the controls, and each gate must start from what the repository is today). Before merging a change that alters what agents are told to do, run them and then check the projects they produced:
+Graded skills have eval cases in `evals/<skill>/`, outside the skill folder so an installed skill carries none of them. They come in two sets:
+
+| Set | Cases | What they check |
+|---|---|---|
+| Greenfield (the default) | `plain-prompt`, `ci-setup`, `feature-work` | A new project from a plain prompt, CI added on request, and later feature work in the generated repository (steps 3 and 4, plus CI setup) |
+| Brownfield (Go so far) | `existing-repo`, `adopt-existing` | A repository that already has code: a bug fix where the contract is absent, so the skill stays out; and the user asking for the controls, so each gate must start from what the repository is today |
+
+A brownfield case has a `brownfield` file in its folder. `EVAL_SET` picks the set for every eval target below: `greenfield` (the default), `brownfield` or `all`. A case named exactly in `EVAL_CASE` runs whatever its set.
+
+Before merging a change that alters what agents are told to do, run the greenfield cases and then check the projects they produced:
 
 ```sh
 make eval
@@ -170,6 +204,17 @@ make eval-gates
 - `make eval` copies the skill and its cases into `.eval-stage/` (the eval tool wants the cases below the skill) and runs the Go cases with `claude plugin eval`, once each and with the skill only. Set `EVAL_SKILL=skills/better-code-python` (or another skill) for that skill's cases, and pass the same value to `make eval-gates`. `EVAL_CASE=ci-setup` runs one case; `EVAL_RUNS=3` repeats each case. Runs use Opus 5.5 (`EVAL_MODEL`) at medium effort (`EVAL_EFFORT`), whatever your own Claude Code default is.
 - `make eval-full` adds the no-skill baseline arm. Run it when you add or change a grader: a grader counts only once it has been seen failing, on the baseline or on a planted bad output.
 - `make eval-gates` runs the check command on each project the agent built with the skill, in GitHub Actions with a PostgreSQL service. The eval sandbox has no network and no git, so gates cannot pass there. It copies the projects to a short-lived `eval/<timestamp>` branch, fills in what the sandbox kept the agent from doing (lockfiles, formatting, Go tool pins through the project's own bootstrap script or `go get -tool` Makefile target) and says which projects needed it, then prints a table and deletes the branch.
+
+#### When to run the brownfield cases
+
+Not on every change: they cost as much as the greenfield ones and cover a narrower path. Run them (`make eval EVAL_SET=brownfield`, or `EVAL_SET=all` for both) when a change touches:
+
+- a skill's `description`, which decides whether the skill loads for a bug fix (`existing-repo`);
+- the Scope table (`shared/blocks/scope.md`), which picks what applies in a repository that already has code;
+- the adoption guide (`shared/blocks/adoption.md` and each skill's `references/adoption.md`);
+- what the skill says about files a repository may already have: an existing `CLAUDE.md` or `AGENTS.md`, check command, CI system, spec or decision records.
+
+`make eval-gates` after a brownfield run checks its projects the same way (it reads the last result, whichever set it ran): an adopted repository's check command must pass in CI like a new one's. Whether the agent kept what the repository had (its CI job ids, its check command, its `CLAUDE.md`) is checked by the case's graders.
 
 The eval sandbox is offline. Each Python and TypeScript case seeds a package cache first (`evals/better-code-python/seed-uv-cache.sh`, `evals/better-code-typescript/seed-npm-cache.sh`) so the agent can install the dev tools the skill names and run its own gates. A gate failure that the agent could not have seen in the sandbox (for example one that needs Docker or PostgreSQL) is still a real finding.
 
@@ -190,7 +235,7 @@ make eval-gates-agent AGENT=codex
 
 What every agent shares (`scripts/eval-agent.sh`):
 
-- **Cases.** `EVAL_CASE` picks cases by name (a shell glob). A case with an `opt-in` file (Go's `adopt-existing`) runs only when `EVAL_CASE` names it or `EVAL_OPT_IN=1` is set, so a new case does not change what an agent's existing results rest on. `make eval` runs it with the other cases.
+- **Cases.** `EVAL_SET` and `EVAL_CASE` pick the cases as for `make eval` (`scripts/eval-cases.sh` does both), so `make eval-agent AGENT=codex EVAL_SET=brownfield` runs Codex on the brownfield set.
 - **Workspaces.** Each run starts from the case's scaffold, committed in a git repository of its own, as a user's project would be. Agents find project skills from the repository root, and without that the root would be this checkout. The skill is copied into the agent's own project skills folder (the Install table above) and kept out of git status. The skill is removed again before grading. The workspace is `runs/<case>/<n>/`, and its trace, prompt, stderr, timing and grade are in `traces/<case>-<n>/`.
 - **Grading.** `scripts/eval-grade.py` applies the case's graders the same way for every agent, with three Haiku votes for each `llm` grader. It reads each agent's trace through a small parser of its own and turns it into the same tool calls. A skill counts as loaded when the agent calls its skill tool, or opens the skill's `SKILL.md` with a file read or shell command. A file it writes does not count. A run that exits with an error fails.
 - **Gates.** `runs/manifest.json` lists the workspaces for `scripts/eval-push.sh`, so `make eval-gates-agent` runs their check commands in GitHub Actions, as `make eval-gates` does for Claude Code.

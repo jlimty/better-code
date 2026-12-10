@@ -808,32 +808,60 @@ for a in $AGENTS; do
     fail "agent_${a}_detects_skill_load" "status $status: $stdout"
   fi
 
-  # An opt-in case is left out of a glob, and runs when named.
-  run_agent "$a" "$work/agent_${a}_optin_glob" EVAL_CASE='adopt-*'
-  if [ "$status" -ne 0 ] && printf '%s' "$stdout" | grep -q 'skipping opt-in case adopt-existing' \
-    && printf '%s' "$stdout" | grep -q "no cases match 'adopt-\*'"; then
-    pass "agent_${a}_skips_opt_in_case_in_glob"
+  # Brownfield cases are left out of the default (greenfield) set, run with
+  # EVAL_SET=brownfield, and run when named.
+  run_agent "$a" "$work/agent_${a}_set_default" EVAL_CASE='adopt-*'
+  if [ "$status" -ne 0 ] && printf '%s' "$stdout" | grep -q "no greenfield cases match 'adopt-\*'"; then
+    pass "agent_${a}_leaves_brownfield_out_by_default"
   else
-    fail "agent_${a}_skips_opt_in_case_in_glob" "status $status: $stdout"
+    fail "agent_${a}_leaves_brownfield_out_by_default" "status $status: $stdout"
   fi
-  o="$work/agent_${a}_optin_named"
+  o="$work/agent_${a}_set_brownfield"
+  run_agent "$a" "$o" EVAL_SET=brownfield
+  # The fake does not adopt anything, so adopt-existing fails its graders: the
+  # test checks which cases ran, not that they passed.
+  if [ "$(jq -c '[.[].id]' "$o/runs/manifest.json" 2>/dev/null)" = '["adopt-existing-1","existing-repo-1"]' ] \
+    && [ -f "$o/runs/adopt-existing/1/docs/behaviour.md" ]; then
+    pass "agent_${a}_runs_brownfield_set"
+  else
+    fail "agent_${a}_runs_brownfield_set" "status $status: $stdout"
+  fi
+  o="$work/agent_${a}_set_named"
   run_agent "$a" "$o" EVAL_CASE=adopt-existing
   if printf '%s' "$stdout" | grep -q "eval-agent: 1 runs of better-code-go with $a" \
-    && ! printf '%s' "$stdout" | grep -q 'skipping opt-in' \
     && [ -f "$o/runs/adopt-existing/1/docs/behaviour.md" ]; then
-    pass "agent_${a}_runs_opt_in_case_when_named"
+    pass "agent_${a}_runs_brownfield_case_when_named"
   else
-    fail "agent_${a}_runs_opt_in_case_when_named" "status $status: $stdout"
+    fail "agent_${a}_runs_brownfield_case_when_named" "status $status: $stdout"
   fi
 done
 
-o="$work/agent_optin_all"
-run_agent muse "$o" EVAL_CASE='adopt-*' EVAL_OPT_IN=1
-if printf '%s' "$stdout" | grep -q 'eval-agent: 1 runs of better-code-go with muse' \
-  && [ -f "$o/runs/adopt-existing/1/docs/behaviour.md" ]; then
-  pass agent_runs_opt_in_case_with_EVAL_OPT_IN
+# --- eval-cases ---
+
+# A cases folder with two greenfield cases, two brownfield ones and a folder
+# that is not a case.
+c="$work/cases"
+mkdir -p "$c/plain" "$c/ci" "$c/existing" "$c/adopt" "$c/fixtures/x"
+: > "$c/plain/prompt.md"
+for d in ci existing adopt; do : > "$c/$d/case.yaml"; done
+: > "$c/existing/brownfield"
+: > "$c/adopt/brownfield"
+for want in "greenfield||ci plain" "brownfield||adopt existing" "all||adopt ci existing plain" \
+  "greenfield|existing|existing" "brownfield|a*|adopt" "greenfield|a*|"; do
+  set_=${want%%|*} rest=${want#*|} glob=${rest%%|*} expect=${rest#*|}
+  got=$(EVAL_SET=$set_ EVAL_CASE=${glob:-*} sh "$here/eval-cases.sh" "$c" | tr '\n' ' ' | sed 's/ $//')
+  if [ "$got" = "$expect" ]; then
+    pass "eval_cases_${set_}_${glob:-all}"
+  else
+    fail "eval_cases_${set_}_${glob:-all}" "got '$got', want '$expect'"
+  fi
+done
+status=0
+err=$(EVAL_SET=green sh "$here/eval-cases.sh" "$c" 2>&1) || status=$?
+if [ "$status" -ne 0 ] && printf '%s' "$err" | grep -q "not 'green'"; then
+  pass eval_cases_refuses_unknown_set
 else
-  fail agent_runs_opt_in_case_with_EVAL_OPT_IN "status $status: $stdout"
+  fail eval_cases_refuses_unknown_set "status $status: $err"
 fi
 
 run_agent nobody "$work/agent_nobody"
