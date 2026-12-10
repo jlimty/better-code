@@ -7,7 +7,9 @@
 #
 # Environment: MUSE_MODEL (default muse-wonder-1.0), MUSE_EFFORT (medium),
 # EVAL_RUNS (1), EVAL_CASE (a shell glob over case names, default *),
-# EVAL_JOBS (parallel runs, default 4), MUSE_GRADE_FLAGS (passed to the grader).
+# EVAL_JOBS (parallel runs, default 4), MUSE_GRADE_FLAGS (passed to the grader),
+# EVAL_OPT_IN (1 also runs the cases that have an opt-in file; naming one in
+# EVAL_CASE runs it too).
 #
 # For case C, run i, the agent's workspace is OUT_DIR/runs/C/i and its trace,
 # prompt, timing and grade are in OUT_DIR/traces/C-i/. OUT_DIR/runs/manifest.json
@@ -100,6 +102,12 @@ for c in "$root/evals/$name"/*/; do
   # shellcheck disable=SC2254
   case "$c" in ${EVAL_CASE:-*}) ;; *) continue ;; esac
   [ -f "$root/evals/$name/$c/case.yaml" ] || [ -f "$root/evals/$name/$c/prompt.md" ] || continue
+  # A case with an opt-in file runs only when asked for: by its exact name in
+  # EVAL_CASE, or with EVAL_OPT_IN=1.
+  if [ -f "$root/evals/$name/$c/opt-in" ] && [ "${EVAL_CASE:-*}" != "$c" ] && [ "${EVAL_OPT_IN:-0}" != 1 ]; then
+    echo "muse-eval: skipping opt-in case $c (EVAL_CASE=$c or EVAL_OPT_IN=1 runs it)" >&2
+    continue
+  fi
   i=1
   while [ "$i" -le "${EVAL_RUNS:-1}" ]; do
     echo "$c $i" >> "$list"

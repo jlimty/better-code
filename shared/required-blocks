@@ -8,3 +8,4 @@ deploy-gating
 scope
 semgrep-job
 secrets-fixtures
+adoption

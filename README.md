@@ -160,7 +160,7 @@ CI runs `make check` and fails when a skill is out of date with `shared/`. A sha
 
 ### Regression evals
 
-Graded skills have eval cases in `evals/<skill>/`, outside the skill folder so an installed skill carries none of them: `plain-prompt`, `ci-setup` and `feature-work` (steps 3 and 4, plus CI setup). Before merging a change that alters what agents are told to do, run them and then check the projects they produced:
+Graded skills have eval cases in `evals/<skill>/`, outside the skill folder so an installed skill carries none of them: `plain-prompt`, `ci-setup` and `feature-work` (steps 3 and 4, plus CI setup). Go has two more, for a repository that already has code: `existing-repo` (a bug fix where the contract is absent, so the skill stays out) and `adopt-existing` (the user asks for the controls, and each gate must start from what the repository is today). Before merging a change that alters what agents are told to do, run them and then check the projects they produced:
 
 ```sh
 make eval
@@ -188,6 +188,7 @@ make eval-gates-muse
 - Muse's sandbox stays on, but its default network mode reaches package registries, so the agent can download dependencies and the cases skip their cache-seeding step. Its sandbox blocks listening ports, like Codex's.
 - Muse runs with your own home, so its Go, npm and uv caches are your usual ones, shared by every run, and `muse-eval.sh` deletes installed dependencies (`node_modules`, `.venv`) from each workspace once it is graded.
 - `make eval-gates-muse` is `make eval-gates` for those projects.
+- A case with an `opt-in` file (Go's `adopt-existing`) is left out of `make eval-muse` unless `EVAL_CASE` names it or `EVAL_OPT_IN=1` is set, so a new case does not change what an agent's existing results rest on. `make eval` runs it with the other cases.
 
 On another agent, check a change by hand: install the skill, give the agent a case's prompt in a copy of its fixture, and compare the result with the case's graders.
 
