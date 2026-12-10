@@ -15,7 +15,7 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
 
 | Skill | For | Claude Code | Codex | Copilot | Antigravity | DeepSeek Harness | Muse Code |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|
-| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ✅ | ⚠️ | ✅ | ✅ | ⚠️ |
+| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ |
 | [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ |
 | [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | 🧪 | ❓ | ❓ | ❓ | ❓ | ❓ |
@@ -25,9 +25,7 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
 
 - **Claude Code:** Opus 5.5 at medium effort passes. Sonnet 5.5 at medium effort falls short (regression cases only). In Python and TypeScript it passed 8 of 9 runs each (three per case): one Python final report overstated what it had verified, and one TypeScript feature-work run fell short on the review log, each failed by all three judges. In Go it finished the new project in only 1 of 4 runs: in the other three it stopped when the sandbox blocked Go module downloads, before writing the Makefile or `AGENTS.md`; Opus works around the block.
 - **Codex:** `gpt-6.2-sol` at medium effort passes. `gpt-6.1-terra` at high effort fell short: it set up the gates but skipped proving several of them, and named high-risk areas without a line or function.
-- **Copilot:** `deepseek-flash` at high effort, through Copilot's bring-your-own-key mode, passes in TypeScript and Python and falls short in Go.
-  - TypeScript and Python: all four steps ran. Without the skill, both step 1 runs per language built the booking API with almost none of the contract; with it, both step 2 runs closed every gap and passed their check command in CI. Every regression case passed its graders and its check command in CI.
-  - Go: every regression case passed, but both step 2 projects failed their check command in CI: `make lint` ran golangci-lint from PATH, which a clean machine does not have. Those runs used a copy of the skill from before golangci-lint moved to its own `tools/` module, so step 2 is to be rerun.
+- **Copilot:** `deepseek-flash` at high effort, through Copilot's bring-your-own-key mode, passes. All four steps ran in each language. Without the skill, both step 1 runs per language built the booking API with almost none of the contract; with it, both step 2 runs closed every gap and passed their check command in CI. Every regression case passed its graders and its check command in CI.
   - `auto`, which picked `mai-code-2-flash` for every run, falls short (regression cases only). In both of its rounds the Go `AGENTS.md` cut the handoff rule to one line, without saying what each part must hold; the TypeScript feature-work high-risk list named areas without a file; and one TypeScript project failed its own check command, which the agent had not run as written.
 - **Antigravity:** `gemini-4-neon-high` passes.
 - **DeepSeek Harness:** `deepseek-flash` at high effort passes.
