@@ -86,6 +86,31 @@ Each skill has the same four-part contract, in its own language:
 
 Each skill's `SKILL.md` and `references/` give the language specifics.
 
+## When a skill applies
+
+You don't have to call a skill. Two things decide what it does, and the agent works both out:
+
+1. **Whether it loads.** The agent reads each skill's one-line description before it starts, and loads the skill when the task matches it. That means starting a project in the skill's language, or being asked to set up or audit its gates, CI, `AGENTS.md` or review controls. A routine bug fix or feature does not load it. You can also ask for a skill by name (see Install).
+2. **How much applies.** Once loaded, the Scope table at the top of each `SKILL.md` picks one row. It goes by what you asked for and by what the repository already has:
+
+| You ask for | The repository | What the agent does |
+|---|---|---|
+| The controls (gates, `AGENTS.md`, review) | is new or empty | Builds the whole contract |
+| The controls | already has code | Adopts the contract into it: reads `references/adoption.md` first, then adds to the existing check command, CI and instruction files instead of placing new ones beside them |
+| One part (CI, one gate, `AGENTS.md`) | either | That part only, built on what is there |
+| An audit of the controls | either | A report of each item as present, missing or weaker, and no changes |
+| A bug fix or feature | has the contract | Follows the repository's own `AGENTS.md`; the skill adds nothing |
+| A bug fix or feature | lacks the contract | Does the task and adds nothing; its final message names the missing controls and offers to add them |
+
+So the agent never adopts the contract on its own initiative because it noticed missing gates: your request has to ask for controls. You don't have to say the repository is an existing one, though. The agent sees that from the code.
+
+In an existing repository, each gate starts from what the repository is today and only tightens from there:
+- coverage bars start at today's coverage;
+- a secret already in history is reported for you to rotate, and accepted only by its own fingerprint, so a new one still fails;
+- existing jobs, files and stricter settings are kept.
+
+The adoption guide in each skill's `references/adoption.md` covers this gate by gate. Go's `existing-repo` and `adopt-existing` eval cases check the two existing-code rows: the skill stays out of a bug fix, and is adopted when asked.
+
 ## Install
 
 Clone the repository once, then link each skill you want into the skills folder your agent reads. A link means edits here take effect everywhere. Copying the folder works too.
