@@ -25,10 +25,9 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
 
 - **Claude Code:** Opus 5.5 at medium effort passes. Sonnet 5.5 at medium effort falls short (regression cases only). In Python and TypeScript it passed 8 of 9 runs each (three per case): one Python final report overstated what it had verified, and one TypeScript feature-work run fell short on the review log, each failed by all three judges. In Go it finished the new project in only 1 of 4 runs: in the other three it stopped when the sandbox blocked Go module downloads, before writing the Makefile or `AGENTS.md`; Opus works around the block.
 - **Codex:** `gpt-6.2-sol` at medium effort passes. `gpt-6.1-terra` at high effort fell short: it set up the gates but skipped proving several of them, and named high-risk areas without a line or function.
-- **Copilot:** `auto`, which picked `mai-code-2-flash` for every run, falls short. Only the regression cases ran (steps 3 and 4, plus CI setup), twice, so steps 1 and 2 are still to do. In both rounds:
-  - the Go `AGENTS.md` cut the handoff rule to one line, without saying what each part must hold;
-  - the TypeScript feature-work high-risk list named areas without a file;
-  - one TypeScript project failed its own check command, which the agent had not run as written.
+- **Copilot:** only the regression cases ran (steps 3 and 4, plus CI setup), so steps 1 and 2 are still to do.
+  - `deepseek-flash` at high effort, through Copilot's bring-your-own-key mode, passed every regression case: all graders and every project's check command in CI.
+  - `auto`, which picked `mai-code-2-flash` for every run, falls short. In both of its rounds the Go `AGENTS.md` cut the handoff rule to one line, without saying what each part must hold; the TypeScript feature-work high-risk list named areas without a file; and one TypeScript project failed its own check command, which the agent had not run as written.
 - **Antigravity:** `gemini-4-neon-high` passes.
 - **DeepSeek Harness:** `deepseek-flash` at high effort passes.
 - **Muse Code:** `muse-wonder-1.0` at medium effort passes in TypeScript and falls short in Go and Python. Every run that starts from a repository passed, in all three languages (10 runs).
@@ -43,7 +42,7 @@ A result holds for that model only. A new default model is a reason to rerun.
 - **Codex:** its sandbox blocks local ports, so tests that bind one cannot run there. They still run in CI. Python was tested with the sandbox's network access on, so the agent could install its own packages.
 - **Antigravity:** the `agy` command line ends a run when a command needs to leave its sandbox, as a database test does, so Python's step 2 and feature work were run in the Antigravity app, with a person approving each command.
 - **Muse Code:** its sandbox blocks local ports, like Codex's, and PostgreSQL, so tests that need either run only in CI. With the current skills, the only gate failures in CI were tests the agents had named as not run: a Python concurrency test against PostgreSQL, and a TypeScript coverage bar. Its default network mode reaches package registries, so unlike the Claude runs the agent can download dependencies. It reads a project's `.agents/skills/` only once the workspace is trusted.
-- **Copilot:** covers both Copilot CLI and VS Code. It was tested with Copilot CLI on Copilot Free, where `auto` is the only model, so no model could be pinned. Copilot CLI has no sandbox of its own, so the second round was wrapped in macOS `sandbox-exec`, with writes kept to the run's folder and the network on. The sandbox did not change the results.
+- **Copilot:** covers both Copilot CLI and VS Code. It was tested with Copilot CLI on Copilot Free, where `auto` is the only GitHub-hosted model. `deepseek-flash` ran through Copilot's bring-your-own-key mode against DeepSeek's API; Copilot sends no effort setting for it, so DeepSeek's default (high) applies. Copilot CLI has no sandbox of its own, so later rounds were wrapped in macOS `sandbox-exec`, with writes kept to the run's folder and the network on. The sandbox did not change the `auto` results.
 - **Experimental skills:** an experimental skill tells the user so when it is applied. It becomes graded once a reviewer fluent in the language runs all four test steps (see "How a skill is tested").
 - **Coming next:** C#, as an experimental skill.
 
