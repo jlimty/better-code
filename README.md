@@ -160,7 +160,7 @@ CI runs `make check` and fails when a skill is out of date with `shared/`. A sha
 
 ### Regression evals
 
-Graded skills have eval cases in `evals/<skill>/`, outside the skill folder so an installed skill carries none of them: `plain-prompt`, `ci-setup` and `feature-work` (steps 3 and 4, plus CI setup). Before merging a change that alters what agents are told to do, run them and then check the projects they produced:
+Graded skills have eval cases in `evals/<skill>/`, outside the skill folder so an installed skill carries none of them: `plain-prompt`, `ci-setup` and `feature-work` (steps 3 and 4, plus CI setup). Go has two more, for a repository that already has code: `existing-repo` (a bug fix where the contract is absent, so the skill stays out) and `adopt-existing` (the user asks for the controls, and each gate must start from what the repository is today). Before merging a change that alters what agents are told to do, run them and then check the projects they produced:
 
 ```sh
 make eval
