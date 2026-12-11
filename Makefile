@@ -72,13 +72,15 @@ eval-stage:
 	cp -R $(EVAL_SKILL)/. $(EVAL_STAGE)/
 	cp -R $(EVAL_CASES)/. $(EVAL_STAGE)/evals/
 	rm -rf $(EVAL_STAGE)/evals/results
-	@# Only the cases scripts/eval-cases.sh picks (EVAL_SET, EVAL_CASE) are staged.
+	@# Only the cases scripts/eval-cases.sh picks (EVAL_SET, EVAL_CASE) are staged,
+	@# without their verify/ folders: hidden checks the agent must not read.
 	@cases=$$(EVAL_SET=$(EVAL_SET) EVAL_CASE='$(EVAL_CASE)' sh scripts/eval-cases.sh $(EVAL_CASES)) || exit 1; \
 	[ -n "$$cases" ] || { echo "eval: no $(EVAL_SET) cases match '$(EVAL_CASE)' (EVAL_SET=greenfield, brownfield or all)" >&2; exit 1; }; \
 	for d in $(EVAL_STAGE)/evals/*/; do \
 	  c=$$(basename "$$d"); { [ -f "$$d/case.yaml" ] || [ -f "$$d/prompt.md" ]; } || continue; \
 	  printf '%s\n' "$$cases" | grep -qx "$$c" || rm -rf "$$d"; \
 	done; \
+	rm -rf $(EVAL_STAGE)/evals/*/verify; \
 	echo "eval: staged $$(printf '%s\n' "$$cases" | tr '\n' ' ')"
 
 EVAL_RUN = status=0; CLAUDE_CODE_EFFORT_LEVEL=$(EVAL_EFFORT) claude plugin eval $(EVAL_STAGE) --ablation $(1) $(EVAL_FLAGS) || status=$$?; \
@@ -93,7 +95,7 @@ eval-full: eval-stage
 	@$(call EVAL_RUN,with-without)
 
 eval-gates:
-	sh scripts/eval-gates.sh $(or $(RESULT),$(EVAL_RESULT))
+	sh scripts/eval-gates.sh $(or $(RESULT),$(EVAL_RESULT)) $(EVAL_CASES)
 
 eval-clean:
 	sh scripts/eval-clean.sh $(or $(RESULT),$(EVAL_RESULT))

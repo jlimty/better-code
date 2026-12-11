@@ -1,0 +1,3 @@
+# <test file> <package dir>: copied in before testing.
+eval_upstream_8893_test.go git
+eval_hidden_8893_test.go git

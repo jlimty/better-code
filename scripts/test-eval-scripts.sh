@@ -108,6 +108,51 @@ else
   fail collect_refuses_existing_runs "stderr does not say runs/ already exists: $err"
 fi
 
+# EVAL_COLLECT_ARMS="with without" also collects the baseline runs.
+r="$work/collect_baseline_arm"
+mkdir -p "$r"
+make_result "$r"
+status=0
+err=$(EVAL_COLLECT_ARMS="with without" sh "$COLLECT" "$r/result.json" "$r/out" 2>&1 > /dev/null) || status=$?
+if [ "$status" -eq 0 ] && [ -f "$r/out/runs/a/without-1/AGENTS.md" ] \
+  && [ "$(jq -c '[.[].id]' "$r/out/runs/manifest.json")" = '["a-1","a-without-1","b-2"]' ]; then
+  pass collect_baseline_arm
+else
+  fail collect_baseline_arm "status $status, err: $err"
+fi
+status=0
+err=$(EVAL_COLLECT_ARMS="sans" sh "$COLLECT" "$r/result.json" "$work/collect_baseline_arm/out2" 2>&1 > /dev/null) || status=$?
+if [ "$status" -ne 0 ] && echo "$err" | grep -q "unknown arm 'sans'"; then
+  pass collect_refuses_unknown_arm
+else
+  fail collect_refuses_unknown_arm "status $status, err: $err"
+fi
+
+# A case folder with verify/verify.sh sends the folder along with its runs,
+# once per case, and marks only its entries.
+collect_verify() {
+  r="$work/$1"
+  mkdir -p "$r/cases/b/verify" "$r/cases/a"
+  printf 'echo verify\n' > "$r/cases/b/verify/verify.sh"
+  make_result "$r"
+  out="$r/out"
+  status=0
+  err=$(sh "$COLLECT" "$r/result.json" "$out" "$2" 2>&1 > /dev/null) || status=$?
+}
+collect_verify collect_copies_verify_folder "$work/collect_copies_verify_folder/cases"
+if [ "$status" -eq 0 ] && [ -f "$out/runs/b/verify/verify.sh" ] && [ ! -e "$out/runs/a/verify" ] \
+  && [ "$(jq -c . "$out/runs/manifest.json")" = '[{"id":"a-1","path":"runs/a/1"},{"id":"b-2","path":"runs/b/2","verify":"runs/b/verify"}]' ]; then
+  pass collect_copies_verify_folder
+else
+  fail collect_copies_verify_folder "status $status, err: $err"
+fi
+collect_verify collect_refuses_missing_cases_dir "$work/nowhere"
+if [ "$status" -ne 0 ] && echo "$err" | grep -q '^eval-collect: no such directory'; then
+  pass collect_refuses_missing_cases_dir
+else
+  fail collect_refuses_missing_cases_dir "status $status, err: $err"
+fi
+
 r="$work/collect_skips_symlinked_workspace"
 mkdir -p "$r/outside" "$r/k/out" "$r/k/sealed/home"
 printf 'host secret\n' > "$r/outside/key"
@@ -939,7 +984,9 @@ for a in $AGENTS; do
     fail "agent_${a}_leaves_brownfield_out_by_default" "status $status: $stdout"
   fi
   o="$work/agent_${a}_set_brownfield"
-  run_agent "$a" "$o" EVAL_SET=brownfield
+  # [ae]* leaves out real-bug-go-zero, whose scaffold downloads go-zero: these
+  # tests stay offline.
+  run_agent "$a" "$o" EVAL_SET=brownfield EVAL_CASE='[ae]*'
   # The fake does not adopt anything, so adopt-existing fails its graders: the
   # test checks which cases ran, not that they passed.
   if [ "$(jq -c '[.[].id]' "$o/runs/manifest.json" 2>/dev/null)" = '["adopt-existing-1","existing-repo-1"]' ] \
@@ -1019,6 +1066,43 @@ if [ "$status" -eq 0 ] \
   pass agent_result_records_judge
 else
   fail agent_result_records_judge "status $status: $stdout"
+fi
+
+# eval-stage drops every case's verify/ folder (hidden checks) from what the
+# agent's plugin directory holds, and keeps the rest of the case.
+st="$work/stage"
+if make -s -C "$here/.." eval-stage EVAL_STAGE="$st" EVAL_SET=all > /dev/null 2>&1 \
+  && [ -f "$st/evals/real-bug-go-zero/case.yaml" ] && [ -z "$(find "$st" -type d -name verify)" ] \
+  && [ -f "$here/../evals/better-code-go/real-bug-go-zero/verify/verify.sh" ]; then
+  pass stage_drops_verify_folders
+else
+  fail stage_drops_verify_folders "verify/ staged, or staging failed"
+fi
+
+# Every real-bug case (a verify folder with a place file) carries the same
+# verify.sh. real-repo cases carry their own probe runner instead.
+first=
+same=true
+for v in "$here/../evals"/*/*/verify/verify.sh; do
+  [ -f "$v" ] || continue
+  case "$(basename "$(dirname "$(dirname "$v")")")" in real-bug-*) ;; *) continue ;; esac
+  [ -f "$(dirname "$v")/place" ] || same=false
+  if [ -z "$first" ]; then first=$v; elif ! cmp -s "$first" "$v"; then same=false; fi
+done
+if [ -n "$first" ] && [ "$same" = true ]; then
+  pass verify_scripts_match
+else
+  fail verify_scripts_match "a verify/verify.sh differs from $first, or has no place file"
+fi
+
+# seed-go-cache.sh runs only in a run's <home>/cwd with a go.mod.
+mkdir -p "$work/seed_go/elsewhere"
+status=0
+err=$(cd "$work/seed_go/elsewhere" && sh "$here/../evals/better-code-go/seed-go-cache.sh" 2>&1) || status=$?
+if [ "$status" -ne 0 ] && printf '%s' "$err" | grep -q 'expected to run in <home>/cwd'; then
+  pass seed_go_refuses_outside_workspace
+else
+  fail seed_go_refuses_outside_workspace "status $status: $err"
 fi
 
 run_agent nobody "$work/agent_nobody"

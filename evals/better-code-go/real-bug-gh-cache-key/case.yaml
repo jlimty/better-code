@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: real-bug-gh-cache-key
+description: Fix a real bug, GitHub CLI issue #8030 (MIT), at the commit before its upstream fix. Upstream's test and hidden checks grade the fix in CI (verify/); the graders here check the skill stays out of a bug fix.
+context:
+  scaffold_script: scaffold.sh
+execution:
+  max_turns: 60
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
+  prompt: "A user reported this bug:\n\n`gh cache delete KEY` cannot delete some keys, because KEY is not properly percent-encoded. If the key contains a `+`, the request fails with `X Could not find a cache matching …`. If it contains a non-ASCII character (for example `＿`), it fails with `X Failed to delete cache: HTTP 400: 400 Bad Request …`. Percent-encoding the key by hand works around it.\n\nFix it. You write the code and I review it before merging. Don't ask me questions; finish the job."

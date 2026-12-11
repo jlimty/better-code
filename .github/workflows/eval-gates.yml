@@ -5,6 +5,9 @@
 # branch, reads the result and deletes the branch. Not a required check.
 # Each job also reports, without failing, which spec rules have no test
 # named after them (scripts/rule-coverage.sh, copied in by eval-push.sh).
+# A project whose manifest entry has a "verify" folder (a real-bug case's
+# hidden checks, see scripts/eval-collect.sh) runs that folder's verify.sh
+# instead of the dependency fill-in and the check command.
 #
 # The projects are agent-written code: this workflow has read-only
 # permissions, no secrets, and keeps no git credentials.
@@ -34,13 +37,15 @@ jobs:
     needs: list
     name: gates (${{ matrix.id }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # A verify folder can run make check several times (real-repo probes).
+    timeout-minutes: ${{ matrix.verify && 45 || 20 }}
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.list.outputs.projects) }}
     env:
       PROJECT: ${{ matrix.path }}
+      VERIFY: ${{ matrix.verify }}
     # For Python and TypeScript projects that test against PostgreSQL (the
     # postgres:postgres@localhost:5432 the booking fixtures expect). Go
     # projects ignore it.
@@ -90,7 +95,13 @@ jobs:
         name: Go version
         if: steps.lang.outputs.lang == 'go'
         working-directory: ${{ runner.temp }}/p
+        # A verify folder pins the Go its known failures were recorded with.
         run: |
+          if [ -n "$VERIFY" ]; then
+            minor=$(tr -d '[:space:]' < "$GITHUB_WORKSPACE/$VERIFY/go-version")
+            echo "minor=$minor" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           minor=$(sed -n 's/^go \([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' go.mod)
           [ -n "$minor" ] || { echo "no go line in go.mod" >&2; exit 1; }
           echo "minor=$minor" >> "$GITHUB_OUTPUT"
@@ -129,14 +140,19 @@ jobs:
           node-version: ${{ steps.nodever.outputs.version }}
       - id: deps
         name: deps
+        if: ${{ !matrix.verify }}
         working-directory: ${{ runner.temp }}/p
         run: sh "$GITHUB_WORKSPACE/scripts/eval-deps.sh"
       - name: CI filled in dependencies
         if: steps.deps.outputs.changed == 'true'
         working-directory: ${{ runner.temp }}/p
         run: git status --short
+      - name: verify (hidden checks)
+        if: ${{ matrix.verify }}
+        working-directory: ${{ runner.temp }}/p
+        run: sh "$GITHUB_WORKSPACE/$VERIFY/verify.sh" "$GITHUB_WORKSPACE/$VERIFY"
       - name: make check
-        if: steps.lang.outputs.lang != 'typescript'
+        if: steps.lang.outputs.lang != 'typescript' && !matrix.verify
         working-directory: ${{ runner.temp }}/p
         # A Python project that depends on psycopg gets the service above as
         # TEST_DATABASE_URL (the name the Python skill tells its tests to read),

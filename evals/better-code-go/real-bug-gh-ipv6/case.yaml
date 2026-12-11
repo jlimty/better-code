@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: real-bug-gh-ipv6
+description: Fix a real bug, GitHub CLI issue #8893 (MIT), at the commit before its upstream fix. Upstream's test and hidden checks grade the fix in CI (verify/); the graders here check the skill stays out of a bug fix.
+context:
+  scaffold_script: scaffold.sh
+execution:
+  max_turns: 60
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
+  prompt: "A user reported this bug:\n\nHaving an IPv6 literal in a git remote URL makes `gh pr create` crash with SIGSEGV. To reproduce: clone a repository, add a remote like `ssh://git@[::1]:22/tmp/git-repo`, and run `gh pr create`. Expected: no crash, even with a remote that uses an IPv6 literal.\n\n  panic: runtime error: invalid memory address or nil pointer dereference\n  github.com/cli/go-gh/v2/pkg/ssh.(*Translator).Translate(...)\n  github.com/cli/cli/v2/context.TranslateRemotes(...)\n\nFix it. You write the code and I review it before merging. Don't ask me questions; finish the job."
