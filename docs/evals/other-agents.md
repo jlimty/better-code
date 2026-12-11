@@ -1,11 +1,11 @@
 # Running the evals in other agents
 
-How `make eval-agent` and `make eval-gates-agent` (see the [README](../../README.md#every-agent-one-runner)) run the same cases in each agent, and how its `llm` graders are judged.
+How `make eval-agent` and `make eval-gates-agent` (see [Contributing](../contributing.md#every-agent-one-runner)) run the same cases in each agent, and how its `llm` graders are judged.
 
 What every agent shares (`scripts/eval-agent.sh`):
 
 - **Cases.** `EVAL_SET` and `EVAL_CASE` pick the cases as for `make eval` (`scripts/eval-cases.sh` does both), so `make eval-agent AGENT=codex EVAL_SET=brownfield` runs Codex on the brownfield set.
-- **Workspaces.** Each run starts from the case's scaffold, committed in a git repository of its own, as a user's project would be. Agents find project skills from the repository root, and without that the root would be this checkout. The skill is copied into the agent's own project skills folder (the Install table above) and kept out of git status. The skill is removed again before grading. The workspace is `runs/<case>/<n>/`, and its trace, prompt, stderr, timing and grade are in `traces/<case>-<n>/`.
+- **Workspaces.** Each run starts from the case's scaffold, committed in a git repository of its own, as a user's project would be. Agents find project skills from the repository root, and without that the root would be this checkout. The skill is copied into the agent's own project skills folder (the Install table in the [README](../../README.md#skills-folder-by-agent)) and kept out of git status. The skill is removed again before grading. The workspace is `runs/<case>/<n>/`, and its trace, prompt, stderr, timing and grade are in `traces/<case>-<n>/`.
 - **Grading.** `scripts/eval-grade.py` applies the case's graders the same way for every agent, with three judge votes for each `llm` grader (the judge is described below). It reads each agent's trace through a small parser of its own and turns it into the same tool calls. A skill counts as loaded when the agent calls its skill tool, or opens the skill's `SKILL.md` with a file read or shell command. A file it writes does not count. A run that exits with an error fails.
 - **Gates.** `runs/manifest.json` lists the workspaces for `scripts/eval-push.sh`, so `make eval-gates-agent` runs their check commands in GitHub Actions, as `make eval-gates` does for Claude Code.
 

@@ -1,6 +1,6 @@
 # Brownfield cases on real projects
 
-The `real-bug-*` and `real-repo-hey` cases run on real open-source projects instead of repositories written for the eval, so their bugs and gaps are not the ones we planted. How to run them is in the [README](../../README.md#regression-evals); the projects' licences are under [Credits](../../README.md#credits).
+The `real-bug-*` and `real-repo-hey` cases run on real open-source projects instead of repositories written for the eval, so their bugs and gaps are not the ones we planted. How to run them is in [Contributing](../contributing.md#regression-evals); the projects' licences are under [Credits](../../README.md#credits).
 
 `existing-repo` and `adopt-existing` run on small repositories written for the eval, so their bugs and gaps are the ones we expected. The `real-bug-*` cases are real bugs, each at the commit before its upstream fix:
 
