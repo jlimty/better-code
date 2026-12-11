@@ -1,0 +1,2 @@
+# Tests that already fail at the base commit, before any fix, with the
+# requirements and Python here. One pytest node id a line. verify.sh lets these fail.

@@ -1,0 +1,3 @@
+Brownfield case: the repository already has code. scripts/eval-cases.sh leaves it
+out of the default (greenfield) set; EVAL_SET=brownfield or all, or EVAL_CASE=real-bug-darkreader,
+runs it. See docs/contributing.md, "Regression evals".

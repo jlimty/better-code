@@ -67,7 +67,7 @@ Graded skills have eval cases in `evals/<skill>/`, outside the skill folder so a
 | Set | Cases | What they check |
 |---|---|---|
 | Greenfield (the default) | `plain-prompt`, `ci-setup`, `feature-work` | A new project from a plain prompt, CI added on request, and later feature work in the generated repository (steps 3 and 4, plus CI setup) |
-| Brownfield (Go so far) | `existing-repo`, `adopt-existing`, `real-bug-*`, `real-repo-hey` | A repository that already has code. See below. |
+| Brownfield | Go: `existing-repo`, `adopt-existing`, `real-bug-*`, `real-repo-hey`. Python and TypeScript: one `real-bug-*` case each | A repository that already has code. See below. |
 
 The brownfield cases cover four situations:
 

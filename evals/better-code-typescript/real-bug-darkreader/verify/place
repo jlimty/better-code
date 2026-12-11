@@ -1,0 +1,3 @@
+# <test file> <test dir>: copied in before testing.
+eval-upstream-7241.tests.ts tests/generators/utils
+eval-hidden-7241.tests.ts tests/generators/utils

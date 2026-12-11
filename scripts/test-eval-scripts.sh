@@ -1079,20 +1079,33 @@ else
   fail stage_drops_verify_folders "verify/ staged, or staging failed"
 fi
 
-# Every real-bug case (a verify folder with a place file) carries the same
-# verify.sh. real-repo cases carry their own probe runner instead.
-first=
+# Every real-bug case of one skill (a verify folder with a place file) carries
+# the same verify.sh; each language has its own. real-repo cases carry their
+# own probe runner instead.
 same=true
-for v in "$here/../evals"/*/*/verify/verify.sh; do
-  [ -f "$v" ] || continue
-  case "$(basename "$(dirname "$(dirname "$v")")")" in real-bug-*) ;; *) continue ;; esac
-  [ -f "$(dirname "$v")/place" ] || same=false
-  if [ -z "$first" ]; then first=$v; elif ! cmp -s "$first" "$v"; then same=false; fi
+seen=0
+for skill in "$here/../evals"/*/; do
+  first=
+  for v in "$skill"real-bug-*/verify/verify.sh; do
+    [ -f "$v" ] || continue
+    seen=$((seen + 1))
+    [ -f "$(dirname "$v")/place" ] || { same=false; echo "no place file next to $v" >&2; }
+    if [ -z "$first" ]; then first=$v; elif ! cmp -s "$first" "$v"; then same=false; echo "$v differs from $first" >&2; fi
+  done
 done
-if [ -n "$first" ] && [ "$same" = true ]; then
+if [ "$seen" -gt 0 ] && [ "$same" = true ]; then
   pass verify_scripts_match
 else
-  fail verify_scripts_match "a verify/verify.sh differs from $first, or has no place file"
+  fail verify_scripts_match "a real-bug verify/verify.sh differs from another of its skill's, or has no place file"
+fi
+
+# real-bug-flask builds its .venv from pins in scaffold.sh and CI from
+# verify/requirements.txt: they must be the same pins.
+fl="$here/../evals/better-code-python/real-bug-flask"
+if [ "$(sed -n "/^cat > \"\$pins\" <<'EOF'$/,/^EOF$/p" "$fl/scaffold.sh" | sed '1d;$d')" = "$(grep -v '^#' "$fl/verify/requirements.txt" | grep .)" ]; then
+  pass flask_pins_match
+else
+  fail flask_pins_match "the pins in real-bug-flask/scaffold.sh differ from verify/requirements.txt"
 fi
 
 # seed-go-cache.sh runs only in a run's <home>/cwd with a go.mod.
