@@ -209,7 +209,7 @@ Graded skills have eval cases in `evals/<skill>/`, outside the skill folder so a
 | Set | Cases | What they check |
 |---|---|---|
 | Greenfield (the default) | `plain-prompt`, `ci-setup`, `feature-work` | A new project from a plain prompt, CI added on request, and later feature work in the generated repository (steps 3 and 4, plus CI setup) |
-| Brownfield (Go so far) | `existing-repo`, `adopt-existing` | A repository that already has code: a bug fix where the contract is absent, so the skill stays out; and the user asking for the controls, so each gate must start from what the repository is today |
+| Brownfield (Go so far) | `existing-repo`, `adopt-existing`, `real-bug-go-zero` | A repository that already has code: a bug fix where the contract is absent, so the skill stays out; the user asking for the controls, so each gate must start from what the repository is today; and a real bug in a real open-source project |
 
 A brownfield case has a `brownfield` file in its folder. `EVAL_SET` picks the set for every eval target below: `greenfield` (the default), `brownfield` or `all`. A case named exactly in `EVAL_CASE` runs whatever its set.
 
@@ -233,11 +233,17 @@ Not on every change: they cost as much as the greenfield ones and cover a narrow
 - the adoption guide (`shared/blocks/adoption.md` and each skill's `references/adoption.md`);
 - what the skill says about files a repository may already have: an existing `CLAUDE.md` or `AGENTS.md`, check command, CI system, spec or decision records.
 
+`existing-repo` and `adopt-existing` run on small repositories written for the eval, so their bugs and gaps are the ones we expected. `real-bug-go-zero` is a real one: [go-zero](https://github.com/zeromicro/go-zero) issue #1969, at the commit before its upstream fix. Its scaffold downloads that commit (checked against a SHA-256) and seeds the Go module cache (`evals/better-code-go/seed-go-cache.sh`, about 630 MB a run), so it needs network before the agent starts. The prompt is the issue's report, lightly edited. Whether the fix is right is graded in CI, not by graders we wrote: the case's `verify/` folder holds upstream's test from the fix (renamed so it cannot clash with the agent's), three hidden tests, and `verify.sh`, which `make eval-gates` runs in place of the check command. The hidden tests cover what upstream's test leaves open: upstream only checks that a value outside the options is rejected, so a fix that rejects every JSON number with options, or that only fixes `int` fields, passes it and every other upstream test. The hidden tests fail both. `verify.sh` also runs every package's tests and fails on any failure not already there before the fix (`verify/known-failures`). `make eval-stage` drops `verify/` from the staged cases so the agent cannot read it.
+
 `make eval-gates` after a brownfield run checks its projects the same way (it reads the last result, whichever set it ran): an adopted repository's check command must pass in CI like a new one's. Whether the agent kept what the repository had (its CI job ids, its check command, its `CLAUDE.md`) is checked by the case's graders.
 
 The eval sandbox is offline. Each Python and TypeScript case seeds a package cache first (`evals/better-code-python/seed-uv-cache.sh`, `evals/better-code-typescript/seed-npm-cache.sh`) so the agent can install the dev tools the skill names and run its own gates. A gate failure that the agent could not have seen in the sandbox (for example one that needs Docker or PostgreSQL) is still a real finding.
 
 Each run's sandbox home is a directory the eval tool keeps in your temp folder, and the agent can use no cache outside it, so every Go run builds its own Go build and module caches (a few hundred MB) and every Python or TypeScript run gets its own seeded uv or npm cache. Once a run is graded these are dead weight, as are the run's temp folder and the dependencies the agent installed in its workspace (`node_modules`, `.venv`), which the CI gate check installs again: `make eval` and `make eval-full` delete them all when they finish (`scripts/eval-clean.sh`), keeping the rest of each workspace, its trace and config for `make eval-gates`. `make eval-clean RESULT=<path>` does the same for an older result.
+
+#### Credits
+
+`real-bug-go-zero` runs on [go-zero](https://github.com/zeromicro/go-zero) by zeromicro, MIT License. The repository is downloaded when the case runs, not stored here; the one upstream test it carries (`evals/better-code-go/real-bug-go-zero/verify/eval_upstream_1969_test.go`) keeps go-zero's copyright and license notice (`verify/LICENSE-go-zero`). The task was picked from [Multi-SWE-bench](https://github.com/multi-swe-bench/multi-swe-bench) ([paper](https://arxiv.org/abs/2504.02605)); none of that dataset's files are copied here.
 
 You need `jq`, and `gh` logged in with push access to this repository and the `workflow` scope (`make eval-gates` pushes a workflow file). Runs use your Claude login. None of these targets runs in CI or in `make check`.
 

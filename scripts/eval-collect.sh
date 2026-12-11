@@ -2,13 +2,17 @@
 # Copies the projects agents built in an eval's with-skill arm out of the
 # directories `claude plugin eval --keep-temp` kept.
 #
-#   sh scripts/eval-collect.sh RESULT_JSON OUT_DIR
+#   sh scripts/eval-collect.sh RESULT_JSON OUT_DIR [CASES_DIR]
 #
 # RESULT_JSON is the eval's --json output. For case C, with-skill run i
 # (1-based), the agent's workspace is <kept>/sealed/home/cwd, where <kept> is
 # two levels above the run's tracePath. It is copied to OUT_DIR/runs/C/i/
 # without any .git directories, and OUT_DIR/runs/manifest.json lists every
 # copy as {"id": "C-i", "path": "runs/C/i"}.
+#
+# With CASES_DIR (evals/<skill>), a case whose folder has verify/verify.sh
+# (hidden checks, graded in CI instead of the gates) gets that folder copied to
+# OUT_DIR/runs/C/verify, and its entries a "verify": "runs/C/verify" field.
 #
 # Nothing from a workspace is run, sourced or entered: it is agent-written
 # code, and runs only on CI runners (see scripts/eval-push.sh).
@@ -19,9 +23,11 @@ die() {
   exit 1
 }
 
-[ $# -eq 2 ] || die "usage: eval-collect.sh RESULT_JSON OUT_DIR"
+[ $# -eq 2 ] || [ $# -eq 3 ] || die "usage: eval-collect.sh RESULT_JSON OUT_DIR [CASES_DIR]"
 result=$1
 out=$2
+cases_dir=${3:-}
+[ -z "$cases_dir" ] || [ -d "$cases_dir" ] || die "no such directory: $cases_dir"
 [ -f "$result" ] || die "no such file: $result"
 [ ! -e "$out/runs" ] || die "$out/runs already exists"
 mkdir -p "$out/runs"
@@ -59,7 +65,13 @@ while IFS="$tab" read -r case run trace; do
   mkdir -p "$dest"
   cp -R "$ws/." "$dest/"
   find "$dest" -name .git -prune -exec rm -rf {} +
-  manifest=$(printf '%s' "$manifest" | jq -c --arg id "$id" --arg p "runs/$case/$run" '. + [{id: $id, path: $p}]')
+  verify=
+  if [ -n "$cases_dir" ] && [ -f "$cases_dir/$case/verify/verify.sh" ]; then
+    verify="runs/$case/verify"
+    [ -d "$out/$verify" ] || cp -R "$cases_dir/$case/verify" "$out/$verify"
+  fi
+  manifest=$(printf '%s' "$manifest" | jq -c --arg id "$id" --arg p "runs/$case/$run" --arg v "$verify" \
+    '. + [{id: $id, path: $p} + (if $v == "" then {} else {verify: $v} end)]')
 done < "$list"
 
 [ "$manifest" != '[]' ] || die "nothing collected from $result"

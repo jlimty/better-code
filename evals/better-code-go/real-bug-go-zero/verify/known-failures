@@ -1,0 +1,4 @@
+# Tests that already fail at the base commit on this Go version, before any fix.
+# One "package test" a line. verify.sh lets these fail.
+github.com/zeromicro/go-zero/rest/router TestParseWrappedGetRequestWithJsonHeader
+github.com/zeromicro/go-zero/rest/router TestParseWrappedHeadRequestWithJsonHeader

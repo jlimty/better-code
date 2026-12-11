@@ -153,7 +153,18 @@ echo "eval-agent: $(wc -l < "$list" | tr -d ' ') runs of $name with $agent, ${AG
 xargs -P "${EVAL_JOBS:-4}" -n 2 sh "$here/eval-agent.sh" --one "$agent" "$skill_dir" "$out" < "$list"
 rm -f "$list"
 
-jq -s '[.[] | {id: "\(.case)-\(.run)", path: "runs/\(.case)/\(.run)"}]' "$out"/traces/*/grade.json > "$out/runs/manifest.json"
+# A case with verify/verify.sh (hidden checks, run in CI) gets the folder in
+# runs/C/verify and its entries a "verify" field, as in eval-collect.sh.
+for c in $cases; do
+  if [ -f "$root/evals/$name/$c/verify/verify.sh" ] && [ -d "$out/runs/$c" ]; then
+    rm -rf "$out/runs/$c/verify"
+    cp -R "$root/evals/$name/$c/verify" "$out/runs/$c/verify"
+  fi
+done
+jq -s '[.[] | {id: "\(.case)-\(.run)", path: "runs/\(.case)/\(.run)"}
+  + (.case as $c | if ($verified | any(. == $c)) then {verify: "runs/\($c)/verify"} else {} end)]' \
+  --argjson verified "$(for c in $cases; do [ -f "$root/evals/$name/$c/verify/verify.sh" ] && echo "$c"; done | jq -R . | jq -sc .)" \
+  "$out"/traces/*/grade.json > "$out/runs/manifest.json"
 jq -s '{agent: $a, model: $m, effort: $e, judge: .[0].judge, runs: [.[] | del(.final_message, .judge)]}' \
   --arg a "$agent" --arg m "${AGENT_MODEL:-}" --arg e "${AGENT_EFFORT:-}" \
   "$out"/traces/*/grade.json > "$out/result.json"
