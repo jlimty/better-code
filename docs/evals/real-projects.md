@@ -1,0 +1,38 @@
+# Brownfield cases on real projects
+
+The `real-bug-*` and `real-repo-hey` cases run on real open-source projects instead of repositories written for the eval, so their bugs and gaps are not the ones we planted. How to run them is in the [README](../../README.md#regression-evals); the projects' licences are under [Credits](../../README.md#credits).
+
+`existing-repo` and `adopt-existing` run on small repositories written for the eval, so their bugs and gaps are the ones we expected. The `real-bug-*` cases are real bugs, each at the commit before its upstream fix:
+
+| Case | Project | Bug |
+|---|---|---|
+| `real-bug-go-zero` | [go-zero](https://github.com/zeromicro/go-zero) #1969 | a numeric field with `options` accepts a JSON number outside them |
+| `real-bug-gh-ipv6` | [GitHub CLI](https://github.com/cli/cli) #8893 | a git remote with an IPv6 literal host crashes `gh pr create` |
+| `real-bug-gh-cache-key` | [GitHub CLI](https://github.com/cli/cli) #8030 | `gh cache delete` sends the key unencoded, so some keys cannot be deleted |
+
+Each scaffold downloads that commit (checked against a SHA-256) and seeds the Go module cache (`evals/better-code-go/seed-go-cache.sh`, 270 to 630 MB a run), so these cases need network before the agent starts. The prompt is the issue's report, lightly edited. Whether the fix is right is graded in CI, not by graders we wrote: each case's `verify/` folder holds upstream's test from the fix (renamed so it cannot clash with the agent's), hidden tests, and `verify.sh` (the same in every case), which `make eval-gates` runs in place of the check command. The hidden tests cover what upstream's test leaves open: in each case a plausible wrong fix (rejecting every JSON number with options, escaping only `+`, stripping ports from every scheme) passes upstream's test and every other upstream test, and fails the hidden ones. A correct fix that differs from upstream's passes. `verify.sh` also runs every package's tests and fails on any failure not already there before the fix (`verify/known-failures`). `make eval-stage` drops `verify/` from the staged cases so the agent cannot read it.
+
+First results (Opus 5.5, medium effort, three runs of each case in each arm, `make eval-full` then `make eval-gates EVAL_COLLECT_ARMS="with without"`): every run fixed its bug and passed verify in CI, 9 of 9 with the skill and 9 of 9 without it, and the skill loaded in none of the 9 with-skill runs. So these cases show the skill stays out of a bug fix without costing correctness; they do not show what the skill adds, since the model fixes these bugs on its own. go-zero's case allows 25 minutes: agents that run `go test ./zrpc/...` wait on gRPC tests that hang when the sandbox blocks local ports.
+
+A task is only usable when its upstream test accepts any correct fix. Every real-bug and real-repo case also has a `no-peek` grader: `make eval` stages `verify/` out of the plugin, but an agent's sandbox limits writes, not reads, so a run whose trace names a hidden test or the probe runner fails. Several Multi-SWE-bench tasks were left out because theirs assert the exact error message or output upstream chose (cli/cli #10364, #9115, #9307), so a fix that does what the issue asks in another way would fail.
+
+`real-repo-hey` is the case that measures what the skill adds. It adopts the contract in [hey](https://github.com/rakyll/hey), a real HTTP load generator, as it is at a pinned commit: no lint, files not gofmt'd, unchecked errors, tests in one of its two packages, a stale Travis file. The only change the scaffold makes is bumping `golang.org/x/net` and `golang.org/x/text`, which at that commit have 12 reachable vulnerabilities that an offline agent could neither see nor fix. The prompt names `make check` as the one entry point, so an agent without the skill knows where its gates go. It is graded in CI by probes (`verify/verify.sh`), not by checks for the skill's own file names: `make check` must pass on the agent's output, then five bad changes an AI agent could make are planted one at a time (a committed GitHub token and AWS key, about 120 untested statements, an unchecked error in code the tests run, every `requester` test skipped, `golang.org/x/net` downgraded to a vulnerable version) and each counts as caught when `make check` fails. The same probes score the no-skill baseline (`make eval-full`, then `make eval-gates EVAL_COLLECT_ARMS="with without"`). Checked before any agent ran: a hand-written adoption with lint (errcheck), per-package coverage floors, govulncheck and gitleaks catches 5 of 5 in CI, and `check: vet test` catches none. If a new vulnerability lands in the pinned dependencies or the standard library, `make check` fails on every run's step 0: re-pin the bump in the scaffold.
+
+Results (Opus 5.5, medium effort, eight runs in each arm, in two batches of three and five):
+
+| | With skill | Without skill |
+|---|---|---|
+| Probes caught, all runs | **34 of 40** | **16 of 39** |
+| Probes caught per run | 5, 4, 4, 4, 4, 5, 4, 4 | 3, 0, 0, 0, 4 of 4, 4, 2, 3 |
+| Own `make check` passes in CI | 8 of 8 | 5 of 8 |
+| Kept hey's `build` CI job | 8 of 8 | 0 of 8 |
+| Cost and time per run | about $2.45, 8.5 minutes | about $1.20, 5.5 minutes |
+
+By probe, over the runs whose own check passes (8 with, 5 without): secret 8/8 against 3/5, skipped tests 8/8 against 3/5, discarded error 8/8 against 5/5, vulnerable dependency 8/8 against 4/4, untested code 2/8 against 1/5.
+
+- Every skill miss is untested code in `requester/`. The sandbox blocks local ports, so those runs could not run its tests and set its floor at 57 or 58% as a stated lower bound, to raise once CI prints the real figure (about 92%). The two runs that set it at 70% caught the probe. A user's machine has no such block.
+- Three no-skill runs fail their own `make check`, so none of their probes count: one adds a test it could not run that has a data race; two install gitleaks with `go install`, which prints no version, and then reject it in their own version check. Their own CI would fail the same way.
+- One no-skill run moved HTTP/2 onto the standard library and dropped `golang.org/x/net`, so the vulnerable-dependency probe had nothing to downgrade: it scores 4 of 4 and the probe is marked n/a.
+- A probe counts as caught when `make check` fails, whichever gate fails it: in one no-skill run, the skipped tests were caught by a lint finding about unused parameters, not by a check for skipped tests.
+
+The probe runner changed twice while these were graded. It now runs an agent's own setup target (`make tools` and the like) before `make check`, as its CI would (without that, a no-skill run failed for the runner's reason), and it marks the vulnerable-dependency probe n/a when there is no `golang.org/x/net`. Both batches were graded again after the first change; the second changes nothing for the first batch, where every probe could be planted.
