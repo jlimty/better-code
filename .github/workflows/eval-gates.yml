@@ -37,7 +37,8 @@ jobs:
     needs: list
     name: gates (${{ matrix.id }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # A verify folder can run make check several times (real-repo probes).
+    timeout-minutes: ${{ matrix.verify && 45 || 20 }}
     strategy:
       fail-fast: false
       matrix:

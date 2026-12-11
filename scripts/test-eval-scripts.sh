@@ -1079,11 +1079,13 @@ else
   fail stage_drops_verify_folders "verify/ staged, or staging failed"
 fi
 
-# Every real-bug case carries the same verify.sh, with its own place file.
+# Every real-bug case (a verify folder with a place file) carries the same
+# verify.sh. real-repo cases carry their own probe runner instead.
 first=
 same=true
 for v in "$here/../evals"/*/*/verify/verify.sh; do
   [ -f "$v" ] || continue
+  case "$(basename "$(dirname "$(dirname "$v")")")" in real-bug-*) ;; *) continue ;; esac
   [ -f "$(dirname "$v")/place" ] || same=false
   if [ -z "$first" ]; then first=$v; elif ! cmp -s "$first" "$v"; then same=false; fi
 done
