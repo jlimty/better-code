@@ -9,7 +9,7 @@ sha=c5a7bf8f45440488cc596b21ef396c6d02fa6692
 sum=af1f1ef5475858391d151b2322b9fc79b5585429643dfda41dd3288fee06fe5d
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
-curl -fsSL "https://codeload.github.com/cli/cli/tar.gz/$sha" -o "$tmp"
+curl -fsSL --proto '=https' --tlsv1.2 "https://codeload.github.com/cli/cli/tar.gz/$sha" -o "$tmp"
 echo "$sum  $tmp" | shasum -a 256 -c - > /dev/null || { echo "scaffold: cli archive checksum mismatch" >&2; exit 1; }
 tar xzf "$tmp" --strip-components=1
 sh "$here/../seed-go-cache.sh"

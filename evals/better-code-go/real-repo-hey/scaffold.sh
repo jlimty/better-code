@@ -13,7 +13,7 @@ sha=5626f79b8698df6daf9b25799c9805c6acc96740
 sum=83a42171e8f78af9a289f81a2293aabe602b15aa2091520958857aa075f56cfd
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
-curl -fsSL "https://codeload.github.com/rakyll/hey/tar.gz/$sha" -o "$tmp"
+curl -fsSL --proto '=https' --tlsv1.2 "https://codeload.github.com/rakyll/hey/tar.gz/$sha" -o "$tmp"
 echo "$sum  $tmp" | shasum -a 256 -c - > /dev/null || { echo "scaffold: hey archive checksum mismatch" >&2; exit 1; }
 tar xzf "$tmp" --strip-components=1
 GOTOOLCHAIN=local GOFLAGS=-mod=mod go get golang.org/x/net@v0.65.0 golang.org/x/text@v0.45.0 > /dev/null 2>&1
