@@ -172,7 +172,7 @@ Each gate starts from what the repository is today and only tightens from there:
 
 The adoption guide in each skill's `references/adoption.md` covers this gate by gate.
 
-Go's eval cases for existing repositories, `existing-repo` and `adopt-existing`, check the two existing-code rows: the skill stays out of a bug fix, and is adopted when asked (see [When to run the brownfield cases](docs/contributing.md#when-to-run-the-brownfield-cases)). On real Go projects, the skill loaded in none of 9 bug-fix runs that had it, and all 18 runs fixed their bug ([details](docs/evals/real-projects.md)).
+Go's eval cases for existing repositories, `existing-repo` and `adopt-existing`, check the two existing-code rows: the skill stays out of a bug fix, and is adopted when asked (see [When to run the brownfield cases](docs/contributing.md#when-to-run-the-brownfield-cases)). On real bugs in Go, Python and TypeScript projects, the skill loaded in none of the 15 bug-fix runs that had it, and all 30 runs, with and without it, fixed their bug ([details](docs/evals/real-projects.md)).
 
 ## Install
 

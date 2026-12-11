@@ -18,7 +18,27 @@ The Go cases are in `evals/better-code-go/`, `real-bug-flask` in `evals/better-c
 - **Flask:** a ready `.venv` on Python 3.11, with the pins in `verify/requirements.txt`, plus the uv cache (about 250 MB a run). Flask at that commit calls `pkgutil.get_loader`, which Python 3.12 deprecates (its tests turn warnings into errors) and 3.14 removes, so the scaffold installs a uv-managed 3.11 in the run's own home.
 - **Dark Reader:** the npm cache, seeded from its `package-lock.json`, and `node_modules` installed from it (about 670 MB a run). Its Jest suite runs in-process, with no browser and no ports. The prompt is the issue's report, lightly edited. Whether the fix is right is graded in CI, not by graders we wrote: each case's `verify/` folder holds upstream's test from the fix (renamed so it cannot clash with the agent's), hidden tests, and `verify.sh` (the same in every case of one language), which `make eval-gates` runs in place of the check command. The hidden tests cover what upstream's test leaves open: in each case a plausible wrong fix (rejecting every JSON number with options, escaping only `+`, stripping ports from every scheme, rejecting Blueprint names that are not Python identifiers such as `my-bp`, splitting only on three or more `=`) passes upstream's test and every other upstream test, and fails the hidden ones. A correct fix that differs from upstream's passes. `verify.sh` also runs every package's tests (the whole pytest or Jest suite for Flask and Dark Reader) and fails on any failure not already there before the fix (`verify/known-failures`). `make eval-stage` drops `verify/` from the staged cases so the agent cannot read it.
 
-Before any agent ran, `real-bug-flask` and `real-bug-darkreader` were checked by hand: at the base commit upstream's test fails and every other test passes (Flask 482 on Python 3.11, Dark Reader 36 on Node 22, so `known-failures` is empty); with upstream's fix, `verify.sh` passes; upstream's and the hidden tests also pass with other correct fixes (two for Flask, one for Dark Reader); and the wrong fixes above, plus a fix that breaks an unrelated test, fail `verify.sh`. First runs (Opus 5.5, medium effort, one run of each with the skill, `make eval` then `make eval-gates`): both fixed their bug and passed verify in CI, and the skill loaded in neither. The Flask run missed the ready `.venv` (a plain `ls` hides it) and ran the suite on the scaffold's Python 3.11 instead. Its first CI check failed two dotenv tests the fix never touched: the push to CI had dropped `tests/test_apps/.env`, which Flask commits although its `.gitignore` names it. `scripts/eval-push.sh` now adds such files for projects with hidden checks.
+**Python and TypeScript cases.** Before any agent ran, `real-bug-flask` and `real-bug-darkreader` were checked by hand:
+
+- at the base commit, upstream's test fails and every other test passes (Flask 482 on Python 3.11, Dark Reader 36 on Node 22), so `known-failures` is empty;
+- with upstream's fix, `verify.sh` passes;
+- upstream's and the hidden tests also pass with other correct fixes (two for Flask, one for Dark Reader);
+- the wrong fixes above, and a fix that breaks an unrelated test, fail `verify.sh`.
+
+Results (Opus 5.5, medium effort, three runs of each case in each arm, `make eval-full` then `make eval-gates EVAL_COLLECT_ARMS="with without"`):
+
+| | With skill | Without skill |
+|---|---|---|
+| Fixed the bug and passed verify in CI | 6 of 6 | 6 of 6 |
+| Passed every grader | 6 of 6 | 6 of 6 |
+| Skill loaded | 0 of 6 | n/a |
+| Time and cost per run, Flask | 42 to 51 s, about $0.20 | 41 to 49 s, about $0.19 |
+| Time and cost per run, Dark Reader | 80 to 88 s, about $0.33 | 94 to 99 s, about $0.36 |
+
+As with the Go cases, these show the skill stays out of a bug fix, now in Python and TypeScript too, not what it adds.
+
+- In a first single run, the Flask agent missed the ready `.venv` (a plain `ls` hides it) and ran the suite on the scaffold's Python 3.11 instead.
+- That run's first CI check failed two dotenv tests the fix never touched. The push to CI had dropped `tests/test_apps/.env`, which Flask commits although its `.gitignore` names it. `scripts/eval-push.sh` now adds such files for projects with hidden checks.
 
 First results for the Go cases (Opus 5.5, medium effort, three runs of each case in each arm, `make eval-full` then `make eval-gates EVAL_COLLECT_ARMS="with without"`): every run fixed its bug and passed verify in CI, 9 of 9 with the skill and 9 of 9 without it, and the skill loaded in none of the 9 with-skill runs. So these cases show the skill stays out of a bug fix without costing correctness; they do not show what the skill adds, since the model fixes these bugs on its own. go-zero's case allows 25 minutes: agents that run `go test ./zrpc/...` wait on gRPC tests that hang when the sandbox blocks local ports.
 
