@@ -40,6 +40,8 @@ The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL
 
 ¹ Regression cases only (steps 3 and 4, plus CI setup), so steps 1 and 2 are still to do. Muse Code `muse-wonder-1.0` ran all four steps in TypeScript.
 
+Every result here had its `llm` graders judged by Claude Haiku (the `haiku` alias before December 2026, `claude-haiku-5-5` since). A result judged by another judge says so: verdicts from different judges are not comparable.
+
 **Brownfield results (Go).** One run of each brownfield case per agent, through `make eval-agent EVAL_SET=brownfield`. Claude Code also ran them through `make eval`. A result holds for the model listed only.
 
 | Agent | Model and effort | Bug fix (`existing-repo`) | Adoption (`adopt-existing`) | CI gates |
@@ -254,7 +256,7 @@ What every agent shares (`scripts/eval-agent.sh`):
 
 - **Cases.** `EVAL_SET` and `EVAL_CASE` pick the cases as for `make eval` (`scripts/eval-cases.sh` does both), so `make eval-agent AGENT=codex EVAL_SET=brownfield` runs Codex on the brownfield set.
 - **Workspaces.** Each run starts from the case's scaffold, committed in a git repository of its own, as a user's project would be. Agents find project skills from the repository root, and without that the root would be this checkout. The skill is copied into the agent's own project skills folder (the Install table above) and kept out of git status. The skill is removed again before grading. The workspace is `runs/<case>/<n>/`, and its trace, prompt, stderr, timing and grade are in `traces/<case>-<n>/`.
-- **Grading.** `scripts/eval-grade.py` applies the case's graders the same way for every agent, with three Haiku votes for each `llm` grader. It reads each agent's trace through a small parser of its own and turns it into the same tool calls. A skill counts as loaded when the agent calls its skill tool, or opens the skill's `SKILL.md` with a file read or shell command. A file it writes does not count. A run that exits with an error fails.
+- **Grading.** `scripts/eval-grade.py` applies the case's graders the same way for every agent, with three judge votes for each `llm` grader (the judge is described below). It reads each agent's trace through a small parser of its own and turns it into the same tool calls. A skill counts as loaded when the agent calls its skill tool, or opens the skill's `SKILL.md` with a file read or shell command. A file it writes does not count. A run that exits with an error fails.
 - **Gates.** `runs/manifest.json` lists the workspaces for `scripts/eval-push.sh`, so `make eval-gates-agent` runs their check commands in GitHub Actions, as `make eval-gates` does for Claude Code.
 
 What differs is each agent's own sandbox and network, set in its adapter, `scripts/agents/<agent>.sh`. The adapter also names the agent's skills folder and how to launch it. Model and effort come from `<AGENT>_MODEL` and `<AGENT>_EFFORT` (for example `CODEX_MODEL`). The defaults are the first model listed for that agent under "Models tested", with two exceptions. Codex uses your account's own model unless `CODEX_MODEL` is set, since on a ChatGPT account it no longer accepts `gpt-6.2-sol`. Copilot uses `auto`, since `deepseek-flash` needs the bring-your-own-key variables from `copilot help providers`.
@@ -270,7 +272,13 @@ What differs is each agent's own sandbox and network, set in its adapter, `scrip
 
 Every agent here can reach the package registries, so each case's scaffold runs without its offline cache-seeding step. That is one difference from `make eval`, whose sandbox is offline. Another is the cache. These runs use your own home, so the Go, npm and uv caches are your usual ones, shared by every run. The runner deletes the agent's git folders and installed dependencies (`node_modules`, `.venv`, tool caches) from each workspace once it is graded. CI installs its own.
 
-You need the agent installed and logged in, `jq`, and a Claude login for the judge. `scripts/test-eval-scripts.sh` checks every adapter with a fake agent that writes that agent's trace format. Every adapter except Antigravity's has also run Go's brownfield cases for real. Antigravity's account was out of quota, so its adapter is tested with the fake only. The DeepSeek Harness adapter finds the `dsh` that the desktop app bundles when `dsh` is not on your `PATH` (`DSH_BIN` names another).
+**The judge.** `EVAL_JUDGE` picks the CLI that judges `llm` graders: `claude` (the default), `codex`, `copilot`, `agy`, `dsh` or `muse`, so someone with no Claude login can judge with the agent they have. `EVAL_JUDGE_MODEL` picks its model. Claude's default is pinned to `claude-haiku-5-5`, the model `claude plugin eval` judges with, so results stay comparable when the `haiku` alias moves. The others default to their CLI's own model, which is not pinned. Copilot's is `auto`, and DeepSeek Harness has only `deepseek-flash` and one other model. A small, fixed model is the closer match to Haiku: for example `EVAL_JUDGE=agy EVAL_JUDGE_MODEL=gemini-4-neon-low`. Each judge runs in an empty folder of its own with no tools, or read-only where its CLI has no way to turn tools off (Codex, DeepSeek Harness, Antigravity's plan mode), and without your own settings where its CLI allows. Each run's grade and `result.json` record the judge as `{"cli", "model"}`, or `null` with `EVAL_GRADE_FLAGS=--no-judge`. Compare results only when their judge matches. `scripts/test-eval-scripts.sh` checks every judge's command line with a fake CLI. Every judge except Antigravity's has also passed and failed a sample run for real; Antigravity's account was out of quota. An agent judging its own runs may favour them, so in this README a result judged by anything other than Claude Haiku names its judge. `make eval` is not affected: `claude plugin eval` picks its own judge.
+
+```sh
+make eval-agent AGENT=codex EVAL_JUDGE=codex
+```
+
+You need the agent installed and logged in, `jq`, and a login for the judge's CLI (Claude, unless `EVAL_JUDGE` names another). `scripts/test-eval-scripts.sh` checks every adapter with a fake agent that writes that agent's trace format. Every adapter except Antigravity's has also run Go's brownfield cases for real. Antigravity's account was out of quota, so its adapter is tested with the fake only. The DeepSeek Harness adapter finds the `dsh` that the desktop app bundles when `dsh` is not on your `PATH` (`DSH_BIN` names another).
 
 A harness of your own for these runs should keep disk use flat across runs:
 

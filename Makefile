@@ -99,7 +99,8 @@ eval-clean:
 	sh scripts/eval-clean.sh $(or $(RESULT),$(EVAL_RESULT))
 
 # Other agents run the same cases with scripts/eval-agent.sh, which grades them
-# with scripts/eval-grade.py (the same graders, Haiku judges) and lays the
+# with scripts/eval-grade.py (the same graders; Claude Haiku judges unless
+# EVAL_JUDGE names another CLI) and lays the
 # workspaces out for eval-push.sh. Results go to evals/<skill>/results/<agent>-latest/.
 AGENT_RESULT = $(EVAL_CASES)/results/$(AGENT)-latest
 
