@@ -23,7 +23,7 @@
 # Exits 0 only when check passes and all five are caught.
 set -eu
 
-v=$(cd "$1" && pwd)
+# $1 is the verify folder; the probes need nothing from it.
 work=$(pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

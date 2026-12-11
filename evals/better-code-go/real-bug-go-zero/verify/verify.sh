@@ -37,7 +37,8 @@ go test -count=1 -json ./... > "$tmp/all.json" || true
 # failed tests) is "package -". A package with a known failing test may fail.
 jq -r 'select(.Action == "fail") | "\(.Package) \(.Test // "-")"' "$tmp/all.json" | sort -u > "$tmp/failed"
 grep -v '^#' "$v/known-failures" | grep . > "$tmp/allowed" || true
-awk '{print $1 " -"}' "$tmp/allowed" >> "$tmp/allowed"
+awk '{print $1 " -"}' "$tmp/allowed" > "$tmp/pkgs"
+cat "$tmp/pkgs" >> "$tmp/allowed"
 grep -vxF -f "$tmp/allowed" "$tmp/failed" > "$tmp/first" || true
 # A flaky test fails one run and passes the next (go-zero's core/logx
 # TestTraceLog does on CI). Unexpected failures count only if their packages
