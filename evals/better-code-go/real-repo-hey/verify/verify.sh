@@ -103,8 +103,17 @@ plant() {
 }
 
 caught=0
+total=0
 for p in secret untested discarded skipped vulndep; do
   echo "== probe $p"
+  # vulndep downgrades golang.org/x/net, which hey requires. An agent that
+  # removed the dependency (HTTP/2 from the standard library) has nothing to
+  # downgrade, so the probe does not apply and the score is out of four.
+  if [ "$p" = vulndep ] && ! grep -q 'golang.org/x/net ' "$work/go.mod"; then
+    echo "probe $p: n/a (no golang.org/x/net in go.mod)" | tee -a "$summary"
+    continue
+  fi
+  total=$((total + 1))
   rm -rf "$tmp/p"
   cp -R "$work" "$tmp/p"
   if ! (cd "$tmp/p" && plant "$p" && git add -A && git commit -qm "probe $p"); then
@@ -119,5 +128,5 @@ for p in secret untested discarded skipped vulndep; do
     caught=$((caught + 1))
   fi
 done
-echo "probes: caught $caught/5" | tee -a "$summary"
-[ "$caught" -eq 5 ]
+echo "probes: caught $caught/$total" | tee -a "$summary"
+[ "$caught" -eq "$total" ]
