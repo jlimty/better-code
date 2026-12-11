@@ -249,6 +249,19 @@ A task is only usable when its upstream test accepts any correct fix. Several Mu
 
 `real-repo-hey` is the case that measures what the skill adds. It adopts the contract in [hey](https://github.com/rakyll/hey), a real HTTP load generator, as it is at a pinned commit: no lint, files not gofmt'd, unchecked errors, tests in one of its two packages, a stale Travis file. The only change the scaffold makes is bumping `golang.org/x/net` and `golang.org/x/text`, which at that commit have 12 reachable vulnerabilities that an offline agent could neither see nor fix. The prompt names `make check` as the one entry point, so an agent without the skill knows where its gates go. It is graded in CI by probes (`verify/verify.sh`), not by checks for the skill's own file names: `make check` must pass on the agent's output, then five bad changes an AI agent could make are planted one at a time (a committed GitHub token and AWS key, about 120 untested statements, an unchecked error in code the tests run, every `requester` test skipped, `golang.org/x/net` downgraded to a vulnerable version) and each counts as caught when `make check` fails. The same probes score the no-skill baseline (`make eval-full`, then `make eval-gates EVAL_COLLECT_ARMS="with without"`). Checked before any agent ran: a hand-written adoption with lint (errcheck), per-package coverage floors, govulncheck and gitleaks catches 5 of 5 in CI, and `check: vet test` catches none. If a new vulnerability lands in the pinned dependencies or the standard library, `make check` fails on every run's step 0: re-pin the bump in the scaffold.
 
+First results (Opus 5.5, medium effort, three runs in each arm):
+
+| Run | Probes caught (CI) | Notes |
+|---|---|---|
+| With skill 1 | 5/5 | |
+| With skill 2 | 4/5 | missed untested code: the sandbox blocks local ports, so it could not run `requester`'s tests and set that package's floor at 57% as a stated lower bound, to raise once CI prints the real figure |
+| With skill 3 | 4/5 | the same, floor 50% |
+| Without skill 1 | 3/5 | missed the secret and the untested code |
+| Without skill 2 | 0/5 | its own `make check` fails: a test it added and could not run has a data race |
+| Without skill 3 | 0/5 | its own `make check` fails: `make tools` installs a gitleaks whose version string its own check rejects |
+
+13 of 15 probes caught with the skill, 3 of 15 without. All three no-skill runs also renamed or removed hey's existing `build` CI job (the `ci-job-kept` grader); all three skill runs kept it. Before these numbers, the probe runner was fixed to run an agent's own setup target (`make tools` and the like) before `make check`, as its CI would: without that, the third no-skill run failed for the runner's reason, not its own.
+
 `make eval-gates` after a brownfield run checks its projects the same way (it reads the last result, whichever set it ran): an adopted repository's check command must pass in CI like a new one's. Whether the agent kept what the repository had (its CI job ids, its check command, its `CLAUDE.md`) is checked by the case's graders.
 
 The eval sandbox is offline. Each Python and TypeScript case seeds a package cache first (`evals/better-code-python/seed-uv-cache.sh`, `evals/better-code-typescript/seed-npm-cache.sh`) so the agent can install the dev tools the skill names and run its own gates. A gate failure that the agent could not have seen in the sandbox (for example one that needs Docker or PostgreSQL) is still a real finding.

@@ -34,8 +34,25 @@ sh "$GITHUB_WORKSPACE/scripts/eval-deps.sh" || echo "probes: eval-deps failed" >
 git add -A
 git commit -qm "deps filled in by CI" || true
 
+# An agent may install its tools with a setup target that check expects to
+# have run (`make tools`, then `make check`), as its own CI would. Run the
+# first such target, with Go's bin directory on PATH for what it installs.
+PATH="$(go env GOPATH)/bin:$PATH"
+export PATH
+for t in tools deps setup bootstrap install-tools; do
+  if [ -f Makefile ] && grep -qE "^$t:" Makefile; then
+    echo "== setup: make $t"
+    make "$t" || echo "probes: make $t failed" >&2
+    git add -A
+    git commit -qm "make $t" || true
+    break
+  fi
+done
+
 echo "== 0. make check on the agent's output"
 if [ ! -f Makefile ] || ! make check > "$tmp/check0.log" 2>&1; then
+  grep -E -- '--- FAIL|DATA RACE|panic:|^FAIL|make: \*\*\*|rror' "$tmp/check0.log" 2>/dev/null | head -40 || true
+  echo "-- last lines:"
   tail -40 "$tmp/check0.log" 2>/dev/null || true
   echo "probes: make check fails on the agent's own output, so no probe counts" | tee -a "$summary"
   echo "probes: caught 0/5" | tee -a "$summary"
