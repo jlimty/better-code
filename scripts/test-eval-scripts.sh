@@ -474,13 +474,14 @@ fi
 
 p=$(py_project deps_formats_ruff_project lock)
 printf '[dependency-groups]\ndev = ["ruff>=0.17"]\n' >> "$p/pyproject.toml"
+printf '\n[[package]]\nname = "ruff"\nversion = "0.17.7"\n' >> "$p/uv.lock"
 git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm ruff
 FAKE_UV_CHECK=0
 export FAKE_UV_CHECK
 run_deps "$p"
 unset FAKE_UV_CHECK
 P=$(cd "$p" && pwd -P)
-want=$(printf '%s lock --check\n%s sync --no-install-project --no-build\n%s run --no-sync ruff format .' "$P" "$P" "$P")
+want=$(printf '%s lock --check\n%s tool run ruff==0.17.7 format .' "$P" "$P")
 if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$want" ]; then
   pass deps_formats_ruff_project
 else

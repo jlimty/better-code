@@ -16,8 +16,10 @@
 # Only packages the skill names are seeded: its dev tools, tzdata, and the
 # uv_build backend that `uv init --package` writes. When the workspace already
 # holds a project with a uv.lock (a case's fixture), everything that lock pins
-# is seeded too, so `uv sync --locked` works. Runtime dependencies an agent
-# picks itself stay uninstallable offline.
+# is seeded too, so `uv sync --locked` works. SEED_UV_EXTRA (space-separated
+# requirement strings) adds a case's own runtime dependencies, for a real
+# project that has no uv.lock. Runtime dependencies an agent picks itself stay
+# uninstallable offline.
 set -eu
 
 ws=$(pwd)
@@ -29,6 +31,9 @@ home=$(cd .. && pwd)
 uv_version=$(uv --version | awk '{print $2}')
 uv_next_minor=$(echo "$uv_version" | awk -F. '{print $1 "." $2 + 1 ".0"}')
 
+extra=
+for r in ${SEED_UV_EXTRA:-}; do extra="$extra \"$r\","; done
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cat > "$tmp/pyproject.toml" <<EOF
@@ -38,7 +43,7 @@ version = "0"
 requires-python = ">=3.12"
 dependencies = [
   "coverage", "mutmut", "mypy", "pip-audit", "pytest", "pytest-cov", "ruff",
-  "tzdata", "uv_build>=$uv_version,<$uv_next_minor",
+  "tzdata", "uv_build>=$uv_version,<$uv_next_minor",$extra
 ]
 EOF
 

@@ -82,9 +82,10 @@ jobs:
         working-directory: ${{ runner.temp }}/p
         run: |
           if [ -f go.mod ]; then lang=go
-          elif [ -f pyproject.toml ]; then lang=python
+          # A real Python project may predate pyproject.toml (setup.py only).
+          elif [ -f pyproject.toml ] || [ -f setup.py ]; then lang=python
           elif [ -f package.json ]; then lang=typescript
-          else echo "no go.mod, pyproject.toml or package.json" >&2; exit 1
+          else echo "no go.mod, pyproject.toml, setup.py or package.json" >&2; exit 1
           fi
           echo "lang=$lang" | tee -a "$GITHUB_OUTPUT"
       # The go line in go.mod is a minimum. Install the newest patch of that
@@ -119,7 +120,8 @@ jobs:
         if: steps.lang.outputs.lang == 'python'
         working-directory: ${{ runner.temp }}/p
         run: |
-          v=$(python3 -c 'import tomllib; r=tomllib.load(open("pyproject.toml","rb")).get("tool",{}).get("uv",{}).get("required-version",""); print(r[2:] if r.startswith("==") else "")')
+          v=
+          [ ! -f pyproject.toml ] || v=$(python3 -c 'import tomllib; r=tomllib.load(open("pyproject.toml","rb")).get("tool",{}).get("uv",{}).get("required-version",""); print(r[2:] if r.startswith("==") else "")')
           echo "version=${v:-0.11.32}" | tee -a "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         if: steps.lang.outputs.lang == 'python'

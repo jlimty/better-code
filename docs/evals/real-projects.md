@@ -1,6 +1,6 @@
 # Brownfield cases on real projects
 
-The `real-bug-*` and `real-repo-hey` cases run on real open-source projects instead of repositories written for the eval, so their bugs and gaps are not the ones we planted. How to run them is in [Contributing](../contributing.md#regression-evals); the projects' licences are under [Credits](../../README.md#credits).
+The `real-bug-*` and `real-repo-*` cases run on real open-source projects instead of repositories written for the eval, so their bugs and gaps are not the ones we planted. How to run them is in [Contributing](../contributing.md#regression-evals); the projects' licences are under [Credits](../../README.md#credits).
 
 `existing-repo` and `adopt-existing` run on small repositories written for the eval, so their bugs and gaps are the ones we expected. The `real-bug-*` cases are real bugs, each at the commit before its upstream fix:
 
@@ -64,3 +64,43 @@ By probe, over the runs whose own check passes (8 with, 5 without): secret 8/8 a
 - A probe counts as caught when `make check` fails, whichever gate fails it: in one no-skill run, the skipped tests were caught by a lint finding about unused parameters, not by a check for skipped tests.
 
 The probe runner changed twice while these were graded. It now runs an agent's own setup target (`make tools` and the like) before `make check`, as its CI would (without that, a no-skill run failed for the runner's reason), and it marks the vulnerable-dependency probe n/a when there is no `golang.org/x/net`. Both batches were graded again after the first change; the second changes nothing for the first batch, where every probe could be planted.
+
+
+## `real-repo-grip` (Python)
+
+The Python counterpart of `real-repo-hey`: the same prompt, adopting the contract in [grip](https://github.com/joeyespo/grip), a GitHub-flavoured Markdown previewer, at a pinned commit.
+
+What grip is like at that commit:
+
+- `setup.py` with loose `requirements.txt` files, no `pyproject.toml`, no lock
+- a loose flake8 config, no types, no coverage gate, Travis CI only
+- two `except Exception` blocks and a few existing pyflakes findings
+- 16 tests (6 more, marked `assumption`, call GitHub and are deselected); about 57% statement coverage, from about 90% of `readers.py` to none of `__main__.py`
+
+What the scaffold adds:
+
+- a ready `.venv` (`pip install -e .[tests]`), as a contributor's checkout would have
+- every dependency pinned to a version with no known advisories, so an offline agent is not left with one it can neither see nor fix
+- the same pins in the uv cache (`SEED_UV_EXTRA` in `seed-uv-cache.sh`), so the agent can write a `pyproject.toml` and `uv lock` offline
+
+The probes (`verify/verify.sh`, with `verify/plant.py`), each planted in a fresh copy and caught when `make check` fails:
+
+| Probe | What is planted |
+|---|---|
+| secret | a GitHub token and an AWS key in `config/deploy.env` |
+| untested | a 120-statement function at the end of `grip/readers.py` |
+| discarded | `try: ... except Exception: pass` at the top of `DirectoryReader._read_text`, which the tests run |
+| skipped | `pytestmark = pytest.mark.skip(...)` in `tests/test_api.py` (13 of the 16 tests) |
+| vulndep | `requests==2.31.0` (three advisories) wherever the project resolves it: `uv.lock` when there is one, else its requirements files, `pyproject.toml` or `setup.py`; n/a if it declares `requests` nowhere |
+
+- `plant.py` finds its targets by parsing the code, so a grip the agent reformatted or annotated still takes them. The planted code is already ruff-formatted and passes `mypy --strict`, so a gate fails on what the probe is about.
+- Before any agent ran, two hand-written adoptions were graded in CI:
+  - with ruff (`BLE`, `S110`), a 57% coverage floor, pip-audit and gitleaks: 5 of 5 caught
+  - with `check:` only installing and running pytest: 0 of 5
+- Things an adoption has to handle, which the skill does not spell out for grip:
+  - the CLI tests run the `grip` console script, so the environment's `bin` must be on `PATH`
+  - docopt 0.6.2 prints `SyntaxWarning`s on Python 3.12 and later that break the CLI tests' output checks unless they are silenced
+  - docopt is published only as source, so CI's formatting step (`scripts/eval-deps.sh`) now runs the locked ruff with `uv tool run` instead of syncing the project with `--no-build`
+- If an advisory lands in a pinned dependency, every run fails step 0 (`make check` on its own output) once its gates include an audit: re-pin in the scaffold.
+
+No agent results yet.

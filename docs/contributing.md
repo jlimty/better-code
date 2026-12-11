@@ -67,14 +67,14 @@ Graded skills have eval cases in `evals/<skill>/`, outside the skill folder so a
 | Set | Cases | What they check |
 |---|---|---|
 | Greenfield (the default) | `plain-prompt`, `ci-setup`, `feature-work` | A new project from a plain prompt, CI added on request, and later feature work in the generated repository (steps 3 and 4, plus CI setup) |
-| Brownfield | Go: `existing-repo`, `adopt-existing`, `real-bug-*`, `real-repo-hey`. Python and TypeScript: one `real-bug-*` case each | A repository that already has code. See below. |
+| Brownfield | Go: `existing-repo`, `adopt-existing`, `real-bug-*`, `real-repo-hey`. Python: `real-bug-flask`, `real-repo-grip`. TypeScript: `real-bug-darkreader` | A repository that already has code. See below. |
 
 The brownfield cases cover four situations:
 
 - **A bug fix where the contract is absent**, so the skill stays out (`existing-repo`).
 - **The user asking for the controls**, so each gate must start from what the repository is today (`adopt-existing`).
 - **Real bugs in real open-source projects** (`real-bug-*`).
-- **Adopting the contract in a real project**, graded by whether its gates catch planted bad changes (`real-repo-hey`).
+- **Adopting the contract in a real project**, graded by whether its gates catch planted bad changes (`real-repo-hey`, `real-repo-grip`).
 
 Picking cases:
 
