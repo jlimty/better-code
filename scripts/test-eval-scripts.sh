@@ -625,6 +625,29 @@ else
 fi
 [ -d "$repo" ] && case $repo in /*) rm -rf "$repo" ;; esac
 
+# A project with hidden checks also sends the files its own .gitignore names,
+# less installed dependencies and caches; other projects keep their ignores.
+r="$work/push_verify_adds_ignored"
+mkdir -p "$r/runs/v/1/tests/apps" "$r/runs/v/1/node_modules/x" "$r/runs/v/1/.venv" "$r/runs/v/1/tests/__pycache__" "$r/runs/g/1"
+printf '.env\nnode_modules/\n.venv/\n__pycache__/\n' > "$r/runs/v/1/.gitignore"
+printf 'FOO=env\n' > "$r/runs/v/1/tests/apps/.env"
+printf 'x\n' > "$r/runs/v/1/node_modules/x/index.js"
+printf 'x\n' > "$r/runs/v/1/.venv/pyvenv.cfg"
+printf 'x\n' > "$r/runs/v/1/tests/__pycache__/a.pyc"
+printf '.env\n' > "$r/runs/g/1/.gitignore"
+printf 'SECRET=x\n' > "$r/runs/g/1/.env"
+printf '[{"id":"v-1","path":"runs/v/1","verify":"runs/v/verify"},{"id":"g-1","path":"runs/g/1"}]\n' > "$r/runs/manifest.json"
+status=0
+stdout=$(EVAL_PUSH_DRY_RUN=1 sh "$here/eval-push.sh" "$r" 2>&1) || status=$?
+repo=$(printf '%s\n' "$stdout" | tail -1)
+files=$(git -C "$repo" ls-files runs | sort | tr '\n' ' ')
+if [ "$status" -eq 0 ] && [ "$files" = "runs/g/1/.gitignore runs/manifest.json runs/v/1/.gitignore runs/v/1/tests/apps/.env " ]; then
+  pass push_verify_adds_ignored
+else
+  fail push_verify_adds_ignored "status $status, files: $files, out: $stdout"
+fi
+[ -d "$repo" ] && case $repo in /*) rm -rf "$repo" ;; esac
+
 # --- seed-npm-cache (shims and config only: no network) ---
 
 # An offline `npm audit` reports 0 vulnerabilities without asking the registry,
