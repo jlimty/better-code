@@ -1059,6 +1059,20 @@ else
   fail stage_drops_verify_folders "verify/ staged, or staging failed"
 fi
 
+# Every real-bug case carries the same verify.sh, with its own place file.
+first=
+same=true
+for v in "$here/../evals"/*/*/verify/verify.sh; do
+  [ -f "$v" ] || continue
+  [ -f "$(dirname "$v")/place" ] || same=false
+  if [ -z "$first" ]; then first=$v; elif ! cmp -s "$first" "$v"; then same=false; fi
+done
+if [ -n "$first" ] && [ "$same" = true ]; then
+  pass verify_scripts_match
+else
+  fail verify_scripts_match "a verify/verify.sh differs from $first, or has no place file"
+fi
+
 # seed-go-cache.sh runs only in a run's <home>/cwd with a go.mod.
 mkdir -p "$work/seed_go/elsewhere"
 status=0

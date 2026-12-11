@@ -1,0 +1,3 @@
+# <test file> <package dir>: copied in before testing.
+eval_upstream_1969_test.go core/mapping
+eval_hidden_1969_test.go core/mapping
