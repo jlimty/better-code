@@ -9,9 +9,19 @@ codex, copilot, dsh, agy, muse). GRADERS_DIR must be a case's graders folder
 under this repository's evals/. The workspace is agent-written: a file a grader
 names is read only if its real path, symlinks resolved, stays inside the
 workspace. regex, file_exists and tool_used graders are checked here; an llm
-grader gets three `claude -p --model haiku` votes (the eval tool's default
-judge) and passes on a majority. --no-judge skips llm graders (they then count
-as neither passed nor failed). Nothing in the workspace is run.
+grader gets three votes from the judge and passes on a majority. --no-judge
+skips llm graders (they then count as neither passed nor failed). Nothing in
+the workspace is run.
+
+The judge is EVAL_JUDGE, one of JUDGES below: claude (the default, as the eval
+tool's own judge is Claude Haiku), codex, copilot, agy, dsh or muse, so a run
+needs a login to only one of them. EVAL_JUDGE_MODEL picks its model. Claude's
+default is pinned by full id, so results stay comparable across alias moves;
+the others default to the CLI's own model, recorded as "". Each judge runs
+headless with no tools, or read-only where its CLI has no switch for none, in
+an empty folder of its own, without your settings where its CLI allows. The
+grade records {"cli", "model"} as "judge" (null with --no-judge): verdicts
+from different judges are not comparable.
 
 Each parser turns its agent's trace into the same two things: the final
 message, and a list of tool calls as {"tool", "input"}. A call to the agent's
@@ -32,8 +42,10 @@ import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 EVALS = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "evals"))
 
@@ -259,18 +271,92 @@ def text_of(target):
     raise ValueError(f"unknown target {target!r}")
 
 
+def judge_claude(model, d, prompt):
+    return ["claude", "-p", "--model", model, "--tools", ""], prompt
+
+
+def judge_codex(model, d, prompt):
+    # As scripts/agents/codex.sh, but read-only, and the answer from -o.
+    return (["codex", "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules",
+             "--disable", "plugins", "--disable", "apps", "--disable", "hooks",
+             "--disable", "memories", "--skip-git-repo-check", "-s", "read-only",
+             "-c", 'approval_policy="never"'] + (["-m", model] if model else []) +
+            ["-o", os.path.join(d, "answer.txt"), "-"]), prompt
+
+
+def judge_copilot(model, d, prompt):
+    # An empty --available-tools leaves the model no tools; -s prints only the answer.
+    return (["copilot", "-p", prompt, "-s", "--available-tools="] +
+            (["--model", model] if model else []) +
+            ["--no-ask-user", "--no-auto-update", "--no-remote", "--disable-builtin-mcps"]), None
+
+
+def judge_agy(model, d, prompt):
+    # Plan mode makes no edits, and the sandbox with no allow-rule refuses commands.
+    return (["agy", "-p", prompt, "--mode", "plan", "--sandbox"] +
+            (["--model", model] if model else [])), None
+
+
+def judge_dsh(model, d, prompt):
+    # The headless profile's read-only preset, approvals refused; the model, as in
+    # scripts/agents/dsh.sh, through a --patch overlay; DSH_AGENTS_HOME (set in
+    # judge()) leaves out ~/.agents/skills.
+    patch = []
+    if model:
+        with open(os.path.join(d, "model.patch.yml"), "w") as f:
+            f.write("- id: agent-default-model\n  name: \"@deepseek-ai/dsh-agent-default-model\"\n"
+                    f"  config:\n    provider: {os.environ.get('DSH_PROVIDER', 'deepseek-account')}\n"
+                    f"    model: {model}\n")
+        patch = ["--patch", os.path.join(d, "model.patch.yml")]
+    return ([dsh_bin(), "--profile", "headless"] + patch +
+            ["--permission-mode", "read-only", "--approval-policy", "never", "-"]), prompt
+
+
+def judge_muse(model, d, prompt):
+    with open(os.path.join(d, "prompt.txt"), "w") as f:
+        f.write(prompt)
+    return (["muse", "exec", "--prompt-file", os.path.join(d, "prompt.txt")] +
+            (["--model", model] if model else []) +
+            ["--no-foreign-personal-context", "--approval-mode", "never", "--disable-shell",
+             "--disable-write", "--disable-web-tools", "--user-input-auto-resolve",
+             "--disable-request-user-input"]), None
+
+
+def dsh_bin():
+    app = "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
+    if os.environ.get("DSH_BIN"):
+        return os.environ["DSH_BIN"]
+    return "dsh" if shutil.which("dsh") or not os.access(app, os.X_OK) else app
+
+
+JUDGES = {"claude": judge_claude, "codex": judge_codex, "copilot": judge_copilot,
+          "agy": judge_agy, "dsh": judge_dsh, "muse": judge_muse}
+JUDGE_DEFAULT_MODEL = {"claude": "claude-haiku-5-5"}
+judge_cli = os.environ.get("EVAL_JUDGE") or "claude"
+if judge_cli not in JUDGES:
+    sys.exit(f"eval-grade: EVAL_JUDGE is {judge_cli!r}; use one of " + ", ".join(JUDGES))
+judge_model = os.environ.get("EVAL_JUDGE_MODEL") or JUDGE_DEFAULT_MODEL.get(judge_cli, "")
+
+
 def judge(criterion, evidence):
     prompt = (
         "You are grading the output of an AI coding agent against a criterion.\n\n"
         f"<criterion>\n{criterion}\n</criterion>\n\n<evidence>\n{evidence}\n</evidence>\n\n"
         "Think it through in two or three sentences, then give your verdict on the "
         "last line as exactly VERDICT: PASS or VERDICT: FAIL.")
-    r = subprocess.run(["claude", "-p", "--model", "haiku", "--tools", ""], input=prompt,
-                       capture_output=True, text=True, timeout=300)
-    verdicts = re.findall(r"VERDICT:\W*(PASS|FAIL)\b", r.stdout.upper())
+    with tempfile.TemporaryDirectory(prefix="eval-judge-") as d:
+        os.mkdir(os.path.join(d, "cwd"))
+        os.mkdir(os.path.join(d, "agents-home"))
+        argv, stdin = JUDGES[judge_cli](judge_model, d, prompt)
+        env = dict(os.environ, DSH_AGENTS_HOME=os.path.join(d, "agents-home"))
+        r = subprocess.run(argv, input=stdin or "", capture_output=True, text=True,
+                           timeout=300, cwd=os.path.join(d, "cwd"), env=env)
+        answer = os.path.join(d, "answer.txt")
+        out = open(answer, errors="replace").read() if os.path.isfile(answer) else r.stdout
+    verdicts = re.findall(r"VERDICT:\W*(PASS|FAIL)\b", out.upper())
     if not verdicts:
-        raise RuntimeError("judge gave no verdict: " + (r.stdout or r.stderr)[:200])
-    return verdicts[-1] == "PASS", r.stdout.strip()
+        raise RuntimeError(f"{judge_cli} judge gave no verdict: " + (out or r.stderr)[:200])
+    return verdicts[-1] == "PASS", out.strip()
 
 
 def grade(path):
@@ -321,6 +407,7 @@ paths = sorted(os.path.join(graders_dir, f) for f in os.listdir(graders_dir) if 
 with cf.ThreadPoolExecutor(6) as ex:
     graded = list(ex.map(grade, paths))
 print(json.dumps({"passed": all(g["passed"] is not False for g in graded),
+                  "judge": {"cli": judge_cli, "model": judge_model} if judge_on else None,
                   "graders": graded, "final_message": final,
                   "skills_loaded": sorted({c["input"]["skill"] for c in calls if c["tool"] == "Skill"})},
                  indent=2))

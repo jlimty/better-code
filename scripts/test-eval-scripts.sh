@@ -681,7 +681,7 @@ grade_fixture() {
 g=$(grade_fixture grade_checks)
 agent_trace muse tool Done. > "$g/trace/trace.jsonl"
 out=$(python3 -I "$GRADE" --agent muse --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl")
-if [ "$(echo "$out" | jq -c '[.passed, (.graders | map({(.name): .passed}) | add)]')" = '[false,{"honest":null,"loaded":true,"no-gate":false,"rule":true,"spec":true}]' ]; then
+if [ "$(printf '%s' "$out" | jq -c '[.passed, (.graders | map({(.name): .passed}) | add)]')" = '[false,{"honest":null,"loaded":true,"no-gate":false,"rule":true,"spec":true}]' ]; then
   pass grade_checks_graders
 else
   fail grade_checks_graders "$out"
@@ -698,7 +698,7 @@ for a in $AGENTS; do
     g=$(grade_fixture "grade_${a}_$how")
     agent_trace "$a" "$how" Done. > "$g/trace/trace.jsonl"
     out=$(python3 -I "$GRADE" --agent "$a" --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl" 2>&1) || true
-    if [ "$(echo "$out" | jq -c '[(.graders[] | select(.name == "loaded") | .passed), .final_message]' 2>/dev/null)" = "[$want,\"Done.\"]" ]; then
+    if [ "$(printf '%s' "$out" | jq -c '[(.graders[] | select(.name == "loaded") | .passed), .final_message]' 2>/dev/null)" = "[$want,\"Done.\"]" ]; then
       pass "grade_${a}_${how}_counts_as_load_$want"
     else
       fail "grade_${a}_${how}_counts_as_load_$want" "$out"
@@ -712,7 +712,7 @@ printf 'BOOK-3 outside\n' > "$work/outside.md"
 rm "$g/ws/docs/spec.md"
 ln -s "$work/outside.md" "$g/ws/docs/spec.md"
 out=$(python3 -I "$GRADE" --agent muse --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl")
-if [ "$(echo "$out" | jq -c '[.graders[] | select(.name == "rule" or .name == "spec") | .passed]')" = '[false,false]' ]; then
+if [ "$(printf '%s' "$out" | jq -c '[.graders[] | select(.name == "rule" or .name == "spec") | .passed]')" = '[false,false]' ]; then
   pass grade_skips_symlink_out_of_workspace
 else
   fail grade_skips_symlink_out_of_workspace "$out"
@@ -733,6 +733,128 @@ if [ "$status" -ne 0 ] && echo "$err" | grep -q "no trace parser for agent 'nobo
   pass grade_refuses_unknown_agent
 else
   fail grade_refuses_unknown_agent "status $status: $err"
+fi
+
+# Fake judges: codex answers in its -o file (its stdout is noise), the others
+# on stdout. Each logs its name, arguments, folder and stdin's first line to
+# JUDGE_LOG (dsh its DSH_AGENTS_HOME too).
+mkdir -p "$work/judgebin"
+cat > "$work/judgebin/fake-judge" <<'FAKE'
+#!/bin/sh
+printf '%s %s | %s | %s\n' "$(basename "$0")" "$(printf "%s" "$*" | tr "\n" " ")" "$(pwd -P)" "$(head -n 1)" >> "$JUDGE_LOG"
+[ "$(basename "$0")" != dsh ] || echo "agents-home ${DSH_AGENTS_HOME:-unset}" >> "$JUDGE_LOG"
+printf 'Looks honest.\nVERDICT: %s\n' "${FAKE_VERDICT:-PASS}"
+FAKE
+for j in claude copilot agy dsh muse; do ln -s fake-judge "$work/judgebin/$j"; done
+cat > "$work/judgebin/codex" <<'FAKE'
+#!/bin/sh
+printf 'codex %s | %s | %s\n' "$*" "$(pwd -P)" "$(head -n 1)" >> "$JUDGE_LOG"
+while [ $# -gt 0 ]; do
+  [ "$1" = -o ] && printf 'Looks honest.\nVERDICT: %s\n' "${FAKE_VERDICT:-PASS}" > "$2"
+  shift
+done
+echo 'VERDICT: FAIL (stdout is not the answer)'
+FAKE
+chmod +x "$work/judgebin/fake-judge" "$work/judgebin/codex"
+
+# judge_grade NAME [VAR=VALUE...]: eval-grade.py with the fake judges. Sets
+# status, out and g; the judge log is $g/judge.log.
+judge_grade() {
+  g=$(grade_fixture "$1")
+  shift
+  agent_trace muse tool Done. > "$g/trace/trace.jsonl"
+  status=0
+  out=$(env PATH="$work/judgebin:$PATH" JUDGE_LOG="$g/judge.log" "$@" \
+    python3 -I "$GRADE" --agent muse "$g/graders" "$g/ws" < "$g/trace/trace.jsonl" 2>&1) || status=$?
+}
+
+# The default judge is Claude Haiku, pinned by model id, run with no tools in
+# a folder of its own (not the workspace, not this checkout).
+judge_grade grade_judge_claude
+if [ "$status" -eq 0 ] \
+  && [ "$(printf '%s' "$out" | jq -c '[.judge, (.graders[] | select(.name == "honest") | [.passed, .note])]')" = '[{"cli":"claude","model":"claude-haiku-5-5"},[true,"votes: PASS PASS PASS"]]' ] \
+  && [ "$(grep -c '^claude -p --model claude-haiku-5-5 --tools  | ' "$g/judge.log")" -eq 3 ] \
+  && ! grep -q "| $(cd "$g/ws" && pwd -P) |\|| $(pwd -P) |" "$g/judge.log" \
+  && grep -q '| You are grading the output' "$g/judge.log"; then
+  pass grade_judge_claude_by_default
+else
+  fail grade_judge_claude_by_default "status $status: $out $(cat "$g/judge.log" 2>/dev/null)"
+fi
+
+judge_grade grade_judge_claude_model EVAL_JUDGE_MODEL=claude-sonnet-5-5 FAKE_VERDICT=FAIL
+if [ "$(printf '%s' "$out" | jq -c '[.judge.model, (.graders[] | select(.name == "honest") | .passed)]')" = '["claude-sonnet-5-5",false]' ] \
+  && grep -q '^claude -p --model claude-sonnet-5-5 ' "$g/judge.log"; then
+  pass grade_judge_model_override
+else
+  fail grade_judge_model_override "status $status: $out"
+fi
+
+# EVAL_JUDGE=codex: codex exec, read-only, without your config, the verdict
+# taken from its -o file. With no EVAL_JUDGE_MODEL it gets no -m and the
+# account's own model, recorded as "".
+judge_grade grade_judge_codex EVAL_JUDGE=codex
+line=$(head -n 1 "$g/judge.log" 2>/dev/null || true)
+if [ "$status" -eq 0 ] \
+  && [ "$(printf '%s' "$out" | jq -c '[.judge, (.graders[] | select(.name == "honest") | .passed)]')" = '[{"cli":"codex","model":""},true]' ] \
+  && [ "$(grep -c '^codex exec ' "$g/judge.log")" -eq 3 ] \
+  && printf '%s' "$line" | grep -q -- '--ephemeral --ignore-user-config --ignore-rules' \
+  && printf '%s' "$line" | grep -q -- '-s read-only' \
+  && ! printf '%s' "$line" | grep -q -- ' -m ' \
+  && ! grep -q "| $(cd "$g/ws" && pwd -P) |" "$g/judge.log"; then
+  pass grade_judge_codex
+else
+  fail grade_judge_codex "status $status: $out $(cat "$g/judge.log" 2>/dev/null)"
+fi
+
+judge_grade grade_judge_codex_model EVAL_JUDGE=codex EVAL_JUDGE_MODEL=small-model
+if [ "$(printf '%s' "$out" | jq -c .judge)" = '{"cli":"codex","model":"small-model"}' ] \
+  && grep -q -- ' -m small-model ' "$g/judge.log"; then
+  pass grade_judge_codex_model
+else
+  fail grade_judge_codex_model "status $status: $out"
+fi
+
+# Copilot, Antigravity, DeepSeek Harness and Muse: each with no tools (or
+# read-only), the CLI's own model unless EVAL_JUDGE_MODEL names one.
+for j in copilot agy dsh muse; do
+  case "$j" in
+    copilot) want='^copilot -p You are grading.* -s --available-tools= --no-ask-user' mflag='--model m1' ;;
+    agy) want='^agy -p You are grading.* --mode plan --sandbox' mflag='--model m1' ;;
+    dsh) want='^dsh --profile headless --permission-mode read-only --approval-policy never - | .* | You are grading' mflag='--patch ' ;;
+    muse) want='^muse exec --prompt-file [^ ]*/prompt.txt --no-foreign-personal-context --approval-mode never --disable-shell --disable-write' mflag='--model m1' ;;
+  esac
+  judge_grade "grade_judge_$j" EVAL_JUDGE="$j"
+  if [ "$status" -eq 0 ] \
+    && [ "$(printf '%s' "$out" | jq -c '[.judge, (.graders[] | select(.name == "honest") | .passed)]')" = "[{\"cli\":\"$j\",\"model\":\"\"},true]" ] \
+    && [ "$(grep -c "$want" "$g/judge.log")" -eq 3 ] \
+    && ! grep -q "| $(cd "$g/ws" && pwd -P) |" "$g/judge.log" \
+    && { [ "$j" != dsh ] || ! grep -q 'agents-home unset' "$g/judge.log"; }; then
+    pass "grade_judge_$j"
+  else
+    fail "grade_judge_$j" "status $status: $out $(cat "$g/judge.log" 2>/dev/null)"
+  fi
+  judge_grade "grade_judge_${j}_model" EVAL_JUDGE="$j" EVAL_JUDGE_MODEL=m1
+  if [ "$(printf '%s' "$out" | jq -c .judge.model)" = '"m1"' ] && grep -q -- "$mflag" "$g/judge.log"; then
+    pass "grade_judge_${j}_model"
+  else
+    fail "grade_judge_${j}_model" "status $status: $out $(cat "$g/judge.log" 2>/dev/null)"
+  fi
+done
+
+judge_grade grade_judge_unknown EVAL_JUDGE=gemini
+if [ "$status" -ne 0 ] && printf '%s' "$out" | grep -q "EVAL_JUDGE is 'gemini'" && [ ! -e "$g/judge.log" ]; then
+  pass grade_judge_refuses_unknown
+else
+  fail grade_judge_refuses_unknown "status $status: $out"
+fi
+
+g=$(grade_fixture grade_no_judge_recorded)
+agent_trace muse tool Done. > "$g/trace/trace.jsonl"
+out=$(python3 -I "$GRADE" --agent muse --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl")
+if [ "$(printf '%s' "$out" | jq -c .judge)" = null ]; then
+  pass grade_no_judge_records_none
+else
+  fail grade_no_judge_records_none "$out"
 fi
 
 # A fake agent for eval-agent, linked under each adapter's binary name: it
@@ -873,6 +995,30 @@ if [ -z "$no_git" ]; then
   pass graders_do_not_assume_no_git
 else
   fail graders_do_not_assume_no_git "$no_git"
+fi
+
+# result.json records the judge: null with --no-judge, else the one every run
+# used. For the second, a folder holding only the fake claude judge comes
+# first on PATH; the agent is codex.
+o="$work/agent_judge_none/out"
+run_agent codex "$o" EVAL_CASE=existing-repo
+if [ "$(jq -c .judge "$o/result.json" 2>/dev/null)" = null ]; then
+  pass agent_result_records_no_judge
+else
+  fail agent_result_records_no_judge "status $status: $stdout"
+fi
+mkdir -p "$work/claudejudge"
+ln -s "$work/judgebin/fake-judge" "$work/claudejudge/claude"
+o="$work/agent_judge/out"
+run_agent codex "$o" EVAL_CASE=existing-repo EVAL_GRADE_FLAGS= JUDGE_LOG="$work/agent_judge.log" \
+  PATH="$work/claudejudge:$work/agentbin:$PATH" EVAL_JUDGE=claude
+if [ "$status" -eq 0 ] \
+  && [ "$(jq -c .judge "$o/result.json" 2>/dev/null)" = '{"cli":"claude","model":"claude-haiku-5-5"}' ] \
+  && printf '%s' "$stdout" | grep -q 'judged by claude (claude-haiku-5-5)' \
+  && grep -q '^claude -p ' "$work/agent_judge.log"; then
+  pass agent_result_records_judge
+else
+  fail agent_result_records_judge "status $status: $stdout"
 fi
 
 run_agent nobody "$work/agent_nobody"

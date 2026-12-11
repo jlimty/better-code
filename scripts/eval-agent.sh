@@ -24,7 +24,9 @@
 #   removed again before grading. The trace, prompt, timing, stderr and grade
 #   are in OUT_DIR/traces/C-i/.
 # - Grading. eval-grade.py --agent AGENT, with EVAL_GRADE_FLAGS (--no-judge
-#   skips llm graders). A run that did not exit cleanly fails.
+#   skips llm graders). EVAL_JUDGE and EVAL_JUDGE_MODEL pick the llm graders'
+#   judge (eval-grade.py says which CLIs it takes). A run that did not exit
+#   cleanly fails.
 # - Output. OUT_DIR/result.json holds every run's grade, and
 #   OUT_DIR/runs/manifest.json lists the workspaces in the layout
 #   scripts/eval-push.sh takes, so `sh scripts/eval-push.sh OUT_DIR` runs their
@@ -138,13 +140,21 @@ for c in $cases; do
     i=$((i + 1))
   done
 done
-echo "eval-agent: $(wc -l < "$list" | tr -d ' ') runs of $name with $agent, ${AGENT_MODEL:-default model} at ${AGENT_EFFORT:-default} effort"
+case " ${EVAL_GRADE_FLAGS:-} " in
+  *" --no-judge "*) judged="llm graders not judged" ;;
+  *)
+    jcli=${EVAL_JUDGE:-claude}
+    if [ "$jcli" = claude ]; then jmodel=${EVAL_JUDGE_MODEL:-claude-haiku-5-5}; else jmodel=${EVAL_JUDGE_MODEL:-default model}; fi
+    judged="judged by $jcli ($jmodel)"
+    ;;
+esac
+echo "eval-agent: $(wc -l < "$list" | tr -d ' ') runs of $name with $agent, ${AGENT_MODEL:-default model} at ${AGENT_EFFORT:-default} effort; $judged"
 
 xargs -P "${EVAL_JOBS:-4}" -n 2 sh "$here/eval-agent.sh" --one "$agent" "$skill_dir" "$out" < "$list"
 rm -f "$list"
 
 jq -s '[.[] | {id: "\(.case)-\(.run)", path: "runs/\(.case)/\(.run)"}]' "$out"/traces/*/grade.json > "$out/runs/manifest.json"
-jq -s '{agent: $a, model: $m, effort: $e, runs: [.[] | del(.final_message)]}' \
+jq -s '{agent: $a, model: $m, effort: $e, judge: .[0].judge, runs: [.[] | del(.final_message, .judge)]}' \
   --arg a "$agent" --arg m "${AGENT_MODEL:-}" --arg e "${AGENT_EFFORT:-}" \
   "$out"/traces/*/grade.json > "$out/result.json"
 failed=$(jq '[.runs[] | select(.passed | not)] | length' "$out/result.json")
