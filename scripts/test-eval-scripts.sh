@@ -108,6 +108,26 @@ else
   fail collect_refuses_existing_runs "stderr does not say runs/ already exists: $err"
 fi
 
+# EVAL_COLLECT_ARMS="with without" also collects the baseline runs.
+r="$work/collect_baseline_arm"
+mkdir -p "$r"
+make_result "$r"
+status=0
+err=$(EVAL_COLLECT_ARMS="with without" sh "$COLLECT" "$r/result.json" "$r/out" 2>&1 > /dev/null) || status=$?
+if [ "$status" -eq 0 ] && [ -f "$r/out/runs/a/without-1/AGENTS.md" ] \
+  && [ "$(jq -c '[.[].id]' "$r/out/runs/manifest.json")" = '["a-1","a-without-1","b-2"]' ]; then
+  pass collect_baseline_arm
+else
+  fail collect_baseline_arm "status $status, err: $err"
+fi
+status=0
+err=$(EVAL_COLLECT_ARMS="sans" sh "$COLLECT" "$r/result.json" "$work/collect_baseline_arm/out2" 2>&1 > /dev/null) || status=$?
+if [ "$status" -ne 0 ] && echo "$err" | grep -q "unknown arm 'sans'"; then
+  pass collect_refuses_unknown_arm
+else
+  fail collect_refuses_unknown_arm "status $status, err: $err"
+fi
+
 # A case folder with verify/verify.sh sends the folder along with its runs,
 # once per case, and marks only its entries.
 collect_verify() {

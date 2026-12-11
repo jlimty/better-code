@@ -10,6 +10,11 @@
 # without any .git directories, and OUT_DIR/runs/manifest.json lists every
 # copy as {"id": "C-i", "path": "runs/C/i"}.
 #
+# EVAL_COLLECT_ARMS (default "with") lists the arms to collect, space
+# separated: "with without" also collects the no-skill baseline runs of
+# `make eval-full`, as runs/C/without-i with id C-without-i, so CI grades the
+# baseline's work too.
+#
 # With CASES_DIR (evals/<skill>), a case whose folder has verify/verify.sh
 # (hidden checks, graded in CI instead of the gates) gets that folder copied to
 # OUT_DIR/runs/C/verify, and its entries a "verify": "runs/C/verify" field.
@@ -34,8 +39,13 @@ mkdir -p "$out/runs"
 
 list=$(mktemp)
 trap 'rm -f "$list"' EXIT
-jq -r '.cases[] | .name as $c | (.arms.with // []) | to_entries[]
-  | [$c, (.key + 1 | tostring), (.value.tracePath // "")] | @tsv' "$result" > "$list"
+arms=${EVAL_COLLECT_ARMS:-with}
+for arm in $arms; do
+  case "$arm" in with | without) ;; *) die "EVAL_COLLECT_ARMS: unknown arm '$arm' (with, without)" ;; esac
+done
+jq -r --arg arms "$arms" '($arms | split(" ") | map(select(. != ""))) as $want
+  | .cases[] | .name as $c | .arms as $a | $want[] | . as $arm | ($a[$arm] // []) | to_entries[]
+  | [$c, (if $arm == "with" then "" else $arm + "-" end) + (.key + 1 | tostring), (.value.tracePath // "")] | @tsv' "$result" > "$list"
 
 manifest='[]'
 tab=$(printf '\t')
