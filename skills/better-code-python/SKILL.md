@@ -136,6 +136,7 @@ Leave no gate off the list, so the reviewer can see exactly what still needs che
 | mutmut with the default copy | It copies only `source_paths`, so imports, `alembic.ini` or fixtures are missing and nothing is tested | `also_copy` lists everything the tests read |
 | A concurrency test run once | A race or deadlock that fails one run in five passes review | `make test-race` (20 runs) inside `check` and in CI |
 | Mutation run on a UTC host | A mutant that uses the host's zone instead of the business zone survives on CI runners (London is on UTC half the year) and gets logged as equivalent | `TZ=Pacific/Kiritimati` on the mutation run |
+| A new call deprecated in the locked version (SQLAlchemy 2.1 `Result.tuples()`) | With warnings as errors, every test that reaches it fails, often first in CI | Rule 5 in [references/python.md](references/python.md): use the replacement, not an ignore |
 | uv unpinned in CI | A new uv changes resolution or a preview command under you | `required-version` and setup-uv `version:` |
 
 <!-- shared:common-mistakes -->
