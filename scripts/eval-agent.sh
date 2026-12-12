@@ -38,8 +38,9 @@
 #   database client's default connection does not reach a PostgreSQL server on
 #   this machine. An agent can still name one, so the databases on the local
 #   server (libpq's defaults and PG* variables) are listed before the runs, and
-#   any that appeared by the end, or on Ctrl-C, are dropped and named.
-#   EVAL_KEEP_DBS=1 keeps them.
+#   any that appeared by the end, or on Ctrl-C, are named. The runner cannot
+#   tell an agent's database from one you made meanwhile, so it leaves them
+#   alone unless EVAL_DROP_DBS=1, which drops every one of them.
 # - Instruction files. Some agents read AGENTS.md or CLAUDE.md in folders above
 #   the workspace, such as this checkout's own. The runner names any it finds;
 #   the claude adapter leaves them out (claudeMdExcludes).
@@ -201,23 +202,26 @@ pg_list() {
   sort "$1.raw" > "$1"
   rm -f "$1.raw"
 }
-# pg_tidy: drops the databases that appeared since pg_list wrote pg-before.
+# pg_tidy: names the databases that appeared since pg_list wrote pg-before,
+# and drops them when EVAL_DROP_DBS=1.
 pg_tidy() {
   [ -f "$out/pg-before" ] || return 0
   if pg_list "$out/pg-after"; then
     comm -13 "$out/pg-before" "$out/pg-after" | while IFS= read -r db; do
-      if dropdb --force "$db" 2> /dev/null || dropdb "$db" 2> /dev/null; then
+      if [ "${EVAL_DROP_DBS:-}" != 1 ]; then
+        echo "eval-agent: database $db appeared on the local PostgreSQL server during the runs and was left alone; if the runs made it, drop it (dropdb $db), or set EVAL_DROP_DBS=1 to drop such databases" >&2
+      elif dropdb --force "$db" 2> /dev/null || dropdb "$db" 2> /dev/null; then
         echo "eval-agent: dropped database $db, made during the runs"
       else
         echo "eval-agent: could not drop database $db, made during the runs" >&2
       fi
     done
   else
-    echo "eval-agent: could not list the local PostgreSQL databases to drop any the runs made" >&2
+    echo "eval-agent: could not list the local PostgreSQL databases to find any the runs made" >&2
   fi
   rm -f "$out/pg-before" "$out/pg-after"
 }
-if [ "${EVAL_KEEP_DBS:-}" != 1 ] && pg_list "$out/pg-before"; then
+if pg_list "$out/pg-before"; then
   trap pg_tidy EXIT
   trap 'exit 130' INT
   trap 'exit 143' TERM

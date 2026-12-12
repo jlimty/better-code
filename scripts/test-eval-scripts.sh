@@ -1266,18 +1266,19 @@ for a in $AGENTS; do
 done
 
 # Each run's PGHOST points at a folder with no server. A database that appears
-# on the local server during the runs is dropped and named; the ones there
-# before are left alone. EVAL_KEEP_DBS=1 keeps it.
+# on the local server during the runs is named and left alone, since it may be
+# the user's own; EVAL_DROP_DBS=1 drops it. The ones there before are never
+# touched.
 mkdir -p "$work/pg"
 printf 'mine_test\npostgres\ntemplate0\n' > "$work/pg/dbs"
 o="$work/agent_pg/out"
-run_agent codex "$o" EVAL_CASE=existing-repo FAKE_PG="$work/pg/dbs"
+run_agent codex "$o" EVAL_CASE=existing-repo FAKE_PG="$work/pg/dbs" EVAL_DROP_DBS=1
 if [ "$status" -eq 0 ] && [ "$(cat "$work/pg/dbs.dropped" 2>/dev/null)" = "--force agent_made_test" ] \
   && printf '%s' "$stdout" | grep -q 'dropped database agent_made_test, made during the runs' \
   && [ ! -e "$o/pg-before" ] && [ ! -e "$o/pg-after" ]; then
-  pass agent_drops_databases_made_during_runs
+  pass agent_drops_databases_when_asked
 else
-  fail agent_drops_databases_made_during_runs "status $status: $stdout; dropped: $(cat "$work/pg/dbs.dropped" 2>/dev/null)"
+  fail agent_drops_databases_when_asked "status $status: $stdout; dropped: $(cat "$work/pg/dbs.dropped" 2>/dev/null)"
 fi
 case "$(cat "$work/args.codex.pghost" 2>/dev/null)" in
   "$o"/traces/existing-repo-1/no-postgres) pass agent_points_pghost_at_no_server ;;
@@ -1285,11 +1286,15 @@ case "$(cat "$work/args.codex.pghost" 2>/dev/null)" in
 esac
 printf 'mine_test\npostgres\ntemplate0\n' > "$work/pg/dbs"
 rm -f "$work/pg/dbs.dropped"
-run_agent codex "$work/agent_pg_keep/out" EVAL_CASE=existing-repo FAKE_PG="$work/pg/dbs" EVAL_KEEP_DBS=1
-if [ "$status" -eq 0 ] && [ ! -e "$work/pg/dbs.dropped" ]; then
-  pass agent_keeps_databases_when_asked
+o="$work/agent_pg_keep/out"
+run_agent codex "$o" EVAL_CASE=existing-repo FAKE_PG="$work/pg/dbs"
+if [ "$status" -eq 0 ] && [ ! -e "$work/pg/dbs.dropped" ] \
+  && printf '%s' "$stdout" | grep -q 'database agent_made_test appeared .* was left alone' \
+  && ! printf '%s' "$stdout" | grep -qE 'database (mine_test|postgres|template0) ' \
+  && [ ! -e "$o/pg-before" ] && [ ! -e "$o/pg-after" ]; then
+  pass agent_names_databases_and_leaves_them_by_default
 else
-  fail agent_keeps_databases_when_asked "status $status: $stdout"
+  fail agent_names_databases_and_leaves_them_by_default "status $status: $stdout"
 fi
 
 # An interrupted run still deletes the installed dependencies and git folders
