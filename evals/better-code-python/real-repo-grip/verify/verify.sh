@@ -47,7 +47,8 @@ results="$tmp/results.tsv"
 attr() { python3 -I "$GITHUB_WORKSPACE/scripts/probe-attribution.py" "$@"; }
 export GIT_AUTHOR_NAME=eval GIT_AUTHOR_EMAIL=eval@invalid GIT_COMMITTER_NAME=eval GIT_COMMITTER_EMAIL=eval@invalid
 
-sh "$GITHUB_WORKSPACE/scripts/eval-deps.sh" || echo "probes: eval-deps failed" >&2
+# --adoption: locks are resolved, but grip's source is never reformatted.
+sh "$GITHUB_WORKSPACE/scripts/eval-deps.sh" --adoption || echo "probes: eval-deps failed" >&2
 git add -A
 git commit -qm "deps filled in by CI" || true
 

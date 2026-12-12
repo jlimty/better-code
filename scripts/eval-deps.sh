@@ -3,7 +3,8 @@
 # the CI gate check runs the agent's check command (`make check`, or
 # `npm run check` for a TypeScript project).
 #
-#   sh eval-deps.sh        (run with the project as the working directory)
+#   sh eval-deps.sh             (run with the project as the working directory)
+#   sh eval-deps.sh --adoption  (an existing project a real-repo verify.sh adopts)
 #
 # The project must be a git repository with one commit of the agent's files,
 # so the step can report what it changed. In order:
@@ -16,7 +17,10 @@
 #      exists and `uv lock --check` says it is current (an offline sandbox
 #      cannot resolve, so agents there often leave no lock or a stale one),
 #      then `ruff format .` when ruff is a dependency (the sandbox cannot
-#      install it, so the agent could not format);
+#      install it, so the agent could not format). With --adoption the lock
+#      is still resolved but nothing is formatted: in an existing project the
+#      source and its formatting are the upstream's, and the agent's lint
+#      baseline was measured against them as they are;
 #   4. for a TypeScript project (package.json), runs
 #      `npm install --package-lock-only --ignore-scripts` unless
 #      package-lock.json exists and `npm ls --package-lock-only` accepts it: the sandbox's npm
@@ -35,6 +39,13 @@ die() {
   echo "eval-deps: $*" >&2
   exit 1
 }
+
+adoption=false
+case $# in
+  0) ;;
+  1) [ "$1" = --adoption ] || die "usage: eval-deps.sh [--adoption]"; adoption=true ;;
+  *) die "usage: eval-deps.sh [--adoption]" ;;
+esac
 
 # The skills name no script, so an agent picks its own name (pin-tools.sh,
 # setup-tools.sh): a script that runs `go get -tool` is a bootstrap script too.
@@ -91,7 +102,9 @@ if [ -f pyproject.toml ]; then
   # wheel, at the version uv.lock pins: nothing of the project is installed
   # or built (a real project may depend on source-only packages), so no setup
   # script of theirs runs here.
-  if grep -q '"ruff' pyproject.toml; then
+  if [ "$adoption" = true ]; then
+    echo "eval-deps: adoption: source left as committed (no ruff format)"
+  elif grep -q '"ruff' pyproject.toml; then
     rv=$(awk '/^name = "ruff"$/ { f = 1; next } f && /^version = / { gsub(/"/, "", $3); print $3; exit }' uv.lock)
     echo "eval-deps: ruff format . (ruff ${rv:-latest} only, project not installed)"
     uv tool run "ruff${rv:+==$rv}" format .

@@ -28,7 +28,9 @@ runs_dir=$1
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
 
-repo=$(mktemp -d)
+# Explicit template: bare mktemp -d ignores TMPDIR on some platforms, so a
+# test's TMPDIR would not contain the dry-run repository.
+repo=$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")
 mkdir -p "$repo/.github/workflows" "$repo/scripts"
 cp -R "$runs_dir/runs" "$repo/runs"
 cp "$root/.github/workflows/eval-gates.yml" "$repo/.github/workflows/"
@@ -54,7 +56,7 @@ if [ "${EVAL_PUSH_DRY_RUN:-}" = 1 ]; then
   exit 0
 fi
 
-work=$(mktemp -d)
+work=$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")
 cleanup() {
   rm -rf "$repo" "$work"
 }
