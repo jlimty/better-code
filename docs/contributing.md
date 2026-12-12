@@ -27,18 +27,16 @@
 | `test-python-coverage.sh` | Python `coverage_critical.py` and both fixtures' `make test` | pytest, coverage | `uv run` |
 | `test-go-coverage.sh` | Go `coverage-gate.sh` (floors, new-code baseline) and both fixtures' `make test` and `make check` | Go, `probe-attribution.py` | stand-in gates for `make check` |
 | `test-skipped-tests.sh` | Go `skipped-tests.go` | Go | none |
-| `test-disabled-tests.sh` | Java `DisabledTests.java` | Java | none |
 | `test-typescript-coverage.sh` | TypeScript `coverage-critical.mjs` | Node | Vitest |
 | `test-typescript-gates.sh` | TypeScript `rules.sh`, `secrets.sh`, `audit-signatures.sh` | Node, Git, `rule-coverage.sh` | Vitest listing, Docker, `npm audit signatures` |
-| `test-jvm-rust-coverage.sh` | Java and Rust `coverage-critical.sh` | jq | `./mvnw`, `cargo llvm-cov` |
-| `test-mutation-reports.sh` | TypeScript, Java and Rust mutation reporters | Node, jq | Stryker, `./mvnw`, `cargo mutants` |
+| `test-mutation-reports.sh` | TypeScript `mutation-report.mjs` | Node | Stryker |
 | `test-gate-inventory.sh` | every template | none | none |
 
 A double stands in for a heavyweight tool where the test concerns how the wrapper handles that tool's output and exit status. It checks the arguments the wrapper must pass and writes the tool's native report format. The header of each suite says what its doubles simulate. The doubles prove how wrappers read results, not that the real tools still produce them. Check the latter with `make eval-gates`.
 
 `test-gate-inventory.sh` fails on a template that is neither a wrapper with a suite in `make check` nor a listed asset (documentation, a Dockerfile, a lint or scanner configuration). When you add a template, add its suite to `make check` and list it there.
 
-Prerequisites are `make`, Git, Go, Java, Node.js, `jq` and [uv](https://docs.astral.sh/uv/) 0.11.32. The Python suites install the locked pytest, pytest-cov and coverage from `scripts/gate-tests/uv.lock` into their temporary directory. They need network access on the first run and the uv cache after that. CI installs uv with the pinned `astral-sh/setup-uv` step in `.github/workflows/check.yml`. Locally, install the same version, for example with `uv self update 0.11.32`. After changing `scripts/gate-tests/pyproject.toml`, run `uv lock --project scripts/gate-tests`.
+Prerequisites are `make`, Git, Go, Node.js, `jq` and [uv](https://docs.astral.sh/uv/) 0.11.32. The Python suites install the locked pytest, pytest-cov and coverage from `scripts/gate-tests/uv.lock` into their temporary directory. They need network access on the first run and the uv cache after that. CI installs uv with the pinned `astral-sh/setup-uv` step in `.github/workflows/check.yml`. Locally, install the same version, for example with `uv self update 0.11.32`. After changing `scripts/gate-tests/pyproject.toml`, run `uv lock --project scripts/gate-tests`.
 
 ## Regression evals
 
@@ -102,7 +100,7 @@ Copy [plain-prompt](../evals/better-code-go/plain-prompt/) or [real-bug-go-zero]
 | `brownfield` | Add this marker for an existing-project case. Without it the case is greenfield. |
 | `verify/` | Put hidden tests or probes and their `verify.sh` here. Follow the [real-project checks](evals/real-projects.md). |
 
-Name a case that downloads an upstream project `real-bug-<name>` (an upstream bug) or `real-repo-<name>` (adopting the project). Such a case pins the project at a commit, so any dependency file it commits, such as `verify/requirements.txt` or `fixture/package-lock.json`, pins old versions on purpose. [.github/dependabot.yml](../.github/dependabot.yml) keeps Dependabot security updates off `evals/*/real-*` by that name, so a bump can't break the case. `make check` fails if a `scaffold.sh` fetches upstream code from a case named any other way (`upstream_cases_named_real`), or if `dependabot.yml` stops covering `real-*` for Go modules, pip, npm, Maven or Gradle (`dependabot_ignores_real_cases`). Dependency files anywhere else, such as under `fixtures/`, keep their security updates, so keep them current.
+Name a case that downloads an upstream project `real-bug-<name>` (an upstream bug) or `real-repo-<name>` (adopting the project). Such a case pins the project at a commit, so any dependency file it commits, such as `verify/requirements.txt` or `fixture/package-lock.json`, pins old versions on purpose. [.github/dependabot.yml](../.github/dependabot.yml) keeps Dependabot security updates off `evals/*/real-*` by that name, so a bump can't break the case. `make check` fails if a `scaffold.sh` fetches upstream code from a case named any other way (`upstream_cases_named_real`), or if `dependabot.yml` stops covering `real-*` for Go modules, pip or npm (`dependabot_ignores_real_cases`). Dependency files anywhere else, such as under `fixtures/`, keep their security updates, so keep them current.
 
 For a new or changed grader, run both arms. The baseline arm runs without the skill. Count a grader only after it fails on the baseline or on deliberately bad output.
 

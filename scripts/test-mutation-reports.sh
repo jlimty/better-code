@@ -1,27 +1,18 @@
 #!/bin/sh
-# Tests for the mutation reporters: skills/better-code-typescript/templates/
-# mutation-report.mjs, skills/better-code-java/templates/mutation-report.sh and
-# skills/better-code-rust/templates/mutation-report.sh. Each case runs the real
-# reporter in a fresh directory and prints PASS or FAIL; exits 1 if any failed.
+# Tests for the TypeScript mutation reporter, skills/better-code-typescript/
+# templates/mutation-report.mjs. Each case runs the real reporter in a fresh
+# directory and prints PASS or FAIL; exits 1 if any failed.
 #
-# The mutation tools themselves are doubles:
-#   - Stryker: none needed; the Node reporter reads a prepared
-#     reports/mutation/mutation.json, and the fixture's npm script chain is run
-#     with a `stryker` double that fails, to show stale output cannot pass.
-#   - PIT: an executable ./mvnw that writes $PIT_CSV (if set) to
-#     target/pit-reports/mutations.csv and exits $PIT_STATUS.
-#   - cargo-mutants: a PATH-local `cargo` that answers `cargo mutants
-#     --version`, copies $MUTANTS_OUT (if set) to mutants.out and exits
-#     $MUTANTS_STATUS.
-# Needs node and jq; a missing one fails. Run from anywhere:
+# Stryker itself needs no double: the Node reporter reads a prepared
+# reports/mutation/mutation.json. The fixture's npm script chain is run with a
+# `stryker` double that fails, to show stale output cannot pass.
+# Needs node; a missing one fails. Run from anywhere:
 #   sh scripts/test-mutation-reports.sh
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
 TS=$root/skills/better-code-typescript/templates/mutation-report.mjs
-JAVA=$root/skills/better-code-java/templates/mutation-report.sh
-RUST=$root/skills/better-code-rust/templates/mutation-report.sh
 work=$(mktemp -d "${TMPDIR:-/tmp}/test-mutation-reports.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 failures=0
@@ -29,9 +20,7 @@ failures=0
 pass() { echo "PASS $1"; }
 fail() { echo "FAIL $1: $2"; failures=$((failures + 1)); }
 
-for tool in node jq; do
-  command -v "$tool" > /dev/null 2>&1 || { echo "test-mutation-reports: $tool not found" >&2; exit 1; }
-done
+command -v node > /dev/null 2>&1 || { echo "test-mutation-reports: node not found" >&2; exit 1; }
 
 # expect CASE STATUS SUBSTRING...: the last run exited STATUS and its output
 # (stdout and stderr) has every SUBSTRING.
@@ -119,197 +108,6 @@ if [ "$status" -ne 0 ] && [ ! -e "$d/reports/mutation/mutation.json" ]; then
 else
   fail ts_stale_report "exit $status; output: $out"
 fi
-
-# --- PIT (Java) ---
-
-# pit NAME STATUS [CSV]: a project in $d with a ./mvnw double that writes CSV
-# (printf format; no file when absent) and exits STATUS, then runs the reporter.
-pit() {
-  d=$work/java-$1
-  mkdir -p "$d/scripts"
-  cp "$JAVA" "$d/scripts/mutation-report.sh"
-  cat > "$d/mvnw" <<'SH'
-#!/bin/sh
-# ./mvnw double: records its arguments, writes the prepared CSV, exits as told.
-printf '%s\n' "$*" > mvnw.args
-if [ -n "${PIT_CSV+x}" ]; then
-  mkdir -p target/pit-reports
-  printf '%b' "$PIT_CSV" > target/pit-reports/mutations.csv
-fi
-exit "${PIT_STATUS:-0}"
-SH
-  chmod +x "$d/mvnw"
-  status=0
-  if [ $# -ge 3 ]; then
-    out=$(cd "$d" && PIT_STATUS=$2 PIT_CSV=$3 sh scripts/mutation-report.sh 2>&1) || status=$?
-  else
-    out=$(cd "$d" && PIT_STATUS=$2 sh scripts/mutation-report.sh 2>&1) || status=$?
-  fi
-}
-
-row() { printf 'Example.java,app.Example,org.pitest.mutationtest.engine.gregor.mutators.%s,method,%s,%s,%s\\n' "$1" "$2" "$3" "${4:-}"; }
-
-# The reproducer: only an uncovered mutant, which no test ran against.
-pit pit_uncovered_only 0 'Example.java,app.Example,Mutator,method,42,NO_COVERAGE,\n'
-expect pit_uncovered_only 1 'no mutant was tested'
-
-pit pit_killed 0 "$(row ConditionalsBoundaryMutator 3 KILLED app.ExampleTest)"
-expect pit_killed 0 'mutation: 1 killed, 0 survived, 0 timed out, 0 not covered, 0 errored; 1 of 1 tested'
-case $(cat "$d/mvnw.args") in
-  *org.pitest:pitest-maven:mutationCoverage*) pass pit_runs_pitest ;;
-  *) fail pit_runs_pitest "mvnw args: $(cat "$d/mvnw.args")" ;;
-esac
-
-pit pit_survived 0 "$(row ConditionalsBoundaryMutator 3 KILLED t)$(row NegateConditionalsMutator 8 SURVIVED)"
-expect pit_survived 0 '1 killed, 1 survived' '  SURVIVED app.Example.method line 8 (NegateConditionalsMutator)'
-
-pit pit_timeout_only 0 "$(row MathMutator 5 TIMED_OUT)"
-expect pit_timeout_only 0 '0 killed, 0 survived, 1 timed out, 0 not covered, 0 errored; 1 of 1 tested'
-
-pit pit_survived_and_uncovered 0 "$(row MathMutator 5 SURVIVED)$(row MathMutator 6 NO_COVERAGE)"
-expect pit_survived_and_uncovered 0 '1 of 2 tested' '  SURVIVED app.Example.method line 5' '  NO_COVERAGE app.Example.method line 6'
-
-pit pit_errors_only 0 "$(row MathMutator 5 RUN_ERROR)$(row MathMutator 6 MEMORY_ERROR)$(row MathMutator 7 NON_VIABLE)"
-expect pit_errors_only 1 'no mutant was tested'
-
-pit pit_empty 0 ''
-expect pit_empty 1 'no mutant was tested'
-
-pit pit_missing 0
-expect pit_missing 1 'no target/pit-reports/mutations.csv'
-
-pit pit_failed 1 "$(row MathMutator 5 KILLED t)"
-expect pit_failed 1 'PIT failed'
-
-pit pit_malformed_row 0 "$(row MathMutator 5 KILLED t)Example.java,app.Example\n"
-expect pit_malformed_row 1 'malformed row 2'
-
-pit pit_bad_line 0 'Example.java,app.Example,Mutator,method,x,KILLED,t\n'
-expect pit_bad_line 1 'malformed row 1'
-
-pit pit_unknown_status 0 "$(row MathMutator 5 KILLED t)$(row MathMutator 6 EXPLODED)"
-expect pit_unknown_status 1 'unknown status EXPLODED in row 2'
-
-# A report left by an earlier good run: PIT fails this time and writes nothing.
-d=$work/java-stale
-mkdir -p "$d/scripts" "$d/target/pit-reports"
-cp "$JAVA" "$d/scripts/mutation-report.sh"
-printf 'Example.java,app.Example,M,method,1,KILLED,t\n' > "$d/target/pit-reports/mutations.csv"
-printf '#!/bin/sh\nexit 0\n' > "$d/mvnw"
-chmod +x "$d/mvnw"
-status=0
-out=$(cd "$d" && sh scripts/mutation-report.sh 2>&1) || status=$?
-expect pit_stale_report 1 'no target/pit-reports/mutations.csv'
-
-d=$work/java-no-mvnw
-mkdir -p "$d/scripts"
-cp "$JAVA" "$d/scripts/mutation-report.sh"
-status=0
-out=$(cd "$d" && sh scripts/mutation-report.sh 2>&1) || status=$?
-expect pit_no_mvnw 1 './mvnw not found'
-
-# --- cargo-mutants (Rust) ---
-
-mkdir -p "$work/cargo-bin"
-cat > "$work/cargo-bin/cargo" <<'SH'
-#!/bin/sh
-# cargo double: `cargo mutants --version`, and `cargo mutants ...`, which copies
-# $MUTANTS_OUT to mutants.out and exits $MUTANTS_STATUS.
-[ "$1" = mutants ] || { echo "cargo double: only 'cargo mutants' is supported" >&2; exit 101; }
-shift
-if [ "${1:-}" = --version ]; then
-  [ -z "${MUTANTS_MISSING:-}" ] || { echo "error: no such command: mutants" >&2; exit 101; }
-  echo "cargo-mutants 27.1.0"
-  exit 0
-fi
-printf '%s\n' "$*" > cargo.args
-[ -z "${MUTANTS_OUT:-}" ] || cp -R "$MUTANTS_OUT" mutants.out
-exit "${MUTANTS_STATUS:-0}"
-SH
-chmod +x "$work/cargo-bin/cargo"
-
-# outcomes NAME BASELINE CAUGHT MISSED TIMEOUT UNVIABLE: a mutants.out in
-# $work/out-NAME, with missed.txt and timeout.txt.
-outcomes() {
-  o=$work/out-$1
-  mkdir -p "$o"
-  printf '{"outcomes":[{"scenario":"Baseline","summary":"%s"}],"total_mutants":%s,"caught":%s,"missed":%s,"timeout":%s,"unviable":%s}\n' \
-    "$2" $(($3 + $4 + $5 + $6)) "$3" "$4" "$5" "$6" > "$o/outcomes.json"
-  : > "$o/missed.txt"
-  : > "$o/timeout.txt"
-  [ "$4" -eq 0 ] || echo 'src/booking.rs:12:5: replace < with <= in overlaps' > "$o/missed.txt"
-  [ "$5" -eq 0 ] || echo 'src/booking.rs:30:9: replace += with -= in total' > "$o/timeout.txt"
-}
-
-# mutants NAME STATUS [OUT]: runs the reporter in a fresh $d with the cargo
-# double; OUT is a prepared mutants.out folder.
-mutants() {
-  d=$work/rust-$1
-  mkdir -p "$d/scripts"
-  cp "$RUST" "$d/scripts/mutation-report.sh"
-  status=0
-  out=$(cd "$d" && PATH="$work/cargo-bin:$PATH" MUTANTS_STATUS=$2 MUTANTS_OUT=${3:-} sh scripts/mutation-report.sh 2>&1) || status=$?
-}
-
-outcomes caught Success 3 0 0 1
-mutants rust_caught 0 "$o"
-expect rust_caught 0 'mutation: 3 caught, 0 missed, 0 timed out of 3 tested (1 unviable, not counted)'
-
-outcomes missed Success 2 1 0 0
-mutants rust_missed 2 "$o"
-expect rust_missed 0 '2 caught, 1 missed' '  src/booking.rs:12:5: replace < with <= in overlaps'
-
-outcomes timeout Success 0 0 1 0
-mutants rust_timeout 3 "$o"
-expect rust_timeout 0 '0 caught, 0 missed, 1 timed out of 1 tested' '  src/booking.rs:30:9: replace += with -= in total'
-
-outcomes unviable_only Success 0 0 0 4
-mutants rust_unviable_only 0 "$o"
-expect rust_unviable_only 1 'no mutant was tested'
-
-outcomes baseline_failed Failure 0 0 0 0
-mutants rust_baseline_failed 4 "$o"
-expect rust_baseline_failed 1 'the baseline tests did not pass (baseline: Failure)'
-
-outcomes tool_failed Success 3 0 0 0
-mutants rust_tool_failed 1 "$o"
-expect rust_tool_failed 1 'cargo mutants exited 1'
-
-mutants rust_missing 0
-expect rust_missing 1 'no mutant was tested'
-
-mutants rust_missing_after_failure 1
-expect rust_missing_after_failure 1 'cargo mutants exited 1 and wrote no mutants.out/outcomes.json'
-
-o=$work/out-malformed
-mkdir -p "$o"
-printf '{"outcomes": [' > "$o/outcomes.json"
-mutants rust_malformed 0 "$o"
-expect rust_malformed 1 'mutants.out/outcomes.json is not valid JSON'
-
-o=$work/out-no-counts
-mkdir -p "$o"
-printf '{"outcomes":[{"scenario":"Baseline","summary":"Success"}]}\n' > "$o/outcomes.json"
-mutants rust_no_counts 0 "$o"
-expect rust_no_counts 1 'mutants.out/outcomes.json lacks numeric caught, missed, timeout and unviable counts'
-
-# A mutants.out left by an earlier good run: the tool fails this time and
-# writes nothing.
-outcomes stale Success 3 0 0 0
-d=$work/rust-stale
-mkdir -p "$d/scripts"
-cp "$RUST" "$d/scripts/mutation-report.sh"
-cp -R "$o" "$d/mutants.out"
-status=0
-out=$(cd "$d" && PATH="$work/cargo-bin:$PATH" MUTANTS_STATUS=1 sh scripts/mutation-report.sh 2>&1) || status=$?
-expect rust_stale_output 1 'cargo mutants exited 1 and wrote no mutants.out/outcomes.json'
-
-d=$work/rust-no-tool
-mkdir -p "$d/scripts"
-cp "$RUST" "$d/scripts/mutation-report.sh"
-status=0
-out=$(cd "$d" && PATH="$work/cargo-bin:$PATH" MUTANTS_MISSING=1 sh scripts/mutation-report.sh 2>&1) || status=$?
-expect rust_tool_missing 1 'cargo-mutants not installed'
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"

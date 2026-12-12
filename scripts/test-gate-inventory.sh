@@ -26,13 +26,8 @@ trap 'exit 1' HUP INT TERM
 wrappers='skills/*/templates/rule-coverage.sh|scripts/test-rule-coverage.sh
 skills/better-code-go/templates/coverage-gate.sh|scripts/test-go-coverage.sh
 skills/better-code-go/templates/skipped-tests.go|scripts/test-skipped-tests.sh
-skills/better-code-java/templates/DisabledTests.java|scripts/test-disabled-tests.sh
-skills/better-code-java/templates/coverage-critical.sh|scripts/test-jvm-rust-coverage.sh
-skills/better-code-java/templates/mutation-report.sh|scripts/test-mutation-reports.sh
 skills/better-code-python/templates/coverage_critical.py|scripts/test-python-coverage.sh
 skills/better-code-python/templates/rule_names.py|scripts/test-python-rules.sh
-skills/better-code-rust/templates/coverage-critical.sh|scripts/test-jvm-rust-coverage.sh
-skills/better-code-rust/templates/mutation-report.sh|scripts/test-mutation-reports.sh
 skills/better-code-typescript/templates/audit-signatures.sh|scripts/test-typescript-gates.sh
 skills/better-code-typescript/templates/coverage-critical.mjs|scripts/test-typescript-coverage.sh
 skills/better-code-typescript/templates/mutation-report.mjs|scripts/test-mutation-reports.sh
@@ -44,9 +39,6 @@ assets='skills/*/templates/adr.md
 skills/*/templates/ai-review-log.md
 skills/*/templates/gitleaks-worktree.toml
 skills/*/templates/gitleaks.Dockerfile
-skills/*/templates/osv-scanner.Dockerfile
-skills/better-code-java/templates/pmd-errors.xml
-skills/better-code-rust/templates/deny.toml
 skills/better-code-typescript/templates/eslint.config.mjs'
 
 failed=0

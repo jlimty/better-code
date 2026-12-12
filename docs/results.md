@@ -2,7 +2,7 @@
 
 ## Models tested
 
-The [README status table](../README.md#skills) uses the first model listed for each agent. Match the model and effort when checking a result. Rerun the cases if the default model changes. Only Claude Code ran the experimental Rust and Java skills.
+The [README status table](../README.md#skills) uses the first model listed for each agent. Match the model and effort when checking a result. Rerun the cases if the default model changes.
 
 | Agent | Model and effort | Result |
 |---|---|---|
