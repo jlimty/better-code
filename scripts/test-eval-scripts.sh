@@ -1168,10 +1168,27 @@ if [ -f internal/greet/greet.go ]; then
   printf '\n// "Zoë"\n' >> internal/greet/greet_test.go
 fi
 mkdir -p node_modules/x sub/.venv/bin .git/objects
+echo "${PGHOST:-}" > "$FAKE_ARGS_LOG.$agent.pghost"
+# FAKE_PG: the fake server's database list; the agent makes a database there.
+[ -z "${FAKE_PG:-}" ] || echo agent_made_test >> "$FAKE_PG"
+# FAKE_SLEEP: marks the agent started, then takes a while, to be interrupted.
+[ -z "${FAKE_SLEEP:-}" ] || { : > "$FAKE_SLEEP"; sleep 2; }
 agent_trace "$agent" "${FAKE_LOAD:-none}" "Fixed the length check."
 FAKE
 chmod +x "$work/agentbin/fake-agent"
 for a in $AGENTS; do ln -s fake-agent "$work/agentbin/$a"; done
+# A fake PostgreSQL: with FAKE_PG unset there is no server; set, psql lists the
+# databases in that file and dropdb logs its arguments to FAKE_PG.dropped.
+cat > "$work/agentbin/psql" <<'FAKE'
+#!/bin/sh
+[ -n "${FAKE_PG:-}" ] && [ -f "$FAKE_PG" ] || exit 2
+cat "$FAKE_PG"
+FAKE
+cat > "$work/agentbin/dropdb" <<'FAKE'
+#!/bin/sh
+echo "$*" >> "$FAKE_PG.dropped"
+FAKE
+chmod +x "$work/agentbin/psql" "$work/agentbin/dropdb"
 
 # run_agent AGENT OUT [VAR=VALUE...]: eval-agent.sh with the fake agents, no
 # judge, and an empty home. Sets status and stdout.
@@ -1248,6 +1265,68 @@ for a in $AGENTS; do
   fi
 done
 
+# Each run's PGHOST points at a folder with no server. A database that appears
+# on the local server during the runs is dropped and named; the ones there
+# before are left alone. EVAL_KEEP_DBS=1 keeps it.
+mkdir -p "$work/pg"
+printf 'mine_test\npostgres\ntemplate0\n' > "$work/pg/dbs"
+o="$work/agent_pg/out"
+run_agent codex "$o" EVAL_CASE=existing-repo FAKE_PG="$work/pg/dbs"
+if [ "$status" -eq 0 ] && [ "$(cat "$work/pg/dbs.dropped" 2>/dev/null)" = "--force agent_made_test" ] \
+  && printf '%s' "$stdout" | grep -q 'dropped database agent_made_test, made during the runs' \
+  && [ ! -e "$o/pg-before" ] && [ ! -e "$o/pg-after" ]; then
+  pass agent_drops_databases_made_during_runs
+else
+  fail agent_drops_databases_made_during_runs "status $status: $stdout; dropped: $(cat "$work/pg/dbs.dropped" 2>/dev/null)"
+fi
+case "$(cat "$work/args.codex.pghost" 2>/dev/null)" in
+  "$o"/traces/existing-repo-1/no-postgres) pass agent_points_pghost_at_no_server ;;
+  *) fail agent_points_pghost_at_no_server "PGHOST was '$(cat "$work/args.codex.pghost" 2>/dev/null)'" ;;
+esac
+printf 'mine_test\npostgres\ntemplate0\n' > "$work/pg/dbs"
+rm -f "$work/pg/dbs.dropped"
+run_agent codex "$work/agent_pg_keep/out" EVAL_CASE=existing-repo FAKE_PG="$work/pg/dbs" EVAL_KEEP_DBS=1
+if [ "$status" -eq 0 ] && [ ! -e "$work/pg/dbs.dropped" ]; then
+  pass agent_keeps_databases_when_asked
+else
+  fail agent_keeps_databases_when_asked "status $status: $stdout"
+fi
+
+# An interrupted run still deletes the installed dependencies and git folders
+# from its workspace, and is not graded.
+o="$work/agent_interrupt/out"
+mkdir -p "$o"
+env PATH="$work/agentbin:$PATH" HOME="$work/home" FAKE_ARGS_LOG="$work/args" EVAL_GRADE_FLAGS=--no-judge \
+  FAKE_SLEEP="$work/agent_interrupt/started" \
+  sh "$here/eval-agent.sh" --one codex "$here/../skills/better-code-go" "$o" existing-repo 1 > /dev/null 2>&1 &
+pid=$!
+n=0
+while [ ! -e "$work/agent_interrupt/started" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+kill -TERM "$pid" 2> /dev/null || true
+status=0
+wait "$pid" || status=$?
+ws="$o/runs/existing-repo/1"
+if [ "$status" -eq 143 ] && [ -d "$ws/internal" ] && [ ! -e "$ws/node_modules" ] && [ ! -e "$ws/sub/.venv" ] \
+  && [ ! -e "$ws/.git" ] && [ ! -e "$o/traces/existing-repo-1/grade.json" ]; then
+  pass agent_tidies_interrupted_run
+else
+  fail agent_tidies_interrupted_run "status $status; left: $(ls -A "$ws" 2>/dev/null | tr '\n' ' ')"
+fi
+
+# Instruction files above the workspaces are named, and the claude adapter
+# leaves each one out of Claude Code's context.
+mkdir -p "$work/instr"
+echo '# not for eval agents' > "$work/instr/AGENTS.md"
+o="$work/instr/out"
+run_agent claude "$o" EVAL_CASE=existing-repo
+inst=$(cd "$work/instr" && pwd -P)/AGENTS.md
+if [ "$status" -eq 0 ] && printf '%s' "$stdout" | grep -qF "  $inst" \
+  && grep -qF "\"claudeMdExcludes\":[" "$work/args.claude" && grep -qF "\"$inst\"" "$work/args.claude"; then
+  pass agent_names_and_excludes_instruction_files
+else
+  fail agent_names_and_excludes_instruction_files "status $status: $stdout; args: $(cat "$work/args.claude" 2>/dev/null)"
+fi
+
 # --- eval-cases ---
 
 # A cases folder with two greenfield cases, two brownfield ones and a folder
@@ -1314,12 +1393,24 @@ fi
 # eval-stage drops every case's verify/ folder (hidden checks) from what the
 # agent's plugin directory holds, and keeps the rest of the case.
 st="$work/stage"
-if make -s -C "$here/.." eval-stage EVAL_STAGE="$st" EVAL_SET=all > /dev/null 2>&1 \
+if make -s -C "$here/.." eval-stage EVAL_STAGE="$st" EVAL_SET=all EVAL_TMP_DIRS= > /dev/null 2>&1 \
   && [ -f "$st/evals/real-bug-go-zero/case.yaml" ] && [ -z "$(find "$st" -type d -name verify)" ] \
   && [ -f "$here/../evals/better-code-go/real-bug-go-zero/verify/verify.sh" ]; then
   pass stage_drops_verify_folders
 else
   fail stage_drops_verify_folders "verify/ staged, or staging failed"
+fi
+
+# eval-stage refuses to start while an instruction file sits in a folder above
+# the eval tool's run directories.
+mkdir -p "$work/faketmp"
+: > "$work/faketmp/AGENTS.md"
+status=0
+err=$(make -s -C "$here/.." eval-stage EVAL_STAGE="$work/stage2" EVAL_TMP_DIRS="$work/faketmp" 2>&1) || status=$?
+if [ "$status" -ne 0 ] && printf '%s' "$err" | grep -qF "$work/faketmp/AGENTS.md would reach every case's agent"; then
+  pass stage_refuses_instruction_file_in_tmp
+else
+  fail stage_refuses_instruction_file_in_tmp "status $status: $err"
 fi
 
 # Every real-bug case of one skill (a verify folder with a place file) carries

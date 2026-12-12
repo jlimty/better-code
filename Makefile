@@ -62,6 +62,8 @@ EVAL_NAME   = $(notdir $(patsubst %/,%,$(EVAL_SKILL)))
 EVAL_CASES  = evals/$(EVAL_NAME)
 EVAL_STAGE  = .eval-stage/$(EVAL_NAME)
 EVAL_RESULT ?= $(EVAL_CASES)/results/latest.json
+# The folders above the eval tool's run directories (/tmp/e-*/home/cwd).
+EVAL_TMP_DIRS ?= / /private /private/tmp /tmp
 # No network grant for the Go proxy: tried, but Go's TLS check fails inside the
 # sandbox and module zips redirect to storage.googleapis.com. Dependencies the
 # agent could not fetch are filled in by the CI gate check (scripts/eval-deps.sh).
@@ -78,6 +80,12 @@ EVAL_FLAGS = --scaffold --model $(EVAL_MODEL) \
 # directories (scripts/eval-clean.sh); the workspaces stay for eval-gates.
 eval-stage:
 	[ -f $(EVAL_SKILL)/SKILL.md ] || { echo "eval: no skill at $(EVAL_SKILL)" >&2; exit 1; }
+	@# `claude plugin eval` runs each case under /tmp, and Claude Code reads
+	@# AGENTS.md and CLAUDE.md in every folder above its working directory: one
+	@# left in /tmp by another run would reach every case.
+	@for d in $(EVAL_TMP_DIRS); do for f in AGENTS.md CLAUDE.md CLAUDE.local.md .claude/CLAUDE.md; do \
+	  if [ -f "$${d%/}/$$f" ]; then echo "eval: $${d%/}/$$f would reach every case's agent; move it away first" >&2; exit 1; fi; \
+	done; done
 	[ -d $(EVAL_CASES) ] || { echo "eval: no cases at $(EVAL_CASES)" >&2; exit 1; }
 	rm -rf $(EVAL_STAGE)
 	mkdir -p $(EVAL_STAGE)/evals $(EVAL_CASES)/results $(dir $(EVAL_RESULT))

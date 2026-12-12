@@ -78,7 +78,7 @@ Include brownfield cases when editing the skill description, `shared/blocks/scop
 
 ### Check a result
 
-`make eval` runs `claude plugin eval` with the skill only. It stages the skill and selected cases under `.eval-stage/`, excluding `verify/`. Reports go to `evals/<skill>/results/`. Save `latest.json` before the next run or set `EVAL_RESULT` to a separate JSON path.
+`make eval` runs `claude plugin eval` with the skill only. It stages the skill and selected cases under `.eval-stage/`, excluding `verify/`. It refuses to start while an `AGENTS.md` or `CLAUDE.md` sits in `/tmp` or a folder above it: the eval tool runs each case under `/tmp`, and Claude Code reads those files in every folder above its working directory. Reports go to `evals/<skill>/results/`. Save `latest.json` before the next run or set `EVAL_RESULT` to a separate JSON path.
 
 - **Graders** check files, traces or model judgments. Compare [results by agent](results.md) only with the same judge.
 - **CI gates** check the generated projects. `make eval-gates` reads the latest result for the skill, regardless of set. Use `RESULT=path/to/result.json` for an earlier run. Keep its workspaces. Runs without a trace are skipped.
