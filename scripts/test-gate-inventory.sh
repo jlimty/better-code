@@ -33,6 +33,7 @@ skills/better-code-python/templates/coverage_critical.py|scripts/test-python-cov
 skills/better-code-python/templates/rule_names.py|scripts/test-python-rules.sh
 skills/better-code-rust/templates/coverage-critical.sh|scripts/test-jvm-rust-coverage.sh
 skills/better-code-rust/templates/mutation-report.sh|scripts/test-mutation-reports.sh
+skills/better-code-typescript/templates/audit-signatures.sh|scripts/test-typescript-gates.sh
 skills/better-code-typescript/templates/coverage-critical.mjs|scripts/test-typescript-coverage.sh
 skills/better-code-typescript/templates/mutation-report.mjs|scripts/test-mutation-reports.sh
 skills/better-code-typescript/templates/rules.sh|scripts/test-typescript-gates.sh

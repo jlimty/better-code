@@ -29,7 +29,7 @@
 | `test-skipped-tests.sh` | Go `skipped-tests.go` | Go | none |
 | `test-disabled-tests.sh` | Java `DisabledTests.java` | Java | none |
 | `test-typescript-coverage.sh` | TypeScript `coverage-critical.mjs` | Node | Vitest |
-| `test-typescript-gates.sh` | TypeScript `rules.sh`, `secrets.sh` | Node, Git, `rule-coverage.sh` | Vitest listing, Docker |
+| `test-typescript-gates.sh` | TypeScript `rules.sh`, `secrets.sh`, `audit-signatures.sh` | Node, Git, `rule-coverage.sh` | Vitest listing, Docker, `npm audit signatures` |
 | `test-jvm-rust-coverage.sh` | Java and Rust `coverage-critical.sh` | jq | `./mvnw`, `cargo llvm-cov` |
 | `test-mutation-reports.sh` | TypeScript, Java and Rust mutation reporters | Node, jq | Stryker, `./mvnw`, `cargo mutants` |
 | `test-gate-inventory.sh` | every template | none | none |
