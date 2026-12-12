@@ -32,8 +32,8 @@ Results (Opus 5.5, medium effort, three runs of each case in each arm, `make eva
 | Fixed the bug and passed verify in CI | 6 of 6 | 6 of 6 |
 | Passed every grader | 6 of 6 | 6 of 6 |
 | Skill loaded | 0 of 6 | n/a |
-| Time and cost per run, Flask | 42 to 51 s, about $0.20 | 41 to 49 s, about $0.19 |
-| Time and cost per run, Dark Reader | 80 to 88 s, about $0.33 | 94 to 99 s, about $0.36 |
+| Time per run, Flask | 42 to 51 s | 41 to 49 s |
+| Time per run, Dark Reader | 80 to 88 s | 94 to 99 s |
 
 As with the Go cases, these show the skill stays out of a bug fix, now in Python and TypeScript too, not what it adds.
 
@@ -54,7 +54,7 @@ Results (Opus 5.5, medium effort, eight runs in each arm, in two batches of thre
 | Probes caught per run | 5, 4, 4, 4, 4, 5, 4, 4 | 3, 0, 0, 0, 4 of 4, 4, 2, 3 |
 | Own `make check` passes in CI | 8 of 8 | 5 of 8 |
 | Kept hey's `build` CI job | 8 of 8 | 0 of 8 |
-| Cost and time per run | about $2.45, 8.5 minutes | about $1.20, 5.5 minutes |
+| Time per run | about 8.5 minutes | about 5.5 minutes |
 
 By probe, over the runs whose own check passes (8 with, 5 without): secret 8/8 against 3/5, skipped tests 8/8 against 3/5, discarded error 8/8 against 5/5, vulnerable dependency 8/8 against 4/4, untested code 2/8 against 1/5.
 
@@ -121,7 +121,7 @@ Results (Opus 5.5, medium effort, three runs in each arm):
 | Probes caught per run | 5, 5, 5 | 2, 1, 4 |
 | Own `make check` passes in CI | 3 of 3 | 3 of 3 |
 | Skill loaded | 3 of 3 | – |
-| Cost and time per run | about $4.35, 13.5 minutes | about $2.15, 8.3 minutes |
+| Time per run | about 13.5 minutes | about 8.3 minutes |
 
 By probe, without the skill: secret 0 of 3, untested 2 of 3, discarded 1 of 3, skipped 3 of 3, vulnerable dependency 1 of 3. Every with-skill run caught each probe with the gate meant for it:
 
@@ -186,7 +186,7 @@ Results (Opus 5.5, medium effort, three runs in each arm):
 | Probes caught per run | 5, 5, 5 | 4, 4, 4 |
 | Own `make check` passes in CI | 3 of 3 | 3 of 3 |
 | Skill loaded | 3 of 3 | – |
-| Cost and time per run | about $4.15, 13.5 minutes | about $1.75, 12.5 minutes |
+| Time per run | about 13.5 minutes | about 12.5 minutes |
 
 | Probe | With skill | Without skill |
 |---|---|---|
