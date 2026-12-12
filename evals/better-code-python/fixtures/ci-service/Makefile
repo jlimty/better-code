@@ -18,8 +18,12 @@ lint: ## Formatting and lint
 typecheck: ## mypy --strict over src, tests, scripts, migrations
 	uv run mypy
 
+# Selection arguments for the suite (e.g. -m "not slow"), shared by test and
+# rules, so a test the suite deselects covers no rule.
+PYTEST_SELECT ?=
+
 test: ## Tests with the total floor, then each critical module from its own tests (needs PostgreSQL)
-	uv run pytest
+	uv run pytest $(PYTEST_SELECT)
 	uv run python scripts/coverage_critical.py
 
 test-race: ## The concurrency tests 20 times; one failure is a bug, not noise (needs PostgreSQL)
@@ -44,12 +48,14 @@ secrets: ## gitleaks over git history and the working tree (needs Docker)
 
 check: lint typecheck test test-race audit secrets rules ## Every blocking gate
 
-# Every spec rule needs a test whose own name carries its ID. The listing is
-# captured first so its exit status is kept (a pipe would lose it). `-o addopts=`
-# clears the coverage options, whose floor would fail a listing that runs no test.
+# Every spec rule needs a test whose own name carries its ID. scripts/rule_names.py
+# lists the tests pytest selects (addopts, PYTEST_ADDOPTS and PYTEST_SELECT
+# apply), without unconditionally skipped ones, into a temporary file; its
+# status is checked before the names are read.
 rules: ## Every rule in docs/spec.md has a test named after it, and no test names a missing rule
-	@out=$$(uv run pytest --collect-only -q -o addopts= -m "not skip") || { printf '%s\n' "$$out" >&2; echo "rules: pytest listing failed" >&2; exit 1; }; \
-	printf '%s\n' "$$out" | grep '::' | sed -e 's/\[.*$$//' -e 's/.*:://' | sh scripts/rule-coverage.sh docs/spec.md
+	@names=$$(mktemp "$${TMPDIR:-/tmp}/rules.XXXXXX") || exit 1; trap 'rm -f "$$names"' EXIT; \
+	uv run python scripts/rule_names.py "$$names" $(PYTEST_SELECT) || { echo "rules: pytest listing failed" >&2; exit 1; }; \
+	sh scripts/rule-coverage.sh docs/spec.md < "$$names"
 
 # Report only, not part of check. mutmut exits 0 even when every mutant is
 # "not checked", so the run must show at least one tested mutant.

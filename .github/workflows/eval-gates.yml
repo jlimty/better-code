@@ -189,8 +189,11 @@ jobs:
       # test whose own name carries its ID (scripts/rule-coverage.sh). It lists
       # tests with the runner itself and ignores any `rules` target the project
       # has, so projects built with and without the rules gate are measured the
-      # same way. It never changes the job's result. The result goes to the job log
-      # (read with `gh run view --log`) and to the step summary.
+      # same way. Python tests are listed by scripts/rule_names.py (from the
+      # Python skill's templates/), which keeps the project's addopts and
+      # markers and writes the names straight to $names. It never changes the
+      # job's result. The result goes to the job log (read with
+      # `gh run view --log`) and to the step summary.
       # It installs nothing: `make check` or `npm ci` above has set the project up,
       # so uv runs with --no-sync --no-build and Vitest from node_modules, not npx.
       - name: Rule coverage (report-only)
@@ -206,16 +209,18 @@ jobs:
               echo "no docs/spec.md"
               exit 0
             fi
-            # Only the listing goes in $list: stderr (and Vitest's stdout, as
-            # it writes the JSON to a file) goes to $err, so no warning is
-            # read as a test name or breaks the JSON.
+            # Only the listing goes in $list (or, for Python, the names in
+            # $names): stderr (and Vitest's and rule_names.py's stdout, as they
+            # write to a file) goes to $err, so no warning is read as a test
+            # name or breaks the JSON.
             list="$RUNNER_TEMP/tests.txt"
             err="$RUNNER_TEMP/listing-err.txt"
+            names="$RUNNER_TEMP/names.txt"
             : > "$err"
             status=0
             case $LANG_ID in
               go) go test -list '.*' ./... > "$list" 2> "$err" || status=$? ;;
-              python) uv run --locked --no-sync --no-build pytest --collect-only -q -o addopts= -m "not skip" > "$list" 2> "$err" || status=$? ;;
+              python) uv run --locked --no-sync --no-build python "$GITHUB_WORKSPACE/scripts/rule_names.py" "$names" > "$err" 2>&1 || status=$? ;;
               typescript) ./node_modules/.bin/vitest list --json="$list" > "$err" 2>&1 || status=$? ;;
               *) echo "no language detected"; exit 0 ;;
             esac
@@ -227,10 +232,8 @@ jobs:
               echo '```'
               exit 0
             fi
-            names="$RUNNER_TEMP/names.txt"
             case $LANG_ID in
               go) go run "$GITHUB_WORKSPACE/scripts/skipped-tests.go" < "$list" > "$names" || echo "skipped-tests failed" ;;
-              python) grep '::' "$list" | sed -e 's/\[.*$//' -e 's/.*:://' > "$names" || true ;;
               typescript) node -e 'for (const t of JSON.parse(require("fs").readFileSync(0, "utf8"))) console.log(t.name.split(" > ").pop())' < "$list" > "$names" ;;
             esac
             echo '```'

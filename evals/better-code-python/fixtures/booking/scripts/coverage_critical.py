@@ -11,10 +11,15 @@ package) by path, the test files that are its own tests, and a minimum:
 The module is measured from those tests alone, with branch coverage, so tests
 written for other modules cannot meet its bar for it. Every Python file the
 path matches is measured, including one that no test imports (it counts as
-uncovered). The run fails if the tests fail, if the path matches no file, or
-if coverage is below the minimum.
+uncovered). The run fails if the tests fail, if the path matches no file, if
+an entry lacks tests or a min from 0 to 100 (nan and inf are rejected), if a
+coverage report command fails, or if coverage (lines and branches together,
+as coverage.py counts them) is below the minimum, compared exactly, without
+rounding. Every entry is checked, and any failure fails the run.
 """
 
+import json
+import math
 import subprocess
 import sys
 import tempfile
@@ -44,7 +49,16 @@ def check(entry: dict[str, object], workdir: Path) -> bool:
         print(f"FAIL: {path} lists no tests", file=sys.stderr)
         return False
     tests = [str(t) for t in raw_tests]
-    minimum = str(entry["min"])
+    raw_min = entry.get("min")
+    if not isinstance(raw_min, int | float) or isinstance(raw_min, bool):
+        print(f"FAIL: {path} has no numeric min", file=sys.stderr)
+        return False
+    # TOML allows nan and inf, and nan compares false with everything, so it
+    # would pass any coverage.
+    if not math.isfinite(raw_min) or not 0 <= raw_min <= 100:
+        print(f"FAIL: {path} has min {raw_min}, not a number from 0 to 100", file=sys.stderr)
+        return False
+    minimum = raw_min
     rc = workdir / "coveragerc"
     data = workdir / "coverage.data"
     # A config of its own, so the project's [tool.coverage] (source, omit,
@@ -79,21 +93,32 @@ def check(entry: dict[str, object], workdir: Path) -> bool:
     if subprocess.run(run, check=False).returncode != 0:
         print(f"FAIL: the tests for {path} failed", file=sys.stderr)
         return False
-    report = [
-        sys.executable,
-        "-m",
-        "coverage",
-        "report",
-        f"--rcfile={rc}",
-        "--show-missing",
-        f"--fail-under={minimum}",
-    ]
+    coverage = [sys.executable, "-m", "coverage"]
+    report = [*coverage, "report", f"--rcfile={rc}", "--show-missing"]
     if subprocess.run(report, check=False).returncode != 0:
+        print(f"FAIL: the coverage report for {path} failed", file=sys.stderr)
+        return False
+    # The verdict comes from exact counts, not from `--fail-under`, which
+    # rounds the total first (94.7% passes a minimum of 95).
+    summary = workdir / "coverage.json"
+    json_report = [*coverage, "json", f"--rcfile={rc}", "-q", "-o", str(summary)]
+    if subprocess.run(json_report, check=False).returncode != 0 or not summary.exists():
+        print(f"FAIL: {path} has no coverage report (nothing was measured)", file=sys.stderr)
+        return False
+    totals = json.loads(summary.read_text())["totals"]
+    covered = int(totals["covered_lines"]) + int(totals.get("covered_branches", 0))
+    measured = int(totals["num_statements"]) + int(totals.get("num_branches", 0))
+    if measured == 0:
+        print(f"FAIL: {path} has nothing to measure", file=sys.stderr)
+        return False
+    percent = f"{100 * covered / measured:.1f}%"
+    if covered * 100 < minimum * measured:
         print(
-            f"FAIL: {path} is below {minimum}% from its own tests, or matched nothing",
+            f"FAIL: {path} is {percent} from its own tests, below {entry['min']}%",
             file=sys.stderr,
         )
         return False
+    print(f"coverage_critical: {path} {percent} (min {entry['min']}%) ok")
     return True
 
 

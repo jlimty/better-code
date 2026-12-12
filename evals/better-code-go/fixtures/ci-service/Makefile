@@ -28,11 +28,14 @@ fmt:
 lint:
 	$(GOLANGCI_LINT) run ./...
 
+# Old profiles go first, so a failed run cannot leave the last good run's
+# numbers for the gate. The Nth CRITICAL entry writes coverage-critical-N.out.
 test:
+	rm -f coverage.out coverage-critical-*.out
 	go test -race -covermode=atomic -coverpkg=./internal/... -coverprofile=coverage.out ./...
-	@for entry in $(CRITICAL); do \
-		pkg=$${entry%%:*}; name=$$(echo "$$pkg" | tr '/' '-'); \
-		go test -race -covermode=atomic -coverprofile="coverage-$$name.out" "./$$pkg" || exit 1; \
+	@i=0; for entry in $(CRITICAL); do \
+		i=$$((i + 1)); pkg=$${entry%%:*}; \
+		go test -race -covermode=atomic -coverprofile="coverage-critical-$$i.out" "./$$pkg" || exit 1; \
 	done
 	sh scripts/coverage-gate.sh
 

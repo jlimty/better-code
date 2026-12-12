@@ -7,7 +7,7 @@ set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 RC="$here/../shared/templates/rule-coverage.sh"
-work=$(mktemp -d)
+work=$(mktemp -d "${TMPDIR:-/tmp}/test-rule-coverage.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 failures=0
 
@@ -152,6 +152,47 @@ expect table_shapes 1 'rule-coverage: 3 rules, 2 covered' 'rule-coverage: BOOK-3
 run code_fence_not_rules '- **BOOK-1** a\n\n```md\n- **EX-1** example\n```\n~~~\n| EX-2 | example |\n~~~\n' 'book1\n'
 expect code_fence_not_rules 0 'rule-coverage: 1 rules, 1 covered'
 
+# --- fence matching ---
+
+# A shorter fence inside a longer one is example text, not a closing fence, so
+# BOOK-2 after the example is still a rule.
+run shorter_fence '- **BOOK-1** first\n````markdown\n```\n````\n- **BOOK-2** second\n' 'test_book1\n'
+expect shorter_fence 1 '2 rules, 1 covered' 'BOOK-2 has no test'
+
+run tilde_fence '- **BOOK-1** a\n~~~\n- **EX-1** example\n~~~\n- **BOOK-2** b\n' 'book1\n'
+expect tilde_fence 1 '2 rules, 1 covered' 'BOOK-2 has no test'
+
+run mixed_delimiters '- **BOOK-1** a\n```\n~~~\n- **EX-1** example\n```\n- **BOOK-2** b\n' 'book1\n'
+expect mixed_delimiters 1 '2 rules, 1 covered' 'BOOK-2 has no test'
+
+run tilde_holds_backticks '- **BOOK-1** a\n~~~~\n```\n- **EX-1** example\n```\n~~~~\n- **BOOK-2** b\n' 'book1\n'
+expect tilde_holds_backticks 1 '2 rules, 1 covered' 'BOOK-2 has no test'
+
+run longer_closing_run '- **BOOK-1** a\n```\n- **EX-1** example\n`````\n- **BOOK-2** b\n' 'book1\n'
+expect longer_closing_run 1 '2 rules, 1 covered' 'BOOK-2 has no test'
+
+# A fence line with text after the run (an info string) opens, never closes.
+run trailing_text_not_a_close '- **BOOK-1** a\n```\n```md\n- **EX-1** example\n```\n- **BOOK-2** b\n' 'book1\n'
+expect trailing_text_not_a_close 1 '2 rules, 1 covered' 'BOOK-2 has no test'
+
+run closing_trailing_spaces '- **BOOK-1** a\n```md\n- **EX-1** example\n```  \t\n- **BOOK-2** b\n' 'book1\n'
+expect closing_trailing_spaces 1 '2 rules, 1 covered' 'BOOK-2 has no test'
+
+run crlf_fences '- **BOOK-1** a\r\n````\r\n```\r\n- **EX-1** example\r\n````\r\n- **BOOK-2** b\r\n' 'book1\r\n'
+expect crlf_fences 1 '2 rules, 1 covered' 'BOOK-2 has no test'
+
+run rule_like_line_in_example '- **BOOK-1** a\n```md\n- **BOOK-2** example\n| BOOK-3 | example |\n```\n' 'book1\n'
+expect rule_like_line_in_example 0 '1 rules, 1 covered'
+
+run indented_fence '- **BOOK-1** a\n   ```\n- **EX-1** example\n   ```\n- **BOOK-2** b\n' 'book1\nbook2\n'
+expect indented_fence 0 '2 rules, 2 covered'
+
+run unclosed_fence '- **BOOK-1** a\n\n````md\n- **BOOK-2** b\n```\n' 'book1\nbook2\n'
+expect unclosed_fence 1 '' 'the code fence opened on line 3 is never closed'
+
+run unclosed_tilde_fence '- **BOOK-1** a\n~~~\n' 'book1\n'
+expect unclosed_tilde_fence 1 '' 'opened on line 2 is never closed'
+
 run spec_leading_zero '- **BOOK-01** a\n' 'test_book1_a\n'
 expect spec_leading_zero 0 'rule-coverage: 1 rules, 1 covered'
 
@@ -211,6 +252,36 @@ expect_no_err no_hint_when_covered 'covers no rule'
 run no_hint_for_orphan_only '- **BOOK-1** a\n' 'book1\nbook2\n'
 expect no_hint_for_orphan_only 1 'rule-coverage: 1 rules, 1 covered' 'BOOK-2, which'
 expect_no_err no_hint_for_orphan_only 'covers no rule'
+
+# --- copies ---
+
+# Every skill and every eval fixture carries a copy; each must match the
+# template, so the tests above cover what projects actually run.
+ok=1
+for copy in "$here"/../skills/*/templates/rule-coverage.sh \
+  "$here"/../evals/better-code-go/fixtures/booking/scripts/rule-coverage.sh \
+  "$here"/../evals/better-code-go/fixtures/ci-service/scripts/rule-coverage.sh \
+  "$here"/../evals/better-code-python/fixtures/booking/scripts/rule-coverage.sh \
+  "$here"/../evals/better-code-python/fixtures/ci-service/scripts/rule-coverage.sh \
+  "$here"/../evals/better-code-typescript/fixtures/booking/scripts/rule-coverage.sh \
+  "$here"/../evals/better-code-typescript/fixtures/ci-service/scripts/rule-coverage.sh; do
+  if ! cmp -s "$RC" "$copy"; then
+    fail copies_match "${copy#"$here"/../} differs from shared/templates/rule-coverage.sh or is missing"
+    ok=0
+  fi
+done
+[ "$ok" -eq 1 ] && pass copies_match
+
+# Every fixture spec still parses: its fences close and it defines rules.
+for spec in "$here"/../evals/*/fixtures/*/docs/spec.md; do
+  [ -f "$spec" ] || continue
+  status=0
+  err=$(echo x | sh "$RC" "$spec" 2>&1 >/dev/null) || status=$?
+  case $err in
+    *"never closed"* | *"defines no rules"*) fail fixture_spec_parses "${spec#"$here"/../}: $err" ;;
+    *) pass "fixture_spec_parses ${spec#"$here"/../evals/}" ;;
+  esac
+done
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"

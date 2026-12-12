@@ -94,10 +94,14 @@ curl -fsSI -H "Authorization: Bearer $tok" \
 # write shared state at the same time (see SKILL.md).
 check: lint typecheck test test-race audit secrets rules ## Every blocking gate
 
+# Selection arguments for the suite (e.g. -m "not slow"), shared by test and
+# rules, so a test the suite deselects covers no rule.
+PYTEST_SELECT ?=
+
 # Coverage is switched on here, not left to addopts, so the total floor
 # ([tool.coverage.report] fail_under) is always measured.
 test: ## Tests with the total floor, then each critical module from its own tests
-	uv run pytest --cov --cov-report=term-missing
+	uv run pytest --cov --cov-report=term-missing $(PYTEST_SELECT)
 	uv run python scripts/coverage_critical.py
 
 # Only when requests can write shared state at the same time (see SKILL.md).
@@ -129,11 +133,12 @@ secrets: ## gitleaks over git history and the working tree (needs Docker)
 	$(GITLEAKS) git --redact -v .
 	$(GITLEAKS) dir --redact -v --config scripts/gitleaks-worktree.toml .
 
-# Every spec rule needs a test whose own name carries its ID. The listing is
-# captured first, so its exit status is kept (a pipe would lose it).
+# Every spec rule needs a test whose own name carries its ID. The listing goes
+# to a temporary file, and its status is checked before the names are read.
 rules: ## Every rule in docs/spec.md has a test named after it, and no test names a missing rule
-	@out=$$(uv run pytest --collect-only -q -o addopts= -m "not skip") || { printf '%s\n' "$$out" >&2; echo "rules: pytest listing failed" >&2; exit 1; }; \
-	printf '%s\n' "$$out" | grep '::' | sed -e 's/\[.*$$//' -e 's/.*:://' | sh scripts/rule-coverage.sh docs/spec.md
+	@names=$$(mktemp "$${TMPDIR:-/tmp}/rules.XXXXXX") || exit 1; trap 'rm -f "$$names"' EXIT; \
+	uv run python scripts/rule_names.py "$$names" $(PYTEST_SELECT) || { echo "rules: pytest listing failed" >&2; exit 1; }; \
+	sh scripts/rule-coverage.sh docs/spec.md < "$$names"
 
 # Report only, not part of check. mutmut exits 0 even when every mutant is
 # "not checked", so the run must show at least one tested mutant. It runs in a
@@ -154,13 +159,14 @@ Add `rules` to the `check` target. Why each detail is there:
 
 - `audit` exports and runs with `--locked`: both fail when `uv.lock` is out of date with `pyproject.toml`, so the audit never reads one dependency set while the project uses another.
 - `test-race` counts its runs in the shell (`while`), not with `seq`: where `seq` is missing, a `for` over its output runs nothing and passes.
-- `pytest --collect-only -q` prints one `path::Class::name[params]` line per test, plus a summary and any collection errors. `grep '::'` keeps the test lines; `sed` removes the `[params]` suffix and everything up to the last `::`, so only the function name is left. A class, a module or a file name does not count, and neither does a parametrize id.
-- `-o addopts=` clears the project's pytest `addopts`. They may carry a coverage floor (`--cov-fail-under`), and collecting without running any test would fail that floor, so the listing would exit non-zero for the wrong reason.
-- The listing runs first and its status is checked. A test file that does not import or collect then fails the gate with `rules: pytest listing failed`, instead of a pipe hiding the error and the gate reporting missing tests. Only stdout is captured: warnings from `uv` and plugins go to stderr, straight to the terminal, so none of them is read as a test name.
+- `scripts/rule_names.py` (`templates/rule_names.py`) collects the suite with pytest itself (`--collect-only`) and reads the tests left after deselection, so the selection is the one `make test` runs: the `-m`, `-k` and paths in `addopts`, `PYTEST_ADDOPTS` and `PYTEST_SELECT` all apply. Put selection the suite needs in `addopts` or `PYTEST_SELECT`, never only in the `test` recipe, or `rules` counts tests the suite never runs.
+- It writes each test's own function name, once. A class, a module or a file name does not count, and neither does a parametrize id.
+- It adds `--no-cov` for the listing only. A coverage floor in `addopts` (`--cov-fail-under`) would fail a listing that runs no test; the real `make test` keeps it.
+- Its status is checked before the names are read. A test file that does not import or collect fails the gate with `rules: pytest listing failed`, and so does a selection that leaves no test, instead of the gate reporting missing tests. Warnings from `uv` and plugins never reach the list: the names go to their own file.
 - The ID starts a word in the function name, after `test_` or another underscore: `test_book3_rejects_overlap`. `test_rebook3` does not count, because the `e` before `book` is a letter.
 - Tests in `tests/` that need no database are listed too: collection imports the test files but does not run them.
-- `-m "not skip"` leaves out tests marked `@pytest.mark.skip`, also through a class or module `pytestmark`, so they cover no rule. `@pytest.mark.skipif` and `xfail` tests still count, and a `pytest.skip()` call inside a test body is invisible to the gate: the reviewer checks those.
-- `-m` also drops a `skip` marker that a `conftest.py` hook adds at collection, so a test skipped that way (for example when `TEST_DATABASE_URL` is unset) shows its rules as uncovered. A test that needs the database fails without it instead (rule 1 above); collection does not run it, so the CI `rules` job needs no database. Any other skip by environment goes on the test as `@pytest.mark.skipif`.
+- It leaves out tests with an unconditional `skip` marker, on the test or inherited from a class or module `pytestmark`, so they cover no rule. It does not override `-m`, so a configured `-m fast` still applies. `@pytest.mark.skipif` and `xfail` tests still count, and a `pytest.skip()` call inside a test body is invisible to the gate: the reviewer checks those conditional skips.
+- A `skip` marker that a `conftest.py` hook adds at collection is seen too, so a test skipped that way (for example when `TEST_DATABASE_URL` is unset) shows its rules as uncovered. A test that needs the database fails without it instead (rule 1 above); collection does not run it, so the CI `rules` job needs no database. Any other skip by environment goes on the test as `@pytest.mark.skipif`.
 
 `.gitignore` gets `.venv/`, `.coverage*`, `htmlcov/`, `mutants/`, the tool caches and `.env`; keep the gitleaks worktree allowlist in step.
 
@@ -179,7 +185,7 @@ tests = ["tests/test_booking.py", "tests/test_concurrency.py"]
 min = 95
 ```
 
-`scripts/coverage_critical.py` runs only the listed tests under a coverage config of its own (branch coverage, only that path), so the project's `source`, `omit` or `fail_under` cannot loosen it. A file the path matches that no test imports is measured as uncovered, not left out. It fails when those tests fail, when the path matches no Python file, or when coverage is below `min`. `make test` passes `--cov` itself, so the total floor does not depend on `addopts`; set `[tool.coverage.run] source = ["src"]` so the total counts every file. API-level tests are fine; list the test files that exercise that module's rules, not every file that happens to reach it.
+`scripts/coverage_critical.py` runs only the listed tests under a coverage config of its own (branch coverage, only that path), so the project's `source`, `omit` or `fail_under` cannot loosen it. A file the path matches that no test imports is measured as uncovered, not left out. It fails when those tests fail, when the path matches no Python file, or when coverage is below `min`, compared from the exact line and branch counts (coverage's own `--fail-under` rounds first, so 94.7% would pass a `min` of 95). `make test` passes `--cov` itself, so the total floor does not depend on `addopts`; set `[tool.coverage.run] source = ["src"]` so the total counts every file. API-level tests are fine; list the test files that exercise that module's rules, not every file that happens to reach it.
 
 ## Mutation testing
 

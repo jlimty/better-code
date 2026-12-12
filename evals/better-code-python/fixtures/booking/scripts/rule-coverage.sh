@@ -18,7 +18,11 @@
 #       the ID and a space or punctuation ("| BOOK-1 — End after start |")
 # Any other mention of an ID in the spec (a cross-reference), and anything
 # inside a fenced code block, is not a rule. IDs compare by number, so
-# BOOK-01 is BOOK-1.
+# BOOK-01 is BOOK-1. A fence opens with ``` or ~~~ (or a longer run) and
+# closes only on a run of the same character at least as long, with nothing
+# but whitespace after it, as in CommonMark: a shorter or other fence inside
+# an example does not close it. An unclosed fence fails the gate with the line
+# it opened on, instead of hiding every rule after it.
 #
 # A test name carries a rule's ID when the ID's prefix starts a word (the start
 # of the name or a non-alphanumeric character before it), followed by an
@@ -29,7 +33,8 @@
 #
 # Fails (exit 1) when a rule has no test named after it, when a test name
 # carries an ID with a spec prefix that the spec does not define, when a rule
-# is defined twice, when the spec defines no rules, when no test names were
+# is defined twice, when a code fence is never closed, when the spec defines
+# no rules, when no test names were
 # given, or on any other error. Once the spec and the names are read, prints
 # "rule-coverage: N rules, M covered".
 set -eu
@@ -86,9 +91,25 @@ FILENAME == ARGV[1] {
   # A UTF-8 byte-order mark, which Windows editors write, before line 1.
   # index and length count in the same unit, bytes or characters.
   if (FNR == 1 && index($0, bom) == 1) $0 = substr($0, length(bom) + 1)
-  # Lines inside a fenced code block are examples, not rules.
-  if ($0 ~ /^[ \t]*(```|~~~)/) { fenced = !fenced; next }
-  if (fenced) next
+  # Lines inside a fenced code block are examples, not rules. A fence closes
+  # only on a run of its own character at least as long as the opening run,
+  # with nothing but whitespace after it, so a shorter or other fence inside
+  # an example stays example text.
+  if (fence != "") {
+    line = $0
+    sub(/^[ \t]*/, "", line)
+    if (index(line, fence) == 1) {
+      sub(/^`+|^~+/, "", line)
+      if (line ~ /^[ \t]*$/) fence = ""
+    }
+    next
+  }
+  if (match($0, /^[ \t]*(```+|~~~+)/)) {
+    fence = substr($0, RSTART, RLENGTH)
+    sub(/^[ \t]*/, "", fence)
+    opened = FNR
+    next
+  }
   id = rule_id($0)
   if (id == "") next
   p = id
@@ -131,6 +152,10 @@ FILENAME == ARGV[1] {
 }
 
 END {
+  if (fence != "") {
+    err(ENVIRON["SPEC"] ": the code fence opened on line " opened " is never closed (close it with " fence " or a longer run of the same character)")
+    exit 1
+  }
   if (nrules == 0) {
     err(ENVIRON["SPEC"] " defines no rules (a rule is \"- **ID** …\" or \"| ID | … |\", the ID first)")
     exit 1

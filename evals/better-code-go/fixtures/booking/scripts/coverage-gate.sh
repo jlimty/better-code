@@ -4,10 +4,13 @@
 #                 package's tests together). Default 80.
 #   CRITICAL      space-separated path:percent pairs, e.g. "internal/billing:95".
 #                 Required: an empty list fails, so the bar cannot switch off.
-#                 Each is checked against coverage-<path with / as ->.out, which
-#                 holds that package's own tests and only its own statements
-#                 (no -coverpkg), so the whole profile is counted. ".:95" is
-#                 the module's root package.
+#                 The Nth entry is checked against coverage-critical-N.out,
+#                 which `make test` writes in the same order from that
+#                 package's own tests and only its own statements (no
+#                 -coverpkg), so the whole profile is counted. Numbered files
+#                 keep two paths apart that a name built from the path would
+#                 merge (internal/a/b and internal/a-b). ".:95" is the
+#                 module's root package.
 # Coverage is covered statements / statements, each block counted once.
 set -eu
 
@@ -64,7 +67,7 @@ for entry in ${CRITICAL:-}; do
   checked=$((checked + 1))
   pkg=${entry%%:*}
   pct=${entry##*:}
-  profile="coverage-$(echo "$pkg" | tr '/' '-').out"
+  profile="coverage-critical-$checked.out"
   require "$profile"
   set -- $(counts "$profile")
   check "$pkg (own tests)" "$1" "$2" "$pct" || status=1
