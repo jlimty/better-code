@@ -1,0 +1,18 @@
+# The Python environment the gate tests run real pytest and coverage in
+# (scripts/test-python-rules.sh, scripts/test-python-coverage.sh). It lives
+# outside the fixture projects, so the tests never touch their environments.
+# The same versions as the Python eval fixtures' uv.lock.
+[project]
+name = "better-code-gate-tests"
+version = "0"
+requires-python = ">=3.11"
+dependencies = [
+    "coverage==7.18.0",
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+]
+
+[tool.uv]
+package = false
+# Also pinned in .github/workflows/check.yml (setup-uv `version:`).
+required-version = "==0.11.32"
