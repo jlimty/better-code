@@ -100,6 +100,8 @@ Copy [plain-prompt](../evals/better-code-go/plain-prompt/) or [real-bug-go-zero]
 | `brownfield` | Add this marker for an existing-project case. Without it the case is greenfield. |
 | `verify/` | Put hidden tests or probes and their `verify.sh` here. Follow the [real-project checks](evals/real-projects.md). |
 
+Name a case that downloads an upstream project `real-bug-<name>` (an upstream bug) or `real-repo-<name>` (adopting the project). Such a case pins the project at a commit, so any dependency file it commits, such as `verify/requirements.txt` or `fixture/package-lock.json`, pins old versions on purpose. [.github/dependabot.yml](../.github/dependabot.yml) keeps Dependabot security updates off `evals/*/real-*` by that name, so a bump can't break the case. `make check` fails if a `scaffold.sh` fetches upstream code from a case named any other way (`upstream_cases_named_real`), or if `dependabot.yml` stops covering `real-*` for Go modules, pip, npm, Maven or Gradle (`dependabot_ignores_real_cases`). Dependency files anywhere else, such as under `fixtures/`, keep their security updates, so keep them current.
+
 For a new or changed grader, run both arms. The baseline arm runs without the skill. Count a grader only after it fails on the baseline or on deliberately bad output.
 
 ```sh

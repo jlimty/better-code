@@ -1,0 +1,41 @@
+# Dependabot security updates are on for this repository. These entries keep
+# it away from the upstream-project eval cases (evals/<skill>/real-bug-* and
+# real-repo-*, see docs/contributing.md): each one reproduces a real project
+# as it was at a pinned commit, so any manifest it commits pins old versions
+# on purpose and a bump breaks the case instead of fixing it. The ignore rules
+# apply to security updates too. A new case named that way is covered without
+# editing this file.
+#
+# Every other manifest gets security updates as usual.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directories: ["/evals/*/real-*", "/evals/*/real-*/**"]
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: "*"
+  - package-ecosystem: pip
+    directories: ["/evals/*/real-*", "/evals/*/real-*/**"]
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: "*"
+  - package-ecosystem: npm
+    directories: ["/evals/*/real-*", "/evals/*/real-*/**"]
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: "*"
+  - package-ecosystem: maven
+    directories: ["/evals/*/real-*", "/evals/*/real-*/**"]
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: "*"
+  - package-ecosystem: gradle
+    directories: ["/evals/*/real-*", "/evals/*/real-*/**"]
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: "*"
