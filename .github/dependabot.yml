@@ -1,0 +1,26 @@
+# Dependabot security updates are on for this repository. These entries keep
+# it away from the eval fixtures that pin old versions on purpose: each one
+# reproduces a real project as it was at a pinned commit, so a bump breaks the
+# case instead of fixing it. The ignore rules apply to security updates too.
+#
+#   real-bug-flask/verify   Flask's dependencies as of its March 2023 base
+#                           commit; kept in step with ../scaffold.sh, which
+#                           make check verifies (flask_pins_match).
+#   real-repo-ttm/fixture   tweet-to-markdown's tests run unchanged and use
+#                           msw 1's API; re-pin by hand as scaffold.sh says.
+#
+# Every other manifest gets security updates as usual.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /evals/better-code-python/real-bug-flask/verify
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: "*"
+  - package-ecosystem: npm
+    directory: /evals/better-code-typescript/real-repo-ttm/fixture
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: "*"
