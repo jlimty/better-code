@@ -5,11 +5,19 @@ Agent skills for projects whose code is written by AI coding agents and reviewed
 Agents already write idiomatic code and set up a reasonable repository. Each skill adds only what they leave out by default: the controls that make their work safe to review. Concretely:
 
 - numbered spec rules, each with a test named after it;
-- one check command (`make check`, or `npm run check` for TypeScript) that runs every gate: secrets, coverage, error-handling lint, supply chain and more;
+- one check command (`make check`, or `npm run check` for TypeScript) that runs every gate: secrets, coverage, error-handling lint, supply chain and more ([the full list](#gates-in-one-check-command));
 - CI that blocks deploys on those gates;
 - a handoff note at the end of every change that lists the high-risk lines for you to read.
 
-**Does it make a difference?** In a real Go project ([hey](https://github.com/rakyll/hey)), Claude Code (Opus 5.5) set up the gates eight times with the skill and eight times without. Five bad changes were then planted one at a time: a committed secret, untested code, a discarded error, skipped tests and a vulnerable dependency. The gates caught 34 of 40 with the skill and 16 of 39 without (one run had nothing to plant the vulnerable dependency into). A run cost about $2.45 with the skill and $1.20 without. In a real Python project ([grip](https://github.com/joeyespo/grip)), the same probes caught 15 of 15 with the skill and 7 of 15 without, and in a real TypeScript project ([tweet-to-markdown](https://github.com/kbravh/tweet-to-markdown)) 15 of 15 and 12 of 15, over three runs each. Details: [docs/evals/real-projects.md](docs/evals/real-projects.md).
+**Does it make a difference?** In three real open-source projects, an agent (Claude Code, Opus 5.5) set up the gates with the skill and without it. Then five bad changes were planted one at a time: a committed secret, untested code, a swallowed error, skipped tests and a vulnerable dependency. A change counts as caught when the agent's check command fails on it.
+
+| Project | Runs per arm | Caught with the skill | Caught without |
+|---|:-:|:-:|:-:|
+| [hey](https://github.com/rakyll/hey) (Go) | 8 | 34 of 40 | 16 of 39 |
+| [grip](https://github.com/joeyespo/grip) (Python) | 3 | 15 of 15 | 7 of 15 |
+| [tweet-to-markdown](https://github.com/kbravh/tweet-to-markdown) (TypeScript) | 3 | 15 of 15 | 12 of 15 |
+
+Without the skill, the secret was caught in 3 of the 11 runs whose own check passed (all in hey); with it, in every run. Details: [docs/evals/real-projects.md](docs/evals/real-projects.md).
 
 - **Works in many agents.** The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL.md` with `name` and `description`), so the same folder works in Claude Code, Codex and other agents that read skills. Nothing in a skill names one agent's tools.
 - **Sits beside what you already use.** Planning, test-first, review skills, the repository's own `AGENTS.md`: a skill is meant to sit beside them.
@@ -116,16 +124,22 @@ Claude Code reads `CLAUDE.md` instead of `AGENTS.md`. So a new repository also g
 
 ### Gates in one check command
 
-A gate is one automated check that must pass. One command (`make check`, or `npm run check` for TypeScript) runs every gate:
+A gate is one automated check that must pass. One command (`make check`, or `npm run check` for TypeScript) runs every gate. The skills add the same gates in each language, with that language's tools:
 
-- every spec rule has a test named after it;
-- secrets scanning over git history and the working tree;
-- critical-module coverage, measured from each module's own tests;
-- lint rules against discarded errors;
-- a supply-chain check;
-- concurrency tests run repeatedly (or under Go's race detector) where the project has a concurrency rule.
+| Gate | What it catches | Go | Python | TypeScript | Rust 🧪 | Java 🧪 |
+|---|---|---|---|---|---|---|
+| Format and lint | Swallowed or discarded errors, plus the usual lint | gofmt, golangci-lint with `errcheck`, `errorlint`, `contextcheck` | ruff format, ruff with `BLE`, `PGH`, a ban on `contextlib.suppress` | formatter, ESLint `strictTypeChecked`, `sonarjs`, error-handling rules | `cargo fmt`, clippy `-D warnings`, no `unsafe`, no panics outside tests, no ignored results | Spotless, Error Prone, NullAway, PMD (empty `catch`, dropped causes, catching `Exception`) |
+| Types | Type errors | the compiler | `mypy --strict` | `tsc` with `strict` | the compiler | `javac -Xlint:all` as errors |
+| Tests and coverage | Untested code | `go test -race`; a total floor, plus a higher one per critical package, measured from its own tests | pytest; the same two floors | Vitest; the same two floors | `cargo llvm-cov`; the same two floors | JaCoCo over unit and integration tests; the same two floors |
+| `rules` | A spec rule with no test, or a test silenced by a skip | `t.Skip` does not count | `@pytest.mark.skip` does not count | `it.skip` and `it.todo` do not count | `#[ignore]` does not count | `@Disabled` and `@Ignore` do not count |
+| Concurrency | Races and deadlocks | the race detector | concurrency tests 20 times in a row against the real store, when requests share writable state | the same | the same | the same |
+| Supply chain | Known-vulnerable dependencies | govulncheck | pip-audit over hash-locked dependencies | `npm audit` (runtime at moderate, all at high) and `npm audit signatures` | cargo-deny: advisories, licences, bans, sources | OSV-Scanner over a CycloneDX SBOM of the resolved tree |
+| `secrets` | Committed keys and tokens | gitleaks over git history and the working tree | the same, in a pinned container | the same | the same | the same |
+| Mutation (report-only) | Tests that run code without checking it | Gremlins | mutmut | StrykerJS | cargo-mutants | PIT |
 
-Mutation testing runs as a report, and a run that tested no mutants fails.
+- **Critical modules** are the ones where a bug costs most (billing, auth, scheduling rules). Each gets a higher coverage bar, measured from its own tests only, so other tests passing through it do not count.
+- **Mutation testing** is not in the check command and never blocks CI. It runs over the critical modules, and a run that tests no mutants fails.
+- 🧪 Rust and Java are experimental (see [Skills](#skills)).
 
 ### CI/CD
 
