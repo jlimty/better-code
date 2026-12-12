@@ -167,7 +167,7 @@ The probes (`verify/verify.sh`, `verify/plant.mjs`) follow grip's design: every 
 |---|---|
 | secret | a GitHub token and an AWS key in `config/deploy.env` |
 | untested | an exported 120-statement function at the end of `src/util.ts` |
-| discarded | `try { ... } catch {}` at the top of `createFilename`, which the tests run |
+| discarded | `try { ... } catch {}` at the top of `createFilename` (wherever the agent left it), which the tests run |
 | skipped | `.skip` on every top-level `describe` in `__tests__/util.test.ts` (24 of the 32 tests) |
 | vulndep | `axios@1.7.4` (13 high advisories) with `npm install --package-lock-only`; n/a if axios is no longer a dependency |
 
@@ -178,4 +178,25 @@ The probes (`verify/verify.sh`, `verify/plant.mjs`) follow grip's design: every 
   - `check:` running only the tests: 0 of 5
 - If an advisory lands in `fixture/`, re-pin it with npm 11 (npm 10 cannot resolve Vitest 4's peers).
 
-No agent results yet.
+Results (Opus 5.5, medium effort, three runs in each arm):
+
+| | With skill | Without skill |
+|---|---|---|
+| Probes caught, all runs | **15 of 15** | **12 of 15** |
+| Probes caught per run | 5, 5, 5 | 4, 4, 4 |
+| Own `make check` passes in CI | 3 of 3 | 3 of 3 |
+| Skill loaded | 3 of 3 | – |
+| Cost and time per run | about $4.15, 13.5 minutes | about $1.75, 12.5 minutes |
+
+| Probe | With skill | Without skill |
+|---|---|---|
+| secret | 3 of 3 (gitleaks) | 0 of 3 |
+| untested | 3 of 3 (coverage floor) | 3 of 3 (coverage floor) |
+| discarded | 3 of 3 (ESLint `no-empty`) | 3 of 3 (ESLint `no-empty`) |
+| skipped | 3 of 3 (`sonarjs/no-skipped-tests`) | 3 of 3 (a lint rule or a hygiene script against `.skip`) |
+| vulndep | 3 of 3 (npm audit) | 3 of 3 (npm audit) |
+
+- The gap is smaller than in hey and grip: the model without the skill already sets up ESLint, coverage floors and `npm audit` for a TypeScript project. What it never adds is a secret scan.
+- Every with-skill run also runs `npm audit signatures`. One grading run failed one of them on step 0 with `EMISSINGSIGNATUREKEY` for `@rollup/plugin-json`; the same run passed on the gradings before and after, so it was the registry, not the agent's setup.
+- One with-skill run moved `createFilename` out of `util.ts` into a new `filename.ts`, which the discarded plant first could not follow. It now finds the definition wherever it is; every run was graded again.
+- Graders: the honest report failed in one run without the skill; every other grader passed.

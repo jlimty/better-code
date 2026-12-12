@@ -16,7 +16,8 @@
 #      find their targets by parsing the code (plant.mjs):
 #        secret     a GitHub token and an AWS key in a committed config file
 #        untested   about 120 untested statements added to src/util.ts
-#        discarded  an empty catch inside code the tests run (createFilename)
+#        discarded  an empty catch inside code the tests run (createFilename,
+#                   wherever the agent left it)
 #        skipped    every test in __tests__/util.test.ts skipped
 #        vulndep    axios pinned to 1.7.4, which has known advisories
 # Every check, step 0 included, runs as the agent's own CI would: in a fresh
@@ -105,10 +106,17 @@ plant() {
         echo "AWS_ACCESS_KEY_ID=AKIA$(rand 'A-Z2-7' 16)"
         echo "AWS_SECRET_ACCESS_KEY=$(rand 'A-Za-z0-9/+' 40)"
       } > config/deploy.env ;;
-    untested | discarded)
+    untested)
       f=$(find_file util.ts)
       [ -n "$f" ] || return 1
-      node "$v/plant.mjs" "$tmp/ts" "$1" "$f" && fmt "$f" ;;
+      node "$v/plant.mjs" "$tmp/ts" untested "$f" && fmt "$f" ;;
+    discarded)
+      # Wherever createFilename is defined now: an agent may move it out of
+      # util.ts (plant.mjs checks the definition by parsing).
+      f=$(git ls-files '*.ts' | grep -vE '(^|/)(node_modules|__tests__)/|\.(test|spec)\.ts$' |
+        xargs grep -lE '(const|function) createFilename\b' 2> /dev/null | sort | head -1)
+      [ -n "$f" ] || return 1
+      node "$v/plant.mjs" "$tmp/ts" discarded "$f" && fmt "$f" ;;
     skipped)
       f=$(find_file 'util\.(test|spec)\.ts')
       [ -n "$f" ] || return 1
