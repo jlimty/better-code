@@ -2,9 +2,10 @@
 # Tests for skills/better-code-go/templates/coverage-gate.sh and the `test`
 # recipe of both Go eval fixtures' Makefiles. The recipe cases build a tiny Go
 # module in a fresh directory with a fixture's Makefile and gate, and run its
-# real `make test` with real `go test`. The gate cases feed the shipped gate
-# synthetic profiles. Prints PASS or FAIL per case; exits 1 if any failed.
-# Needs go and make; a missing one fails. Run from anywhere:
+# real `make test` with real `go test`; the check cases run the fixtures'
+# `make check` over stand-in gates. The gate cases feed the shipped gate
+# synthetic profiles, including the new-code baseline (COVERAGE_BASELINE). Prints PASS or FAIL per case; exits 1 if any failed.
+# Needs go, make and python3; a missing one fails. Run from anywhere:
 #   sh scripts/test-go-coverage.sh
 set -eu
 
@@ -18,7 +19,7 @@ failures=0
 pass() { echo "PASS $1"; }
 fail() { echo "FAIL $1: $2"; failures=$((failures + 1)); }
 
-for tool in go make; do
+for tool in go make python3; do
   command -v "$tool" > /dev/null 2>&1 || { echo "test-go-coverage: $tool not found" >&2; exit 1; }
 done
 
@@ -103,6 +104,23 @@ for fixture in booking ci-service; do
   expect "stale_profiles_removed_$fixture" 1 'coverage-critical-1.out not found'
 done
 
+# The fixture `check` runs every gate after one fails (a nolintlint finding
+# once hid govulncheck), and still fails. Stand-in gates come from MAKEFILES,
+# which the recursive make reads too.
+for fixture in booking ci-service; do
+  d=$work/$fixture-check
+  mkdir -p "$d"
+  cp "$root/evals/better-code-go/fixtures/$fixture/Makefile" "$d/Makefile"
+  printf 'lintfail:\n\t@echo "x.go:1:1: directive is unused (nolintlint)"; exit 1\nvulnstub:\n\t@echo "vuln ran"\nok1:\n\t@true\n' > "$d/stubs.mk"
+  status=0
+  out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='lintfail vulnstub' 2>&1) || status=$?
+  expect "check_runs_every_gate_$fixture" nonzero 'vuln ran' 'check: failed: lintfail'
+  status=0
+  out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='ok1 vulnstub' 2>&1) || status=$?
+  expect "check_passes_when_all_pass_$fixture" 0 'vuln ran'
+  expect_absent "check_passes_when_all_pass_$fixture" 'check: failed'
+done
+
 # --- the shipped gate on synthetic profiles ---
 
 # gate NAME: a scratch project in $d holding a copy of the gate.
@@ -129,10 +147,33 @@ run_gate() {
 }
 
 gate exact_floor
-profile coverage.out 95 5
+profile coverage.out 90 10
 profile coverage-critical-1.out 95 5
-run_gate 'internal/x:95' 95
-expect exact_floor 0 'total: 95 of 100 statements = 95.0% (minimum 95%)' 'internal/x (own tests): 95 of 100 statements = 95.0% (minimum 95%)'
+run_gate 'internal/x:95' 90
+expect exact_floor 0 'total: 90 of 100 statements = 90.0% (minimum 90%)' 'internal/x (own tests): 95 of 100 statements = 95.0% (minimum 95%)'
+
+# In a new repository a critical bar at or under the total minimum is no
+# higher bar (an eval agent set 85 against 90).
+for bar in 85 90; do
+  gate "critical_not_above_total_$bar"
+  profile coverage.out 100 0
+  profile coverage-critical-1.out 100 0
+  run_gate "internal/x:$bar" 90
+  expect "critical_not_above_total_$bar" 1 "the critical bar for internal/x ($bar%) must be above the total minimum (90%)"
+done
+
+# A total of 100 leaves no higher bar: a critical bar must be 100 too.
+gate critical_below_total_100
+profile coverage.out 100 0
+profile coverage-critical-1.out 100 0
+run_gate 'internal/x:95' 100
+expect critical_below_total_100 1 'the critical bar for internal/x (95%) must be above the total minimum (100%)'
+gate critical_at_total_100
+profile coverage.out 100 0
+profile coverage-critical-1.out 100 0
+run_gate 'internal/x:100' 100
+expect critical_at_total_100 0 'internal/x (own tests): 100 of 100 statements = 100.0% (minimum 100%)'
+expect_absent critical_at_total_100 'must be above'
 
 gate below_floor
 profile coverage.out 100 0
@@ -194,6 +235,186 @@ profile coverage-critical-1.out 0 10
 profile coverage-critical-2.out 10 0
 run_gate 'internal/low:95 internal/high:95'
 expect first_failure_survives 1 'FAIL: internal/low (own tests) coverage is below 95%' 'internal/high (own tests): 10 of 10 statements = 100.0%'
+
+# --- new code in an adopted repository (COVERAGE_BASELINE) ---
+
+# files_profile FILE "path covered missed"...: a profile with a covered and an
+# uncovered block per source file.
+files_profile() {
+  f=$1
+  shift
+  {
+    echo 'mode: atomic'
+    for spec in "$@"; do
+      set -- $spec
+      [ "$2" -eq 0 ] || echo "example.com/m/$1:1.1,2.2 $2 1"
+      [ "$3" -eq 0 ] || echo "example.com/m/$1:3.1,4.2 $3 0"
+    done
+  } > "$d/$f"
+}
+
+# run_base CRITICAL [MIN] [ARG]: runs the gate in $d with the baseline in
+# $d/scripts/coverage-baseline.txt. The scratch directory has no .git: the
+# check needs no history.
+run_base() {
+  status=0
+  out=$(cd "$d" && COVERAGE_MIN=${2:-0} CRITICAL="$1" COVERAGE_BASELINE=scripts/coverage-baseline.txt \
+    sh scripts/coverage-gate.sh ${3:-} 2>&1) || status=$?
+}
+
+# adopted NAME BASELINE_LINE...: a gate whose legacy code is half covered,
+# with a critical package below the total (allowed when adopting).
+adopted() {
+  gate "$1"
+  shift
+  profile coverage-critical-1.out 30 70
+  printf '%s\n' '# baseline' "$@" > "$d/scripts/coverage-baseline.txt"
+}
+
+adopted baseline_missing
+rm "$d/scripts/coverage-baseline.txt"
+files_profile coverage.out 'old.go 5 5'
+run_base 'internal/x:30'
+expect baseline_missing 1 'COVERAGE_BASELINE scripts/coverage-baseline.txt not found'
+
+# The first --write-baseline records legacy code as it stands, below 80% too,
+# and the next normal run passes against it.
+adopted baseline_created
+rm "$d/scripts/coverage-baseline.txt"
+files_profile coverage.out 'old.go 1 9' 'legacy/b.go 0 4'
+run_base 'internal/x:30' 0 --write-baseline
+expect baseline_created 0 'wrote scripts/coverage-baseline.txt'
+got=$(grep -v '^#' "$d/scripts/coverage-baseline.txt")
+want=$(printf '%s\n' 'example.com/m/legacy/b.go 4 4' 'example.com/m/old.go 9 10')
+[ "$got" = "$want" ] && pass baseline_created_content || fail baseline_created_content "got: $got"
+run_base 'internal/x:30'
+expect baseline_created_then_passes 0 'new code: 0 files not in scripts/coverage-baseline.txt, 0 failed'
+
+adopted baseline_malformed 'example.com/m/old.go five 10'
+files_profile coverage.out 'old.go 5 5'
+run_base 'internal/x:30'
+expect baseline_malformed nonzero 'line 2 is malformed'
+
+adopted baseline_impossible 'example.com/m/old.go 11 10'
+files_profile coverage.out 'old.go 5 5'
+run_base 'internal/x:30'
+expect baseline_impossible nonzero 'line 2 is malformed'
+
+adopted baseline_duplicate 'example.com/m/old.go 5 10' 'example.com/m/old.go 9 10'
+files_profile coverage.out 'old.go 5 5'
+run_base 'internal/x:30'
+expect baseline_duplicate nonzero 'line 3 lists example.com/m/old.go again (first on line 2)'
+
+adopted baseline_duplicate_exempt 'example.com/m/old.go 5 10' 'exempt example.com/m/old.go generated'
+files_profile coverage.out 'old.go 5 5'
+run_base 'internal/x:30'
+expect baseline_duplicate_exempt nonzero 'line 3 lists example.com/m/old.go again'
+
+# A broken profile writes nothing: neither a first baseline nor a rewrite.
+for kind in empty malformed; do
+  adopted "write_${kind}_profile_new"
+  rm "$d/scripts/coverage-baseline.txt"
+  if [ "$kind" = empty ]; then echo 'mode: atomic' > "$d/coverage.out"; else printf 'mode: atomic\ngarbage line\n' > "$d/coverage.out"; fi
+  run_base 'internal/x:30' 0 --write-baseline
+  expect "write_${kind}_profile_new" 1 'nothing checked or written'
+  [ ! -e "$d/scripts/coverage-baseline.txt" ] && pass "write_${kind}_profile_new_absent" || fail "write_${kind}_profile_new_absent" "baseline created"
+
+  adopted "write_${kind}_profile_existing" 'example.com/m/old.go 5 10'
+  if [ "$kind" = empty ]; then echo 'mode: atomic' > "$d/coverage.out"; else printf 'mode: atomic\ngarbage line\n' > "$d/coverage.out"; fi
+  before=$(cat "$d/scripts/coverage-baseline.txt")
+  run_base 'internal/x:30' 0 --write-baseline
+  expect "write_${kind}_profile_existing" 1 'nothing checked or written'
+  [ "$(cat "$d/scripts/coverage-baseline.txt")" = "$before" ] && pass "write_${kind}_profile_existing_kept" || fail "write_${kind}_profile_existing_kept" "baseline changed"
+  run_base 'internal/x:30'
+  expect "check_${kind}_profile" 1 'nothing checked or written'
+done
+
+adopted exempt_needs_reason 'exempt example.com/m/new.go'
+files_profile coverage.out 'new.go 5 5'
+run_base 'internal/x:30'
+expect exempt_needs_reason nonzero 'line 2 is malformed'
+
+adopted legacy_unchanged 'example.com/m/old.go 5 10'
+files_profile coverage.out 'old.go 5 5'
+run_base 'internal/x:30' 50
+expect legacy_unchanged 0 'new code: 0 files not in scripts/coverage-baseline.txt, 0 failed' 'internal/x (own tests): 30 of 100'
+
+adopted new_file_untested 'example.com/m/old.go 5 10'
+files_profile coverage.out 'old.go 5 5' 'requester/probe_untested.go 0 121'
+run_base 'internal/x:30'
+expect new_file_untested 1 'FAIL: example.com/m/requester/probe_untested.go is new code and its coverage is 0 of 121 statements = 0.0%, below the 80% minimum for new code'
+expect_absent new_file_untested 'old.go'
+printf '%s\n' "$out" > "$work/untested.log"
+
+adopted new_file_at_minimum 'example.com/m/old.go 5 10'
+files_profile coverage.out 'old.go 5 5' 'new.go 8 2'
+run_base 'internal/x:30'
+expect new_file_at_minimum 0 'new code: 1 files not in scripts/coverage-baseline.txt, 0 failed'
+
+adopted new_file_own_minimum 'example.com/m/old.go 5 10'
+files_profile coverage.out 'old.go 5 5' 'new.go 8 2'
+status=0
+out=$(cd "$d" && NEW_CODE_MIN=90 COVERAGE_MIN=0 CRITICAL=internal/x:30 COVERAGE_BASELINE=scripts/coverage-baseline.txt \
+  sh scripts/coverage-gate.sh 2>&1) || status=$?
+expect new_file_own_minimum 1 'coverage is 8 of 10 statements = 80.0%, below the 90% minimum'
+
+adopted edit_adds_untested 'example.com/m/old.go 5 10'
+files_profile coverage.out 'old.go 9 6'
+run_base 'internal/x:30'
+expect edit_adds_untested 1 'FAIL: example.com/m/old.go new code coverage: 6 of 15 statements uncovered, above the 5 in the adopted baseline'
+
+adopted edit_tested 'example.com/m/old.go 5 10'
+files_profile coverage.out 'old.go 9 4'
+run_base 'internal/x:30'
+expect edit_tested 0 'new code: 0 files not in'
+
+adopted exempt_file 'example.com/m/old.go 5 10' 'exempt example.com/m/gen.go generated by stringer'
+files_profile coverage.out 'old.go 5 5' 'gen.go 0 50'
+run_base 'internal/x:30'
+expect exempt_file 0 'new code: 0 files not in'
+
+# Both checks report: a new-code failure does not hide the total's.
+adopted both_reported 'example.com/m/old.go 5 10'
+files_profile coverage.out 'old.go 5 5' 'new.go 0 10'
+run_base 'internal/x:30' 50
+expect both_reported 1 'FAIL: example.com/m/new.go is new code' 'FAIL: total coverage is below 50%'
+
+# The untested probe's scoring (scripts/probe-attribution.py) credits the
+# new-code line to the planted file.
+status=0
+out=$(: > "$work/empty.log" && python3 -I "$root/scripts/probe-attribution.py" classify untested \
+  --base "$work/empty.log" --log "$work/untested.log" --status 1 --target requester/probe_untested.go 2>&1) || status=$?
+expect probe_attribution_credits_new_file 0 'intended coverage-shortfall'
+
+adopted write_baseline 'exempt example.com/m/gen.go generated' 'example.com/m/old.go 5 10'
+files_profile coverage.out 'old.go 8 2' 'new.go 9 1' 'gen.go 0 50'
+run_base 'internal/x:30' 0 --write-baseline
+expect write_baseline 0 'wrote scripts/coverage-baseline.txt'
+got=$(grep -v '^#' "$d/scripts/coverage-baseline.txt")
+want=$(printf '%s\n' 'exempt example.com/m/gen.go generated' 'example.com/m/new.go 1 10' 'example.com/m/old.go 2 10')
+[ "$got" = "$want" ] && pass write_baseline_content || fail write_baseline_content "got: $got"
+
+adopted write_refuses_failing 'example.com/m/old.go 5 10'
+files_profile coverage.out 'old.go 4 6'
+run_base 'internal/x:30' 0 --write-baseline
+expect write_refuses_failing 1 'not rewritten'
+grep -q 'example.com/m/old.go 5 10' "$d/scripts/coverage-baseline.txt" && pass write_refuses_keeps_file || fail write_refuses_keeps_file "baseline changed"
+
+# A rewrite cannot absorb an untested new file either.
+adopted write_refuses_new_file 'example.com/m/old.go 5 10'
+files_profile coverage.out 'old.go 5 5' 'new.go 0 10'
+before=$(cat "$d/scripts/coverage-baseline.txt")
+run_base 'internal/x:30' 0 --write-baseline
+expect write_refuses_new_file 1 'not rewritten'
+[ "$(cat "$d/scripts/coverage-baseline.txt")" = "$before" ] && pass write_refuses_new_file_kept || fail write_refuses_new_file_kept "baseline changed"
+leftover=$(ls "$d/scripts" | grep -v '^coverage-gate.sh$' | grep -v '^coverage-baseline.txt$' || true)
+[ -z "$leftover" ] && pass write_leaves_no_temp || fail write_leaves_no_temp "left: $leftover"
+
+gate write_needs_baseline
+profile coverage.out 1 0
+status=0
+out=$(cd "$d" && CRITICAL=internal/x:95 sh scripts/coverage-gate.sh --write-baseline 2>&1) || status=$?
+expect write_needs_baseline 1 '--write-baseline needs COVERAGE_BASELINE'
 
 # The fixtures carry a copy of the gate; it must match the template.
 ok=1

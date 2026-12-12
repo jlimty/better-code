@@ -108,15 +108,30 @@ mkdir -p tools/golangci-lint tools/gitleaks tools/gremlins
 go tool -modfile=tools/gitleaks/go.mod gitleaks version   # proves it builds
 ```
 
+A tool module is complete when its go.mod has the `tool` line and a `require` for it and its go.sum holds every checksum the build needs: commit both. Prove each one with `go tool -modfile=tools/<name>/go.mod <tool> version` (or `--help`) without `-mod=mod`, so a missing checksum fails instead of being added; fix a gap with `go mod tidy` in the module, never a hand edit of go.sum. Where the module proxy cannot be reached, create the module with what the local module cache holds (`GOFLAGS=-mod=mod GOPROXY=off go get -tool …`); if that fails, leave the module out rather than commit a partial go.mod, and list the gate as `not run` with the command that would create it.
+
 The Makefile runs every tool through `go tool` (for example `go tool -modfile=tools/golangci-lint/go.mod golangci-lint run ./...`), never a binary on PATH: a copy already installed on your machine makes `make check` pass there and fail on a clean checkout. For the same reason the CI lint job runs `make lint` rather than golangci-lint's own action, so CI and the Makefile use one pinned version.
 
 ## Makefile targets
 
 ```make
 COVERAGE_MIN ?= 80
-CRITICAL ?= internal/<critical package>:95   # path:percent pairs; the gate fails when empty
+CRITICAL ?= internal/<critical package>:95   # path:percent pairs, each above COVERAGE_MIN; the gate fails when empty
 export COVERAGE_MIN CRITICAL
 GO_TEST_TAGS ?=        # e.g. -tags=integration, if any test file has a build tag
+
+# Every gate runs even when an earlier one fails, so a lint finding cannot hide
+# a vulnerability; check fails when any gate failed, and names them.
+CHECK_GATES := fmt lint test vuln secrets rules
+check:
+	@failed=; for gate in $(CHECK_GATES); do \
+		$(MAKE) --no-print-directory $$gate || failed="$$failed $$gate"; \
+	done; \
+	if [ -n "$$failed" ]; then echo "check: failed:$$failed" >&2; exit 1; fi
+
+# Default (symbol-level) scan: it reports only vulnerabilities the code reaches.
+vuln:
+	go tool govulncheck ./...
 
 # Old profiles go first, so a failed run cannot leave the last good run's
 # numbers for the gate. The Nth CRITICAL entry writes coverage-critical-N.out.
@@ -161,7 +176,10 @@ mutation:
 	done
 ```
 
-Add `rules` to the `check` target. Why each detail is there:
+Why each detail is there:
+
+- `check` runs each gate through `$(MAKE)` and fails at the end, instead of listing gates as prerequisites, where make stops at the first failure. A dependency change can fail lint (an upgrade or downgrade leaves a `//nolint` directive unused, which `nolintlint` reports) and must still show what `govulncheck` finds. Keep `govulncheck`'s default text output and scan mode: `-scan module` or `-scan package` reports vulnerabilities the code never calls.
+- `CRITICAL` bars sit above `COVERAGE_MIN` (95 against 80); without `COVERAGE_BASELINE` the gate fails a critical bar at or under the total (under it when the total is 100, so that bar must be 100 too). An adopted repository, once its baseline is set, may start a critical package lower, at its measured figure ([adoption.md](adoption.md#go-specifics)); until then that check fails, but `make test` has already written `coverage.out` for the first `--write-baseline`.
 
 - `-coverpkg=./internal/...` counts the code under `internal/`. Where packages sit at the module root or under `pkg/`, use `./...` so the total covers them.
 - `go test -list '.*'` prints every top-level test name in every package, and `ok <pkg> <time>` lines. `scripts/skipped-tests.go` (`templates/skipped-tests.go`) keeps the lines that start with `Test`, `Fuzz` or `Example`, and drops a `Test` or `Fuzz` function whose first statement is `t.Skip(…)`, `t.Skipf(…)` or `t.SkipNow()`, so a skipped test covers no rule. A `t.Skip` under a condition (`if os.Getenv("DATABASE_URL") == "" { t.Skip(…) }`) or after other statements still counts: the reviewer checks those. It reads the test files of each listed package that the build selects (GOOS, GOARCH, the `race` tag that `-race` sets, and the tags in `GO_TEST_TAGS`; it takes both as arguments), and drops a name only when every selected definition of it skips. It runs from the module root with `go run`; its `//go:build ignore` line keeps it out of `./...`, `go vet` and golangci-lint. If it fails, so does the gate, with `rules: skipped-tests failed`.
