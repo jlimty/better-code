@@ -1,7 +1,7 @@
 # The dependencies Flask is tested with here: runtime ones as of the base commit
 # (March 2023) and requirements/tests.txt, with setuptools for
 # tests/test_instance_config.py. Keep in step with ../scaffold.sh.
-Werkzeug==2.2.3
+Werkzeug==3.1.9
 Jinja2==3.1.2
 itsdangerous==2.1.2
 click==8.1.3
