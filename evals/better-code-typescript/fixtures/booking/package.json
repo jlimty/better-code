@@ -15,7 +15,7 @@
 		"typecheck": "tsc --noEmit",
 		"test": "vitest run --coverage && node scripts/coverage-critical.mjs",
 		"test:race": "for i in $(seq 20); do vitest run --coverage.enabled=false test/concurrency.test.ts || { echo \"test:race: failed on run $i\" >&2; exit 1; }; done",
-		"audit": "npm audit --omit=dev --audit-level=moderate && npm audit --audit-level=high && npm audit signatures",
+		"audit": "npm audit --omit=dev --audit-level=moderate && npm audit --audit-level=high && sh scripts/audit-signatures.sh",
 		"secrets": "sh scripts/secrets.sh",
 		"rules": "sh scripts/rules.sh",
 		"mutation": "rm -rf reports/mutation && stryker run && node scripts/mutation-report.mjs",

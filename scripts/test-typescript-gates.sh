@@ -328,6 +328,16 @@ ref=$root/skills/better-code-typescript/references/typescript.md
 want='"audit": "npm audit --omit=dev --audit-level=moderate && npm audit --audit-level=high && sh scripts/audit-signatures.sh"'
 if grep -qF "$want" "$ref"; then pass reference_audit_script; else fail reference_audit_script "$ref lacks $want"; fi
 
+# Both fixtures carry the shipped script and run it from their audit script.
+for fx in booking ci-service; do
+  dir=$root/evals/better-code-typescript/fixtures/$fx
+  if cmp -s "$root/skills/better-code-typescript/templates/audit-signatures.sh" "$dir/scripts/audit-signatures.sh" && grep -qF "$want" "$dir/package.json"; then
+    pass "fixture_audit_script_$fx"
+  else
+    fail "fixture_audit_script_$fx" "$dir: scripts/audit-signatures.sh differs from the template, or package.json lacks $want"
+  fi
+done
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"
   exit 1
