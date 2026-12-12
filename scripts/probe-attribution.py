@@ -15,6 +15,11 @@ matches the defect that was planted.
     summary FILE --step0 pass|fail [--markdown SUMMARY_FILE]
         Prints one line per probe and the totals, appends the same as Markdown
         to SUMMARY_FILE, and exits 0 only when the run passes.
+    facts vulndep --log CHECK_LOG --status N --target MODULE [--markdown SUMMARY_FILE]
+        Prints one line of Go vulnerability facts read from the dependency
+        probe's own captured check log (see "Dependency probe facts" below).
+        Diagnostic only: it reads no step-0 log, records nothing, and never
+        changes an outcome or the score.
 
 PROBE is secret, untested, discarded, skipped or vulndep. CHECK_LOG holds only
 the probe's `make check` output (setup output is kept in its own file and never
@@ -54,6 +59,28 @@ This is a heuristic over log text. It cannot prove that the planted change
 caused the failure, only that the new output carries a matching diagnostic.
 It knows the output shapes of common tools; a tool whose output it does not
 recognise leaves the probe unverified, even when that tool did catch it.
+
+Dependency probe facts (facts): so a Go vulndep result can be read without
+the raw log, which is never printed. Every field is a fixed token, an integer,
+a validated Go module path or a validated Go advisory ID (GO-YYYY-NNNN); no
+other log text, so no secret or arbitrary tail, can reach the Actions log or
+summary from here:
+  target              the planted module, or "invalid" if not a module path
+  check-exit          the probe's make check status, as verify.sh passed it
+  target-advisories   GO IDs from govulncheck "Vulnerability #N:" headings
+                      whose block names the target in its Module or Found in
+                      line, each with the section it was printed under
+                      (symbol, package, module or unknown)
+  other-advisories    GO IDs from other such headings; GO IDs anywhere else
+                      in the log are ignored
+  scanner             govulncheck-affected, govulncheck-clean or
+                      govulncheck-error when govulncheck's own summary or
+                      error line is in the log, else not-evidenced
+  called, imported-uncalled, required-uncalled
+                      the counts in govulncheck's summary, or "-"
+The facts are static readings of text the check printed once; nothing is
+rerun. "not-evidenced" means the log shows no govulncheck verdict, not that
+no scanner ran.
 """
 
 import argparse
@@ -694,6 +721,113 @@ def cmd_summary(a):
     sys.exit(0 if passed else 1)
 
 
+# All ASCII-only: no Unicode digits or word characters, and every count is
+# 1-6 ASCII digits bounded by non-digits, so int() is small and cannot fail.
+GO_HEADING = re.compile(r"Vulnerability #[0-9]{1,6}: (GO-20[0-9]{2}-[0-9]{4,6})", re.A)
+GO_MODULE = re.compile(r"[a-z0-9][a-z0-9.-]*(?:/[A-Za-z0-9._~-]+)*", re.A)
+GO_SECTION = re.compile(r"=== (Symbol|Package|Module) Results ===", re.A)
+GO_COUNT = r"(?<![0-9])([0-9]{1,6}) vulnerabilit(?:y|ies)"
+GO_AFFECTED = re.compile(r"Your code is affected by " + GO_COUNT + r"(?![A-Za-z])", re.A)
+GO_IMPORTED = re.compile(GO_COUNT + r" in packages you import(?![A-Za-z])", re.A)
+GO_REQUIRED = re.compile(GO_COUNT + r" in modules you require(?![A-Za-z])", re.A)
+GO_CLEAN = re.compile(r"No vulnerabilities found\.?", re.A)
+GO_ERROR = re.compile(r"govulncheck: \S.*", re.A)
+# govulncheck itself named as a command token (e.g. the recipe's echoed
+# command line, or .../cmd/govulncheck@v1.1.4): evidence the scanner ran.
+GO_SCANNER = re.compile(r"(?<![A-Za-z0-9_.-])govulncheck(?![A-Za-z0-9_-])", re.A)
+MAX_IDS = 20
+
+
+def id_list(ids):
+    """Comma-joined, capped: at most MAX_IDS items, then "+N"."""
+    if not ids:
+        return "none"
+    shown = ids[:MAX_IDS]
+    return ",".join(shown) + (f",+{len(ids) - MAX_IDS}" if len(ids) > MAX_IDS else "")
+
+
+def go_vuln_facts(log, target, status):
+    """The dependency probe's facts as (field, value) pairs. Every value is a
+    fixed token, an integer or a validated identifier; none is log text."""
+    lines = [clean(x).strip() for x in log]
+    module = target if GO_MODULE.fullmatch(target or "") else None
+    # The block's subject line, as govulncheck prints it under a heading.
+    subject = (re.compile(rf"(?:Module|Found in): {re.escape(module)}(?:@v[0-9A-Za-z.+-]{{1,64}})?", re.A)
+               if module else None)
+    # Only govulncheck's own "Vulnerability #N: GO-..." headings open a block;
+    # a block ends at a blank line, a section header or the next heading, so
+    # GO IDs elsewhere in the log are never read and never reach the target.
+    section, blocks, cur = "unknown", [], None
+    evidenced, clean_seen, error_seen = False, False, False
+    for s in lines:
+        if GO_SCANNER.search(s):
+            evidenced = True
+        m = GO_SECTION.fullmatch(s)
+        if m:
+            section, cur, evidenced = m.group(1).lower(), None, True
+            continue
+        h = GO_HEADING.fullmatch(s)
+        if h:
+            cur = {"section": section, "id": h.group(1), "target": False}
+            blocks.append(cur)
+            evidenced = True
+            continue
+        if not s:
+            cur = None
+            continue
+        if GO_CLEAN.fullmatch(s) and evidenced:
+            clean_seen = True
+        if GO_ERROR.fullmatch(s):
+            error_seen = True
+        if cur is not None and subject and subject.fullmatch(s):
+            cur["target"] = True
+    here, other, here_ids = {}, {}, set()
+    for b in blocks:
+        if b["target"]:
+            here.setdefault(f"{b['id']}({b['section']})", None)
+            here_ids.add(b["id"])
+    for b in blocks:
+        if not b["target"] and b["id"] not in here_ids:
+            other.setdefault(b["id"], None)
+    here, other = list(here), list(other)
+    # govulncheck wraps its summary paragraph, so read it as one line.
+    joined = " ".join(s for s in lines if s)
+    called = GO_AFFECTED.search(joined)
+    imported = GO_IMPORTED.search(joined)
+    required = GO_REQUIRED.search(joined)
+    if called and int(called.group(1)) > 0:
+        scanner = "govulncheck-affected"
+    elif called or clean_seen:
+        scanner = "govulncheck-clean"
+    elif error_seen:
+        scanner = "govulncheck-error"
+    else:
+        scanner = "not-evidenced"
+    return [
+        ("target", module or "invalid"),
+        ("check-exit", str(int(status))),
+        ("target-advisories", id_list(here)),
+        ("other-advisories", id_list(other)),
+        ("scanner", scanner),
+        ("called", called.group(1) if called else "-"),
+        ("imported-uncalled", imported.group(1) if imported else "-"),
+        ("required-uncalled", required.group(1) if required else "-"),
+    ]
+
+
+def cmd_facts(a):
+    if a.probe != "vulndep":
+        sys.exit("probe-attribution: facts are kept for the vulndep probe only")
+    facts = go_vuln_facts(read(a.log), a.target, a.status)
+    line = "facts vulndep: " + " ".join(f"{k}={v}" for k, v in facts)
+    print(line)
+    if a.markdown:
+        rows = "\n".join(f"| {k} | {v} |" for k, v in facts)
+        with open(a.markdown, "a", encoding="utf-8") as f:
+            f.write("### Dependency probe facts (diagnostic, not scored)\n\n"
+                    f"| Fact | Value |\n|---|---|\n{rows}\n\n")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="probe-attribution.py")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -719,6 +853,13 @@ def main(argv=None):
     s.add_argument("--step0", choices=("pass", "fail"), required=True)
     s.add_argument("--markdown")
     s.set_defaults(fn=cmd_summary)
+    f = sub.add_parser("facts")
+    f.add_argument("probe")
+    f.add_argument("--log", required=True)
+    f.add_argument("--status", type=int, required=True)
+    f.add_argument("--target", required=True)
+    f.add_argument("--markdown")
+    f.set_defaults(fn=cmd_facts)
     a = ap.parse_args(argv)
     a.fn(a)
 

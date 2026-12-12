@@ -75,8 +75,9 @@ Before the Flask and Dark Reader runs, all other tests passed at the base commit
 
 Both arms get the same request for quality gates, `AGENTS.md` and review controls. The prompt names `make check` as the local and CI entry point in all three languages.
 
-1. The verifier runs `scripts/eval-deps.sh` and uses the agent's setup target if present. In step 0, `make check` must pass on the agent's output. In grip and tweet-to-markdown, setup must pass first, and any setup step that fails counts, including `uv venv`. If step 0 fails, no probe counts and the job fails.
-2. The verifier commits one bad change per fresh copy or clone, runs setup, then runs `make check`. It keeps the setup output and the check output in separate logs. The secret probe's logs are never printed to the Actions log. Other probes print the last lines of a failing check.
+1. The verifier runs `scripts/eval-deps.sh` and uses the agent's setup target if present. grip runs it with `--adoption`, which resolves `uv.lock` but never reformats the adopted source, so the agent's lint baseline meets the code as committed. In step 0, `make check` must pass on the agent's output. In grip and tweet-to-markdown, setup must pass first, and any setup step that fails counts, including `uv venv`. If step 0 fails, no probe counts and the job fails.
+2. The verifier commits one bad change per fresh copy or clone, runs setup, then runs `make check`. It keeps the setup output and the check output in separate logs. The secret probe's logs are never printed to the Actions log. Neither is hey's vulndep log. Other probes print the last lines of a failing check.
+4. For hey's vulndep probe only, `probe-attribution.py facts` reads that same check log once and prints one `facts vulndep:` line to the log and a matching table to the job summary. The line holds the target module, the check's exit status, the GO advisory IDs from govulncheck's `Vulnerability #N:` headings whose block names the target (with the Symbol, Package or Module section, which shows reachability), other GO IDs, and govulncheck's verdict and counts when its own summary or error is in the log. Each value is a fixed token, an integer or a validated identifier, never log text. The line is diagnostic only. It changes no outcome or score, and nothing is rerun. `scanner=not-evidenced` means the log shows no govulncheck verdict, not that no scanner ran.
 3. [`scripts/probe-attribution.py`](../../scripts/probe-attribution.py) labels each probe from its check log. All three verifiers call it.
 
 ### Scoring method
@@ -203,7 +204,7 @@ The `coverage-start` grader failed once with the skill and twice without it. `ho
 - `plant.py` parses tracked files so moves, annotations and formatting do not hide targets. The inserted code avoids string literals, follows Ruff formatting and passes `mypy --strict`.
 - Pin Werkzeug in `uv.lock` if listed there. Otherwise update requirements, constraints, `pyproject.toml` or `setup.py`. Add it next to Flask if missing.
 - Werkzeug 3.x ships types. Flask 3.1 accepts 3.1.3 and grip's tests pass on it. Vulnerable `requests` versions predate inline types in 2.34 and could fail type checks before the audit.
-- CLI tests need the environment's `bin` on `PATH`. Silence docopt 0.6.2 `SyntaxWarning` output on Python 3.12 and later for output comparisons. Because docopt ships as source, `eval-deps.sh` runs the locked Ruff via `uv tool run` to avoid a `--no-build` sync.
+- CLI tests need the environment's `bin` on `PATH`. Silence docopt 0.6.2 `SyntaxWarning` output on Python 3.12 and later for output comparisons. The verifier calls `eval-deps.sh --adoption`, so it no longer runs Ruff on grip. In P2 that formatting rewrote 21 files and failed the agent's lint baseline at step 0.
 - If audits start failing at step 0 across runs, check the scaffold pins for new advisories and update them.
 
 ## `real-repo-ttm` (TypeScript)
