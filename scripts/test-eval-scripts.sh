@@ -1197,7 +1197,7 @@ run_agent() {
   shift 2
   status=0
   stdout=$(env PATH="$work/agentbin:$PATH" HOME="$work/home" FAKE_ARGS_LOG="$work/args" \
-    EVAL_GRADE_FLAGS=--no-judge COPILOT_SANDBOX=0 EVAL_ALLOW_INSTRUCTION_FILES=1 "$@" \
+    EVAL_GRADE_FLAGS=--no-judge COPILOT_SANDBOX=0 "$@" \
     sh "$here/eval-agent.sh" "$ra" "$here/../skills/better-code-go" "$ro" 2>&1) || status=$?
 }
 
@@ -1330,31 +1330,6 @@ if [ "$status" -eq 0 ] && printf '%s' "$stdout" | grep -qF "  $inst" \
   pass agent_names_and_excludes_instruction_files
 else
   fail agent_names_and_excludes_instruction_files "status $status: $stdout; args: $(cat "$work/args.claude" 2>/dev/null)"
-fi
-
-# An agent nobody has checked refuses to start below an instruction file, and
-# leaves no run folders; EVAL_ALLOW_INSTRUCTION_FILES=1 runs it with a warning.
-# An agent known not to read them (codex) starts without the override.
-o="$work/instr/out_muse"
-run_agent muse "$o" EVAL_CASE=existing-repo EVAL_ALLOW_INSTRUCTION_FILES=
-if [ "$status" -ne 0 ] && printf '%s' "$stdout" | grep -qF "  $inst" \
-  && printf '%s' "$stdout" | grep -q 'nobody has checked whether muse reads those files' \
-  && [ ! -e "$o" ]; then
-  pass agent_unchecked_refuses_below_instruction_file
-else
-  fail agent_unchecked_refuses_below_instruction_file "status $status: $stdout; left: $(ls -A "$o" 2>/dev/null | tr '\n' ' ')"
-fi
-run_agent muse "$o" EVAL_CASE=existing-repo
-if [ "$status" -eq 0 ] && printf '%s' "$stdout" | grep -q 'running anyway (EVAL_ALLOW_INSTRUCTION_FILES=1)'; then
-  pass agent_unchecked_runs_when_allowed
-else
-  fail agent_unchecked_runs_when_allowed "status $status: $stdout"
-fi
-run_agent codex "$work/instr/out_codex" EVAL_CASE=existing-repo EVAL_ALLOW_INSTRUCTION_FILES=
-if [ "$status" -eq 0 ] && printf '%s' "$stdout" | grep -q 'codex does not read instruction files above the workspace'; then
-  pass agent_not_reading_runs_below_instruction_file
-else
-  fail agent_not_reading_runs_below_instruction_file "status $status: $stdout"
 fi
 
 # --- eval-cases ---

@@ -9,8 +9,6 @@
 # Skill loads: its Skill tool, or a Read or Bash call that opens SKILL.md
 # (parse_claude in eval-grade.py).
 AGENT_BIN=claude
-# Instruction files above the workspace are left out: claude_settings below.
-AGENT_INSTRUCTIONS=excluded
 AGENT_SKILLS=.claude/skills
 # Claude Code's own record of the files it wrote.
 AGENT_LEAVES=.claude/.cc-writes

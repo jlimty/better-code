@@ -42,13 +42,8 @@
 #   tell an agent's database from one you made meanwhile, so it leaves them
 #   alone unless EVAL_DROP_DBS=1, which drops every one of them.
 # - Instruction files. Some agents read AGENTS.md or CLAUDE.md in folders above
-#   the workspace, such as this checkout's own. The runner names any it finds.
-#   An adapter says what its agent does with them in AGENT_INSTRUCTIONS:
-#   `excluded` (the adapter leaves them out, as claude does with
-#   claudeMdExcludes) or `not-read` (the agent does not look above the
-#   workspace, as codex). For an adapter that says neither, nobody has checked,
-#   and the run refuses to start while such a file exists;
-#   EVAL_ALLOW_INSTRUCTION_FILES=1 runs anyway.
+#   the workspace, such as this checkout's own. The runner names any it finds;
+#   the claude adapter leaves them out (claudeMdExcludes).
 #
 # Exits 1 if any run fails a grader.
 set -eu
@@ -80,7 +75,7 @@ case "$agent" in
 esac
 [ -f "$here/agents/$agent.sh" ] || die "no adapter scripts/agents/$agent.sh (have: $(cd "$here/agents" && ls | sed 's/\.sh$//' | tr '\n' ' '))"
 # The adapter sets AGENT_BIN, AGENT_SKILLS, AGENT_MODEL, AGENT_EFFORT (and
-# optionally AGENT_LEAVES and AGENT_INSTRUCTIONS) and
+# optionally AGENT_LEAVES) and
 # defines agent_run PROMPT_FILE TRACE_DIR, run in the workspace with the trace
 # on stdout.
 # shellcheck source=/dev/null
@@ -196,19 +191,6 @@ found=$(instruction_files "$out/runs")
 if [ -n "$found" ]; then
   echo "eval-agent: instruction files above the workspaces, which some agents read:" >&2
   printf '%s\n' "$found" | sed 's/^/  /' >&2
-  case "${AGENT_INSTRUCTIONS:-}" in
-    excluded) echo "eval-agent: the $agent adapter leaves them out" >&2 ;;
-    not-read) echo "eval-agent: $agent does not read instruction files above the workspace" >&2 ;;
-    *)
-      if [ "${EVAL_ALLOW_INSTRUCTION_FILES:-}" = 1 ]; then
-        echo "eval-agent: nobody has checked whether $agent reads them; running anyway (EVAL_ALLOW_INSTRUCTION_FILES=1), so do not compare these results with runs made without them" >&2
-      else
-        rm -rf "$out/runs" "$out/traces" "$list"
-        rmdir "$out" 2> /dev/null || true
-        die "nobody has checked whether $agent reads those files, and they could change its results. Check it and set AGENT_INSTRUCTIONS in scripts/agents/$agent.sh, or run anyway with EVAL_ALLOW_INSTRUCTION_FILES=1"
-      fi
-      ;;
-  esac
 fi
 
 # pg_list FILE: the local server's databases, sorted, into FILE; fails if
