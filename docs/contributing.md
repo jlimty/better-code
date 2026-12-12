@@ -14,7 +14,31 @@
 | Files copied into projects | The skill's `templates/` for language-specific files, `shared/templates/` for files common to every skill |
 | Text between `<!-- shared:NAME -->` and `<!-- /shared:NAME -->` | `shared/blocks/NAME.md`. Every skill must include the blocks in `shared/required-blocks`. |
 
-`make sync` overwrites generated blocks and shared template copies. CI runs `make check` on pull requests and pushes to `main`. It checks frontmatter, tests sync, eval scripts, rule coverage and skipped or disabled tests, then checks for drift from `shared/`. Run evals separately.
+`make sync` overwrites generated blocks and shared template copies. CI runs `make check` on pull requests and pushes to `main`. It checks frontmatter, tests sync and eval scripts, runs the [gate tests](#gate-tests), then checks for drift from `shared/`. Run evals separately.
+
+## Gate tests
+
+`make check` runs a suite for every executable template under `skills/*/templates/`, against the shipped file in a disposable directory. Each suite is callable alone as `sh scripts/test-NAME.sh` and fails, never skips, when a prerequisite is missing.
+
+| Suite | Templates | Real tools | Doubles |
+|---|---|---|---|
+| `test-rule-coverage.sh` | `shared/templates/rule-coverage.sh` and every copy | awk | none |
+| `test-python-rules.sh` | Python `rule_names.py` and both fixtures' `make rules` | pytest, pytest-cov | `uv run` |
+| `test-python-coverage.sh` | Python `coverage_critical.py` and both fixtures' `make test` | pytest, coverage | `uv run` |
+| `test-go-coverage.sh` | Go `coverage-gate.sh` and both fixtures' `make test` | Go | none |
+| `test-skipped-tests.sh` | Go `skipped-tests.go` | Go | none |
+| `test-disabled-tests.sh` | Java `DisabledTests.java` | Java | none |
+| `test-typescript-coverage.sh` | TypeScript `coverage-critical.mjs` | Node | Vitest |
+| `test-typescript-gates.sh` | TypeScript `rules.sh`, `secrets.sh` | Node, Git, `rule-coverage.sh` | Vitest listing, Docker |
+| `test-jvm-rust-coverage.sh` | Java and Rust `coverage-critical.sh` | jq | `./mvnw`, `cargo llvm-cov` |
+| `test-mutation-reports.sh` | TypeScript, Java and Rust mutation reporters | Node, jq | Stryker, `./mvnw`, `cargo mutants` |
+| `test-gate-inventory.sh` | every template | none | none |
+
+A double stands in for a heavyweight tool where the test concerns how the wrapper handles that tool's output and exit status. It checks the arguments the wrapper must pass and writes the tool's native report format. The header of each suite says what its doubles simulate. The doubles prove how wrappers read results, not that the real tools still produce them. Check the latter with `make eval-gates`.
+
+`test-gate-inventory.sh` fails on a template that is neither a wrapper with a suite in `make check` nor a listed asset (documentation, a Dockerfile, a lint or scanner configuration). When you add a template, add its suite to `make check` and list it there.
+
+Prerequisites are `make`, Git, Go, Java, Node.js, `jq` and [uv](https://docs.astral.sh/uv/) 0.11.32. The Python suites install the locked pytest, pytest-cov and coverage from `scripts/gate-tests/uv.lock` into their temporary directory. They need network access on the first run and the uv cache after that. CI installs uv with the pinned `astral-sh/setup-uv` step in `.github/workflows/check.yml`. Locally, install the same version, for example with `uv self update 0.11.32`. After changing `scripts/gate-tests/pyproject.toml`, run `uv lock --project scripts/gate-tests`.
 
 ## Regression evals
 

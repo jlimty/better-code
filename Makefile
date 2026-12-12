@@ -1,4 +1,6 @@
-# Repo gates: skill frontmatter, then the sync, eval-script, rule-coverage, skipped-tests and disabled-tests tests, then drift between shared/ and the skills.
+# Repo gates: skill frontmatter, then the sync and eval-script tests, a test suite
+# for every executable gate template (docs/contributing.md#gate-tests), the
+# template inventory, then drift between shared/ and the skills.
 #   make check      repo gates (CI runs this)
 #   make eval       regression evals, no baseline arm (manual; uses your Claude login;
 #                   EVAL_SKILL=skills/better-code-python or skills/better-code-typescript
@@ -34,10 +36,12 @@ check:
 	sh scripts/test-python-coverage.sh
 	sh scripts/test-go-coverage.sh
 	sh scripts/test-typescript-coverage.sh
+	sh scripts/test-typescript-gates.sh
 	sh scripts/test-jvm-rust-coverage.sh
 	sh scripts/test-mutation-reports.sh
 	sh scripts/test-skipped-tests.sh
 	sh scripts/test-disabled-tests.sh
+	sh scripts/test-gate-inventory.sh
 	sh scripts/sync-shared.sh --check
 
 sync:
