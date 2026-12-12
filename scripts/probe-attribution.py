@@ -243,6 +243,13 @@ ERROR_CODE = compile_all(
     r"\bS2486\b",
     r"\bS108\b",
 )
+# A Ruff baseline gate's summary: "ruff: grip/readers.py: BLE001: 1 findings,
+# baseline 0". Only the observed BLE001 and S110 rules count, and only when the
+# count is above the baseline and the path is the line's one parseable path.
+RUFF_BASELINE = re.compile(
+    r"^\s*ruff: (\S+): (?:BLE001|S110): ([1-9][0-9]{0,8}) findings?, baseline ([0-9]{1,9})\s*$",
+    re.A,
+)
 
 SKIP_MESSAGE = compile_all(r"explain why it is skipped", r"\b(Skipped|Disabled) test( suite)?\b")
 SKIP_CODE = compile_all(r"\bno-skipped-tests\b", r"\bno-disabled-tests\b", r"\bno-skip(ped)?\b")
@@ -498,7 +505,33 @@ def is_coverage_fail(line):
     )
 
 
+def is_ruff_summary(line):
+    """True for a line shaped like a Ruff baseline summary, well-formed or not."""
+    stripped = line.lstrip()
+    if not stripped.startswith("ruff: "):
+        return False
+    rest = stripped[len("ruff: "):]
+    return " finding" in rest and "baseline" in rest
+
+
+def ruff_baseline_hit(line):
+    """True when a Ruff baseline summary reports more findings than its
+    baseline for one unambiguous Python path; false on anything else."""
+    m = RUFF_BASELINE.match(line)
+    if not m:
+        return False
+    path = m.group(1)
+    return (
+        path.endswith((".py", ".pyi"))
+        and paths_in(line) == [path]
+        and int(m.group(2)) > int(m.group(3))
+    )
+
+
 def is_error_lint(line):
+    if is_ruff_summary(line):
+        # No generic fallback: a summary that fails the strict form is not a finding.
+        return ruff_baseline_hit(line)
     return diag(line, ERROR_MESSAGE, ERROR_CODE)
 
 
