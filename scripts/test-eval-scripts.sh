@@ -1132,6 +1132,53 @@ else
   fail flask_pins_match "the pins in real-bug-flask/scaffold.sh differ from verify/requirements.txt"
 fi
 
+# A case whose scaffold.sh downloads an upstream project pins that project at a
+# commit, so its committed manifests pin old versions on purpose. Such cases are
+# named real-bug-* or real-repo-*: .github/dependabot.yml keeps security updates
+# off evals/*/real-* by that name, for every ecosystem the skills cover.
+# upstream_misnamed EVALS: prints each scaffold.sh under EVALS that fetches
+# upstream code from a case not named that way.
+upstream_misnamed() {
+  for s in "$1"/*/*/scaffold.sh; do
+    [ -f "$s" ] || continue
+    case $(basename "$(dirname "$s")") in real-bug-* | real-repo-*) continue ;; esac
+    if grep -q -E 'codeload\.github\.com|git clone|github\.com/[^ "]*/(archive|tarball)/' "$s"; then
+      echo "$s"
+    fi
+  done
+}
+up=$work/upstream-evals
+mkdir -p "$up/better-code-go/upstream-foo" "$up/better-code-go/real-repo-bar" "$up/better-code-go/plain"
+echo 'curl -fsSL "https://codeload.github.com/o/foo/tar.gz/$sha" -o "$tmp"' > "$up/better-code-go/upstream-foo/scaffold.sh"
+echo 'curl -fsSL "https://codeload.github.com/o/bar/tar.gz/$sha" -o "$tmp"' > "$up/better-code-go/real-repo-bar/scaffold.sh"
+echo 'go mod init example.com/plain' > "$up/better-code-go/plain/scaffold.sh"
+if [ "$(upstream_misnamed "$up")" = "$up/better-code-go/upstream-foo/scaffold.sh" ]; then
+  pass upstream_misnamed_detects
+else
+  fail upstream_misnamed_detects "got: $(upstream_misnamed "$up")"
+fi
+bad=$(upstream_misnamed "$here/../evals")
+if [ -z "$bad" ]; then
+  pass upstream_cases_named_real
+else
+  fail upstream_cases_named_real "these fetch an upstream project, so name the case real-bug-* or real-repo-* (see docs/contributing.md): $bad"
+fi
+db="$here/../.github/dependabot.yml"
+covered=true
+for eco in gomod pip npm maven gradle; do
+  awk -v eco="$eco" '
+    $0 ~ "package-ecosystem: " eco "$" { on = 1; next }
+    /package-ecosystem:/ { on = 0 }
+    on && /directories: \["\/evals\/\*\/real-\*", "\/evals\/\*\/real-\*\/\*\*"\]/ { d = 1 }
+    on && /dependency-name: "\*"/ { i = 1 }
+    END { exit !(d && i) }' "$db" || { covered=false; echo "dependabot.yml: no $eco entry ignoring evals/*/real-*" >&2; }
+done
+if [ "$covered" = true ]; then
+  pass dependabot_ignores_real_cases
+else
+  fail dependabot_ignores_real_cases ".github/dependabot.yml must ignore every dependency under evals/*/real-* for gomod, pip, npm, maven and gradle"
+fi
+
 # seed-go-cache.sh runs only in a run's <home>/cwd with a go.mod.
 mkdir -p "$work/seed_go/elsewhere"
 status=0
