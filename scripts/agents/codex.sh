@@ -12,6 +12,8 @@
 # Codex refused gpt-6.2-sol (the README's model) and gpt-6.1-terra, so the
 # default is the account's own model.
 AGENT_BIN=codex
+# Codex reads AGENTS.md only from the workspace's own git root down.
+AGENT_INSTRUCTIONS=not-read
 AGENT_SKILLS=.agents/skills
 AGENT_MODEL=${CODEX_MODEL:-}
 AGENT_EFFORT=${CODEX_EFFORT:-medium}
