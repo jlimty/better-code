@@ -25,7 +25,7 @@
 | `test-rule-coverage.sh` | `shared/templates/rule-coverage.sh` and every copy | awk | none |
 | `test-python-rules.sh` | Python `rule_names.py` and both fixtures' `make rules` | pytest, pytest-cov | `uv run` |
 | `test-python-coverage.sh` | Python `coverage_critical.py` and both fixtures' `make test` | pytest, coverage | `uv run` |
-| `test-go-coverage.sh` | Go `coverage-gate.sh` and both fixtures' `make test` | Go | none |
+| `test-go-coverage.sh` | Go `coverage-gate.sh` (floors, new-code baseline) and both fixtures' `make test` and `make check` | Go, `probe-attribution.py` | stand-in gates for `make check` |
 | `test-skipped-tests.sh` | Go `skipped-tests.go` | Go | none |
 | `test-disabled-tests.sh` | Java `DisabledTests.java` | Java | none |
 | `test-typescript-coverage.sh` | TypeScript `coverage-critical.mjs` | Node | Vitest |

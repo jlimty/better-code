@@ -15,7 +15,14 @@ export COVERAGE_MIN CRITICAL
 
 .PHONY: check fmt lint test vuln secrets rules mutation deploy build
 
-check: fmt lint test vuln secrets rules
+# Every gate runs even when an earlier one fails, so a lint finding cannot hide
+# a vulnerability; check fails when any gate failed, and names them.
+CHECK_GATES := fmt lint test vuln secrets rules
+check:
+	@failed=; for gate in $(CHECK_GATES); do \
+		$(MAKE) --no-print-directory $$gate || failed="$$failed $$gate"; \
+	done; \
+	if [ -n "$$failed" ]; then echo "check: failed:$$failed" >&2; exit 1; fi
 
 build:
 	go build -o bin/booking ./cmd/booking

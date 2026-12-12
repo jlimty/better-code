@@ -64,7 +64,8 @@ On top of formatting, lint, tests with `-race`, and `govulncheck`:
 - **Test values for secret settings** must not look like real secrets. gitleaks flags a key-like name (`API_KEY`, `token`, `secret`) set to a long random-looking literal, such as 16 mixed hex digits, in tests as well, so `secrets` fails in CI even where you could not run it. Use a low-entropy value such as `"kkkkkkkkkkkkkkkk"`, and do not allowlist test files: a real key pasted into a test must still fail.
 <!-- /shared:secrets-fixtures -->
 - **`rules`**: every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks under a prefix it uses. Use `templates/rule-coverage.sh` and `templates/skipped-tests.go`. A test whose first statement is `t.Skip` does not count.
-- **Coverage gate with critical packages**: a total minimum, plus a higher bar for the packages where a bug costs most (billing, auth, scheduling rules), each measured from that package's own tests only. Use `templates/coverage-gate.sh`.
+- **Coverage gate with critical packages**: a total minimum, plus a higher bar for the packages where a bug costs most (billing, auth, scheduling rules), each measured from that package's own tests only. Each critical bar sits above the total minimum (95 against 80; 100 when the total is 100). In an adopted repository the gate also checks a per-file baseline, written from a fresh `make test` profile before the Makefile turns it on: a new file needs the default bar, and a listed file may not gain uncovered statements ([references/adoption.md](references/adoption.md#go-specifics)). Use `templates/coverage-gate.sh`.
+- **Every gate runs**: `make check` runs each gate even after one fails and fails at the end, so a lint failure cannot hide what `govulncheck` finds (see [references/go.md](references/go.md#makefile-targets)).
 - **Lint additions**: the `errcheck`, `errorlint`, `contextcheck` and related settings in [references/go.md](references/go.md), merged into your `.golangci.yml`.
 - **`mutation`** (not in `check`; report-only in CI): mutation testing over a list of directories, starting with the critical packages that hold logic (comparisons, arithmetic). A critical package with nothing to mutate (only locking and storage calls) stays off the list, with the reason in a Makefile comment, because a run that tests zero mutants is a failure.
 
@@ -105,7 +106,8 @@ Run `make check` and show each new gate failing once, then restore:
 |---|---|
 | `secrets` | a file containing a fake token in a common token format, in the working tree (delete it afterwards) |
 | `rules` | add a rule to `docs/spec.md` with no test; then a test whose name carries a number the spec lacks under a prefix it uses (`BOOK-99` when the spec has `BOOK-1`; an unknown prefix is not checked); then break the listing (a test file that does not compile); then make a rule's only test start with `t.Skip(…)`: each must fail `rules`. A rule ID only in a subtest name or a comment around the test must fail too |
-| coverage gate | raise the minimum above the current figure |
+| coverage gate | raise the minimum above the current figure; in an adopted repository, also add an untested file to a critical package |
+| `check` runs every gate | the lint violation above: `check` fails, names `lint`, and its output still shows `vuln` and the gates after it running |
 | lint additions | `_ = os.Remove("x")` in a scratch file (errcheck with `check-blank`) |
 | report-only job | reason through it: a failing step still ends the job as success |
 
