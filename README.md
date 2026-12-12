@@ -9,15 +9,7 @@ Agents already write idiomatic code and set up a reasonable repository. Each ski
 - CI that blocks deploys on those gates;
 - a handoff note at the end of every change that lists the high-risk lines for you to read.
 
-**Does it make a difference?** In three real open-source projects, an agent (Claude Code, Opus 5.5) set up the gates with the skill and without it. Then five bad changes were planted one at a time: a committed secret, untested code, a discarded error, skipped tests and a vulnerable dependency. A change counts as caught when the agent's check command, which passed before, fails on it (whichever gate fails). A run whose own check already fails scores 0, as it would for you.
-
-| Project | Runs per arm | Caught with the skill | Caught without |
-|---|:-:|:-:|:-:|
-| [hey](https://github.com/rakyll/hey) (Go) | 8 | 34 of 40 | 16 of 39 |
-| [grip](https://github.com/joeyespo/grip) (Python) | 3 | 15 of 15 | 7 of 15 |
-| [tweet-to-markdown](https://github.com/kbravh/tweet-to-markdown) (TypeScript) | 3 | 15 of 15 | 12 of 15 |
-
-Without the skill, the secret was caught in 3 of the 11 runs whose own check passed (all in hey); with it, in all 14 runs. Details: [docs/evals/real-projects.md](docs/evals/real-projects.md).
+**Does it make a difference?** In three real open-source projects (Go, Python, TypeScript), an agent set up the gates with the skill and without it, then five bad changes were planted one at a time: a committed secret, untested code, a discarded error, skipped tests and a vulnerable dependency. The gates caught 64 of 70 with the skill and 35 of 69 without; the secret was caught in every run with the skill and in 3 of the 11 runs without it whose own check passed. Details: [docs/evals/real-projects.md](docs/evals/real-projects.md).
 
 - **Works in many agents.** The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL.md` with `name` and `description`), so the same folder works in Claude Code, Codex and other agents that read skills. Nothing in a skill names one agent's tools.
 - **Sits beside what you already use.** Planning, test-first, review skills, the repository's own `AGENTS.md`: a skill is meant to sit beside them.
@@ -86,38 +78,14 @@ Then it is up to you to:
 
 What the marks mean:
 
-- ✅ **Graded**: with this agent's first model in [Models tested](#models-tested), passed all four [test steps](#how-a-skill-is-tested) and has regression evals that are rerun when the skill changes.
+- ✅ **Graded**: with this agent's first model in [Models tested](docs/results.md#models-tested), passed all four [test steps](docs/contributing.md#how-a-skill-is-tested) and has regression evals that are rerun when the skill changes.
 - 🧪 **Experimental**: passed the first two test steps, checked by an agent rather than a reviewer fluent in the language.
-- ⚠️ **Tested, falls short**: tested in this agent, but it does not yet set up everything in [What every skill adds](#what-every-skill-adds) ("Models tested" below says which steps ran and what fell short).
+- ⚠️ **Tested, falls short**: tested in this agent, but it does not yet set up everything in [What every skill adds](#what-every-skill-adds) ([Models tested](docs/results.md#models-tested) says which steps ran and what fell short).
 - ❓ **Untested**: should load (it uses the shared Agent Skills format), but nobody has run it in this agent yet.
 
-An experimental skill tells the user so when it is applied. It becomes graded once a reviewer fluent in the language runs all four test steps (see [How a skill is tested](#how-a-skill-is-tested)).
+An experimental skill tells the user so when it is applied. It becomes graded once a reviewer fluent in the language runs all four test steps (see [How a skill is tested](docs/contributing.md#how-a-skill-is-tested)).
 
-### Models tested
-
-These are the models behind the ✅ and ⚠️ results above. Each agent's ✅ holds for the first model listed for it, not for whatever model the agent picks by default.
-
-- **Copilot:** the ✅ is for `deepseek-flash` with your own key. Its `auto` setting falls short.
-- **Codex:** the ✅ is for `gpt-6.2-sol` at medium effort. `gpt-6.1-terra` falls short.
-
-A result holds for that model only; a new default model is a reason to rerun.
-
-| Agent | Model and effort | Result |
-|---|---|---|
-| Claude Code | Opus 5.5, medium | Passes |
-| | Sonnet 5.5, high | Passes in Go and Python; one miss in TypeScript¹ |
-| Codex | `gpt-6.2-sol`, medium | Passes |
-| | `gpt-6.1-terra`, high | Falls short |
-| Copilot | `deepseek-flash`, high (bring your own key) | Passes |
-| | `auto` (picked `mai-code-2-flash` every time) | Falls short¹ |
-| Antigravity | `gemini-4-neon-high` | Passes |
-| DeepSeek Harness | `deepseek-flash`, high | Passes |
-| Muse Code | `muse-wonder-1.0`, medium | Passes in TypeScript; falls short in Go and Python¹ |
-| | `muse-spark-1.3`, medium | Falls short (Go only)¹ |
-
-¹ Regression cases only (steps 3 and 4, plus CI setup), so steps 1 and 2 are still to do. Muse Code `muse-wonder-1.0` ran all four steps in TypeScript.
-
-**More detail:** which judge graded these results, brownfield results by agent, where each model fell short, and what each agent's sandbox allows are in [docs/results.md](docs/results.md).
+Which model each result holds for, and where each fell short, is in [docs/results.md](docs/results.md#models-tested). A ✅ holds for the model tested, not for whatever model the agent picks by default.
 
 ## What every skill adds
 
@@ -212,7 +180,7 @@ Each gate starts from what the repository is today and only tightens from there:
 
 The adoption guide in each skill's `references/adoption.md` covers this gate by gate.
 
-Go's eval cases for existing repositories, `existing-repo` and `adopt-existing`, check the two existing-code rows: the skill stays out of a bug fix, and is adopted when asked (see [When to run the brownfield cases](docs/contributing.md#when-to-run-the-brownfield-cases)). On real bugs in Go, Python and TypeScript projects, the skill loaded in none of the 15 bug-fix runs that had it, and all 30 runs, with and without it, fixed their bug ([details](docs/evals/real-projects.md)).
+In 15 bug-fix runs on real Go, Python and TypeScript projects, the skill never loaded, and every run fixed its bug ([details](docs/evals/real-projects.md)).
 
 ## Install
 
@@ -236,7 +204,7 @@ Clone the repository once, then link each skill you want into the skills folder 
 
 ### Link a skill
 
-Link each skill you want with `ln -s`, as in [Quick start](#quick-start). A skill folder holds only `SKILL.md`, `references/` and `templates/`; the eval cases are kept outside it.
+Link each skill you want with `ln -s`, as in [Quick start](#quick-start). A skill folder holds only `SKILL.md`, `references/` and `templates/`.
 
 ### Use it
 
@@ -244,21 +212,6 @@ An agent loads a skill when the task matches its description: starting a project
 
 - **By name:** `/better-code-go` in Claude Code, Copilot and Antigravity, `$better-code-go` in Codex.
 - **In a tool that reads `AGENTS.md` but not skills:** point it at the file: "read `~/GitHub/better-code/skills/better-code-go/SKILL.md` and apply it".
-
-## How a skill is tested
-
-A skill is built test-first, in four steps:
-
-| Step | What runs | What must hold |
-|---|---|---|
-| 1. Baseline, no skill | Fresh agents in empty folders set up a repository and write a small service: an explicit "set up a repository and write a room-booking API with no overlapping bookings" prompt, and a plain "build a to-do list API" prompt | The gaps and mistakes in their output decide what the skill contains |
-| 2. Skill, explicit prompt | The same booking prompt with the skill available | Every gap from step 1 must close and the check command must pass |
-| 3. Skill, plain prompt | The skill with no pointer in `CLAUDE.md` | The skill loads from its description alone |
-| 4. Feature work in the generated repository | A later agent adds features | It writes rules before code, names tests after rules, flags high-risk lines and logs its own mistakes. Removing a guard makes a test fail |
-
-Experimental skills run steps 1 and 2.
-
-Agents run in Claude Code's sandbox (`claude plugin eval`, or `scripts/eval-agent.sh` for other agents), so nothing they write runs on the maintainer's machine. Their gates and the probes (planted tokens, removed locks, mutants) run in GitHub Actions on a short-lived `eval/*` branch.
 
 ## Contributing
 

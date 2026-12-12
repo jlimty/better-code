@@ -2,6 +2,32 @@
 
 Detail behind the status table in the [README](../README.md#skills): brownfield results, where each model fell short, and what each agent's sandbox allows. A result holds for the model it names only.
 
+## Models tested
+
+These are the models behind the ✅ and ⚠️ marks in the [README](../README.md#skills). Each agent's ✅ holds for the first model listed for it, not for whatever model the agent picks by default.
+
+- **Copilot:** the ✅ is for `deepseek-flash` with your own key. Its `auto` setting falls short.
+- **Codex:** the ✅ is for `gpt-6.2-sol` at medium effort. `gpt-6.1-terra` falls short.
+
+A result holds for that model only; a new default model is a reason to rerun.
+
+| Agent | Model and effort | Result |
+|---|---|---|
+| Claude Code | Opus 5.5, medium | Passes |
+| | Sonnet 5.5, high | Passes in Go and Python; one miss in TypeScript¹ |
+| Codex | `gpt-6.2-sol`, medium | Passes |
+| | `gpt-6.1-terra`, high | Falls short |
+| Copilot | `deepseek-flash`, high (bring your own key) | Passes |
+| | `auto` (picked `mai-code-2-flash` every time) | Falls short¹ |
+| Antigravity | `gemini-4-neon-high` | Passes |
+| DeepSeek Harness | `deepseek-flash`, high | Passes |
+| Muse Code | `muse-wonder-1.0`, medium | Passes in TypeScript; falls short in Go and Python¹ |
+| | `muse-spark-1.3`, medium | Falls short (Go only)¹ |
+
+¹ Regression cases only (steps 3 and 4, plus CI setup), so steps 1 and 2 are still to do. Muse Code `muse-wonder-1.0` ran all four steps in TypeScript.
+
+## More detail
+
 **The judge.** Every result here and in the README had its `llm` graders judged by Claude Haiku (the `haiku` alias before December 2026, `claude-haiku-5-5` since). A result judged by another judge says so: verdicts from different judges are not comparable.
 
 **Brownfield results (Go).** One run of each brownfield case per agent, through `make eval-agent EVAL_SET=brownfield`. Claude Code also ran them through `make eval`. A result holds for the model listed only.

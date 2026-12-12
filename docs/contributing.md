@@ -60,6 +60,21 @@ make check
 
 CI runs `make check` and fails when a skill is out of date with `shared/`. A shared change that alters what agents are told to do, rather than only its wording, means running the regression evals for each graded skill.
 
+## How a skill is tested
+
+A skill is built test-first, in four steps:
+
+| Step | What runs | What must hold |
+|---|---|---|
+| 1. Baseline, no skill | Fresh agents in empty folders set up a repository and write a small service: an explicit "set up a repository and write a room-booking API with no overlapping bookings" prompt, and a plain "build a to-do list API" prompt | The gaps and mistakes in their output decide what the skill contains |
+| 2. Skill, explicit prompt | The same booking prompt with the skill available | Every gap from step 1 must close and the check command must pass |
+| 3. Skill, plain prompt | The skill with no pointer in `CLAUDE.md` | The skill loads from its description alone |
+| 4. Feature work in the generated repository | A later agent adds features | It writes rules before code, names tests after rules, flags high-risk lines and logs its own mistakes. Removing a guard makes a test fail |
+
+Experimental skills run steps 1 and 2.
+
+Agents run in Claude Code's sandbox (`claude plugin eval`, or `scripts/eval-agent.sh` for other agents), so nothing they write runs on the maintainer's machine. Their gates and the probes (planted tokens, removed locks, mutants) run in GitHub Actions on a short-lived `eval/*` branch.
+
 ## Regression evals
 
 Graded skills have eval cases in `evals/<skill>/`, outside the skill folder so an installed skill carries none of them. They come in two sets:
