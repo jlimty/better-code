@@ -1,0 +1,291 @@
+#!/bin/sh
+# Tests for skills/better-code-python/templates/coverage_critical.py. Each case
+# builds a small project in a fresh directory, runs the shipped gate with real
+# pytest and coverage from the locked environment in scripts/gate-tests
+# (installed into the temporary directory), and prints PASS or FAIL. Two cases
+# run the Python fixtures' real `make test`, through a `uv` double that runs
+# `uv run CMD` from that environment. Exits 1 if any case failed. Needs uv and
+# make; a missing one fails. Run from anywhere:
+#   sh scripts/test-python-coverage.sh
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/.." && pwd)
+GATE=$root/skills/better-code-python/templates/coverage_critical.py
+work=$(mktemp -d "${TMPDIR:-/tmp}/test-python-coverage.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+failures=0
+
+pass() { echo "PASS $1"; }
+fail() { echo "FAIL $1: $2"; failures=$((failures + 1)); }
+
+for tool in uv make; do
+  command -v "$tool" > /dev/null 2>&1 || { echo "test-python-coverage: $tool not found" >&2; exit 1; }
+done
+
+venv=$work/venv
+UV_PROJECT_ENVIRONMENT=$venv uv sync --locked --quiet --project "$here/gate-tests" || {
+  echo "test-python-coverage: could not install scripts/gate-tests" >&2
+  exit 1
+}
+mkdir "$work/bin"
+cat > "$work/bin/uv" <<EOF
+#!/bin/sh
+# Test double: \`uv run CMD ARGS\` runs CMD from the gate-test environment.
+[ "\$1" = run ] || { echo "uv double: only 'uv run' is supported, got: \$*" >&2; exit 2; }
+shift
+cmd=\$1
+shift
+exec "$venv/bin/\$cmd" "\$@"
+EOF
+chmod +x "$work/bin/uv"
+PATH=$work/bin:$PATH
+export PATH
+unset PYTEST_ADDOPTS
+
+# expect CASE STATUS SUBSTRING...: the last run exited STATUS and its output
+# has every SUBSTRING.
+expect() {
+  c=$1
+  want=$2
+  shift 2
+  if [ "$status" -ne "$want" ]; then
+    fail "$c" "exit $status, want $want; output: $out"
+    return
+  fi
+  for s in "$@"; do
+    case $out in
+      *"$s"*) ;;
+      *) fail "$c" "output lacks '$s': $out"; return ;;
+    esac
+  done
+  pass "$c"
+}
+
+# project NAME: an empty project in $d with the gate and a pytest config.
+project() {
+  d=$work/$1
+  mkdir -p "$d/scripts" "$d/app" "$d/tests"
+  cp "$GATE" "$d/scripts/coverage_critical.py"
+  : > "$d/app/__init__.py"
+  cat > "$d/pyproject.toml" <<'EOF'
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+EOF
+}
+
+# module FILE TOTAL: app/FILE with TOTAL statements, all but one run when
+# used() is called (the body of unused() never runs).
+module() {
+  {
+    echo 'def used():'
+    i=1
+    while [ "$i" -le $(($2 - 4)) ]; do echo "    v$i = $i"; i=$((i + 1)); done
+    echo '    return 0'
+    echo ''
+    echo ''
+    echo 'def unused():'
+    echo '    return 1'
+  } > "$d/app/$1"
+}
+
+# entry PATH MIN TESTS...: appends a [[tool.critical-coverage]] entry.
+entry() {
+  p=$1
+  m=$2
+  shift 2
+  list=
+  for t in "$@"; do list="$list${list:+, }\"$t\""; done
+  printf '\n[[tool.critical-coverage]]\npath = "%s"\ntests = [%s]\nmin = %s\n' "$p" "$list" "$m" >> "$d/pyproject.toml"
+}
+
+# test_calling FILE MODULE...: tests/FILE with a test that calls used() of each module.
+test_calling() {
+  f=$1
+  shift
+  {
+    for m in "$@"; do echo "import app.$m"; done
+    echo ''
+    echo ''
+    echo 'def test_uses():'
+    for m in "$@"; do echo "    assert app.$m.used() == 0"; done
+  } > "$d/tests/$f"
+}
+
+# gate [SCRIPT]: runs the gate (or SCRIPT) in $d.
+gate() {
+  status=0
+  out=$(cd "$d" && "$venv/bin/python" "${1:-scripts/coverage_critical.py}" 2>&1) || status=$?
+}
+
+# 19 of 20 statements is 95%: exactly at the floor.
+project at_floor
+module booking.py 20
+test_calling test_booking.py booking
+entry app/booking.py 95 tests/test_booking.py
+gate
+expect at_floor 0 'app/booking.py 95.0% (min 95%) ok'
+
+# The boundary must not move: a copy whose comparison is strict rejects the
+# floor itself, so the at_floor case above is what pins it.
+sed 's/covered \* 100 < minimum \* measured/covered * 100 <= minimum * measured/' "$d/scripts/coverage_critical.py" > "$d/scripts/broken.py"
+if cmp -s "$d/scripts/coverage_critical.py" "$d/scripts/broken.py"; then
+  fail broken_comparison_detected "the comparison in the gate was not found to break"
+else
+  gate scripts/broken.py
+  expect broken_comparison_detected 1 'is 95.0% from its own tests, below 95%'
+fi
+
+# 18 of 19 statements is 94.7%, which coverage's own --fail-under rounds to 95.
+project below_floor_rounding
+module booking.py 19
+test_calling test_booking.py booking
+entry app/booking.py 95 tests/test_booking.py
+gate
+expect below_floor_rounding 1 'FAIL: app/booking.py is 94.7% from its own tests, below 95%'
+
+project below_floor
+module booking.py 20
+test_calling test_booking.py booking
+entry app/booking.py 100 tests/test_booking.py
+gate
+expect below_floor 1 'below 100%'
+
+# Branch coverage counts: every line runs, one branch never does.
+project low_branch
+printf 'def used(x=1):\n    if x:\n        x = 2\n    return 0\n' > "$d/app/booking.py"
+test_calling test_booking.py booking
+entry app/booking.py 100 tests/test_booking.py
+gate
+expect low_branch 1 'below 100%'
+
+project missing_config
+module booking.py 20
+test_calling test_booking.py booking
+gate
+expect missing_config 1 'no [[tool.critical-coverage]] entries'
+
+project no_match
+module booking.py 20
+test_calling test_booking.py booking
+entry app/nothing.py 95 tests/test_booking.py
+gate
+expect no_match 1 'FAIL: app/nothing.py matches no Python file'
+
+project empty_selection
+module booking.py 20
+test_calling test_booking.py booking
+entry app/booking.py 95
+gate
+expect empty_selection 1 'FAIL: app/booking.py lists no tests'
+
+# A min outside 0..100 is a config error. TOML allows nan, which compares
+# false with everything, so `covered * 100 < nan * measured` would pass any
+# coverage; inf could never be met.
+for bad_min in nan inf -inf -1 100.5; do
+  project "bad_min_$bad_min"
+  module booking.py 20
+  test_calling test_booking.py booking
+  entry app/booking.py "$bad_min" tests/test_booking.py
+  gate
+  expect "bad_min_$bad_min" 1 "FAIL: app/booking.py has min $bad_min, not a number from 0 to 100"
+done
+
+# A failing `coverage report` fails the gate, though the JSON verdict would
+# pass: a copy whose report call gets an invalid --sort fails only that call.
+project report_fails
+module booking.py 20
+test_calling test_booking.py booking
+entry app/booking.py 50 tests/test_booking.py
+sed 's/"--show-missing"\]/"--show-missing", "--sort=bogus"]/' "$d/scripts/coverage_critical.py" > "$d/scripts/bad_report.py"
+if cmp -s "$d/scripts/coverage_critical.py" "$d/scripts/bad_report.py"; then
+  fail report_fails "the report command in the gate was not found to break"
+else
+  gate scripts/bad_report.py
+  expect report_fails 1 'FAIL: the coverage report for app/booking.py failed'
+fi
+
+project failed_tests
+module booking.py 20
+printf 'def test_fails():\n    assert False\n' > "$d/tests/test_booking.py"
+entry app/booking.py 0 tests/test_booking.py
+gate
+expect failed_tests 1 'FAIL: the tests for app/booking.py failed'
+
+project missing_test_file
+module booking.py 20
+entry app/booking.py 0 tests/test_nowhere.py
+gate
+expect missing_test_file 1 'FAIL: the tests for app/booking.py failed'
+
+# A module in the glob that no listed test imports is measured, as uncovered.
+project unimported_module
+module booking.py 20
+module pricing.py 20
+test_calling test_booking.py booking
+entry 'app/*.py' 50 tests/test_booking.py
+gate
+expect unimported_module 1 'below 50%'
+
+# Tests for other modules cannot supply the score: test_other covers booking
+# fully, but only test_booking (which covers nothing) is listed.
+project unrelated_tests
+module booking.py 20
+printf 'def test_nothing():\n    pass\n' > "$d/tests/test_booking.py"
+test_calling test_other.py booking
+entry app/booking.py 50 tests/test_booking.py
+gate
+expect unrelated_tests 1 'app/booking.py is 0.0% from its own tests, below 50%'
+
+# Each entry is checked, and the first failure survives a later success.
+project first_failure_survives
+module booking.py 20
+module rooms.py 20
+test_calling test_booking.py booking
+test_calling test_rooms.py rooms
+entry app/booking.py 100 tests/test_booking.py
+entry app/rooms.py 90 tests/test_rooms.py
+gate
+expect first_failure_survives 1 'FAIL: app/booking.py is 95.0% from its own tests, below 100%' 'app/rooms.py 95.0% (min 90%) ok'
+
+# The fixtures' `make test`: the suite, then the gate; a failing suite stops it.
+for fixture in booking ci-service; do
+  project "make_test_$fixture"
+  cp "$root/evals/better-code-python/fixtures/$fixture/Makefile" "$d/Makefile"
+  mkdir -p "$d/tools/gitleaks"
+  : > "$d/tools/gitleaks/Dockerfile"
+  module booking.py 20
+  test_calling test_booking.py booking
+  entry app/booking.py 95 tests/test_booking.py
+  status=0
+  out=$(cd "$d" && make -s test 2>&1) || status=$?
+  expect "make_test_$fixture" 0 '1 passed' 'app/booking.py 95.0% (min 95%) ok'
+  printf 'def test_fails():\n    assert False\n' > "$d/tests/test_other.py"
+  status=0
+  out=$(cd "$d" && make -s test 2>&1) || status=$?
+  if [ "$status" -ne 0 ]; then
+    case $out in
+      *coverage_critical* | *"(min 95%)"*) fail "make_test_failed_suite_stops_$fixture" "the gate ran: $out" ;;
+      *) pass "make_test_failed_suite_stops_$fixture" ;;
+    esac
+  else
+    fail "make_test_failed_suite_stops_$fixture" "exit 0: $out"
+  fi
+done
+
+# The fixtures carry a copy of the gate; it must match the template.
+ok=1
+for f in booking ci-service; do
+  if ! cmp -s "$GATE" "$root/evals/better-code-python/fixtures/$f/scripts/coverage_critical.py"; then
+    fail fixture_copies_match "$f/scripts/coverage_critical.py differs from the template or is missing"
+    ok=0
+  fi
+done
+[ "$ok" -eq 1 ] && pass fixture_copies_match
+
+if [ "$failures" -gt 0 ]; then
+  echo "$failures failed"
+  exit 1
+fi
+echo "all passed"

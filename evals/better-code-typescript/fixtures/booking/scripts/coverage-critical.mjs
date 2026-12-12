@@ -14,8 +14,9 @@
 //
 // For each entry it runs Vitest on the listed test files only, with coverage
 // limited to `path` (a file or a glob), and fails when those tests fail, when
-// `path` matches no measured file, or when line or branch coverage is below
-// `min`. The project's own thresholds are switched off for these runs, so the
+// any listed file did not run or another one did, when `path` matches no
+// measured file, when `min` is not from 0 to 100, or when line or branch
+// coverage is below `min`. The project's own thresholds are switched off for these runs, so the
 // total floor in vitest.config.ts cannot fail or loosen them; a file that the
 // project's coverage.exclude hides matches nothing, and so fails.
 import { spawnSync } from "node:child_process";
@@ -35,9 +36,17 @@ if (!Array.isArray(entries) || entries.length === 0) {
 
 let failed = false;
 for (const { path, tests, min } of entries) {
-	if (typeof path !== "string" || !Array.isArray(tests) || tests.length === 0 || typeof min !== "number") {
+	if (
+		typeof path !== "string" ||
+		!Array.isArray(tests) ||
+		tests.length === 0 ||
+		!tests.every((test) => typeof test === "string") ||
+		typeof min !== "number"
+	) {
 		fail(`bad entry ${JSON.stringify({ path, tests, min })}: needs path, tests and min`);
 	}
+	// JSON reads 1e999 as Infinity, which no coverage can meet.
+	if (!Number.isFinite(min) || min < 0 || min > 100) fail(`${path}: min ${min} is not a number from 0 to 100`);
 	for (const test of tests) {
 		if (!existsSync(test)) fail(`${path}: test file ${test} does not exist`);
 	}
@@ -68,20 +77,38 @@ for (const { path, tests, min } of entries) {
 		rmSync(dir, { recursive: true, force: true });
 		fail(`${path}: its tests failed (exit ${run.status ?? run.signal})`);
 	}
-	const ran = JSON.parse(readFileSync(join(dir, "tests.json"), "utf8")).testResults.map((r) => r.name);
+	const testsFile = join(dir, "tests.json");
+	if (!existsSync(testsFile)) fail(`${path}: Vitest wrote no test report`);
+	const results = JSON.parse(readFileSync(testsFile, "utf8")).testResults;
+	if (!Array.isArray(results)) fail(`${path}: the test report has no testResults list`);
+	const ran = new Set(results.map((r) => resolve(String(r?.name))));
 	const wanted = new Set(tests.map((test) => resolve(test)));
-	const extra = ran.filter((name) => !wanted.has(resolve(name)));
+	const extra = [...ran].filter((name) => !wanted.has(name));
 	if (extra.length > 0) fail(`${path}: other test files ran too (${extra.join(", ")}); name each file exactly`);
+	// A listed file that did not run (a project include that leaves it out) gives
+	// coverage from fewer tests than the entry claims, or from none.
+	const missing = tests.filter((test) => !ran.has(resolve(test)));
+	if (missing.length > 0) fail(`${path}: listed test files did not run (${missing.join(", ")})`);
 	const summaryFile = join(dir, "coverage-summary.json");
 	if (!existsSync(summaryFile)) fail(`${path}: Vitest wrote no coverage summary`);
 	const summary = JSON.parse(readFileSync(summaryFile, "utf8"));
 	rmSync(dir, { recursive: true, force: true });
+	const count = (n) => Number.isInteger(n) && n >= 0;
+	for (const metric of ["lines", "branches"]) {
+		const m = summary?.total?.[metric];
+		if (!count(m?.total) || !count(m?.covered) || m.covered > m.total) {
+			fail(`${path}: the coverage summary has bad ${metric} counts ${JSON.stringify(m)}`);
+		}
+	}
 	const files = Object.keys(summary).filter((key) => key !== "total");
 	if (files.length === 0 || summary.total.lines.total === 0) {
 		fail(`${path}: matched no measured file (a typo, or excluded by the project's coverage.exclude)`);
 	}
 	const { lines, branches } = summary.total;
-	const ok = lines.pct >= min && (branches.total === 0 || branches.pct >= min);
+	// From the counts, not pct, which is rounded to two places (94.996% shows as 95).
+	const ok =
+		lines.covered * 100 >= min * lines.total &&
+		(branches.total === 0 || branches.covered * 100 >= min * branches.total);
 	console.log(
 		`coverage-critical: ${path} from ${tests.join(", ")}: lines ${lines.pct}%, branches ${branches.total === 0 ? "n/a" : `${branches.pct}%`} (min ${min}%) ${ok ? "ok" : "FAIL"}`,
 	);

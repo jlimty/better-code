@@ -11,10 +11,17 @@
 # targets (--lib, --test NAME), then `--` and an optional test-name filter
 # (`cargo llvm-cov` takes the filter only after `--`).
 #
-# It fails when the list is missing or empty, when a tool is missing, when the
-# selected tests fail, when PATH matches no measured file, or when line
-# coverage is below MIN. A missing tool is not a pass.
+# It fails when the list is missing or empty, when an entry has no selection
+# (an empty one, or a bare `--`, would run the whole suite and let other
+# modules' tests count), when a tool is missing, when the selected tests fail
+# or write no report, when PATH matches no measured file or more than one (two
+# crates with the same src/lib.rs: give a longer path), when the report's line
+# counts for PATH are missing, not whole nonnegative numbers, or have covered
+# above total, or when line coverage is below MIN, compared from the line
+# counts without rounding. A missing tool is not a pass.
 set -eu
+# The selection is split into cargo arguments on purpose, but never globbed.
+set -f
 
 list=${1:-scripts/coverage-critical.txt}
 [ -f "$list" ] || { echo "coverage-critical: $list not found" >&2; exit 1; }
@@ -30,10 +37,17 @@ out=$(mktemp -d "${TMPDIR:-/tmp}/coverage-critical.XXXXXX")
 trap 'rm -rf "$out"' EXIT
 checked=0
 failed=0
-while read -r path min selection; do
+# `|| [ -n "$path" ]` also reads a last line that has no newline.
+while read -r path min selection || [ -n "$path" ]; do
   case $path in '' | \#*) continue ;; esac
   checked=$((checked + 1))
   [ -n "$min" ] || { echo "coverage-critical: $path has no minimum" >&2; failed=1; continue; }
+  case $min in *[!0-9.]* | .* | *.*.*) echo "coverage-critical: $path: minimum $min is not a number" >&2; failed=1; continue ;; esac
+  case $selection in
+    '' | --) echo "coverage-critical: $path has no test selection (it would run the whole suite)" >&2; failed=1; continue ;;
+  esac
+  # A report from the previous entry must not be read for this one.
+  rm -f "$out/cov.json"
   # The selection is a list of cargo arguments, split on purpose.
   # shellcheck disable=SC2086
   if ! cargo llvm-cov --locked --json --summary-only --output-path "$out/cov.json" $selection < /dev/null; then
@@ -41,18 +55,43 @@ while read -r path min selection; do
     failed=1
     continue
   fi
-  pct=$(jq -r --arg p "/$path" '
-    [.data[0].files[] | select(.filename | endswith($p)) | .summary.lines.percent]
-    | if length == 1 then .[0] else "none" end' "$out/cov.json")
-  if [ "$pct" = none ]; then
-    echo "coverage-critical: $path matched no measured file (check the path and the selection)" >&2
+  [ -f "$out/cov.json" ] || { echo "coverage-critical: $path: cargo llvm-cov wrote no report" >&2; failed=1; continue; }
+  # PATH matches a measured file whose name ends in "/PATH". The verdict
+  # compares the line counts; the one-decimal figure is only for the message.
+  counts=$(jq -r --arg p "/$path" '
+    [.data[0].files[]? | select(.filename | endswith($p)) | .summary.lines]
+    | if length == 0 then "none" elif length > 1 then "many"
+      else
+        def count: type == "number" and . >= 0 and . == floor;
+        .[0] as $l
+        | if ($l | type) == "object" and ($l.covered | count) and ($l.count | count)
+            and $l.covered <= $l.count
+          then "\($l.covered) \($l.count)" else "invalid" end
+      end' "$out/cov.json") || {
+    echo "coverage-critical: $path: the cargo llvm-cov report is not valid JSON" >&2
     failed=1
-  elif awk -v got="$pct" -v want="$min" 'BEGIN { exit !(got + 0 >= want + 0) }'; then
-    printf 'coverage-critical: %s %.1f%% (min %s) ok\n' "$path" "$pct" "$min"
-  else
-    printf 'coverage-critical: %s %.1f%% is below its minimum %s\n' "$path" "$pct" "$min" >&2
-    failed=1
-  fi
+    continue
+  }
+  case $counts in
+    none) echo "coverage-critical: $path matched no measured file (check the path and the selection)" >&2; failed=1; continue ;;
+    many) echo "coverage-critical: $path matches more than one measured file (give a longer path)" >&2; failed=1; continue ;;
+    invalid) echo "coverage-critical: $path: the report's line counts are missing or invalid (want whole numbers, covered <= count)" >&2; failed=1; continue ;;
+  esac
+  # Belt and braces: only two whole numbers reach the comparison.
+  case $counts in
+    *[!0-9' ']* | ' '* | *' ' | *' '*' '*) echo "coverage-critical: $path: unexpected line counts '$counts'" >&2; failed=1; continue ;;
+  esac
+  result=$(echo "$counts" | awk -v want="$min" '{
+    if ($2 == 0) print "empty"
+    else printf "%s %.1f\n", ($1 * 100 >= want * $2 ? "ok" : "low"), 100 * $1 / $2 }')
+  case $result in
+    empty) echo "coverage-critical: $path has no lines to measure" >&2; failed=1 ;;
+    "ok "*) echo "coverage-critical: $path ${result#ok }% (min $min) ok" ;;
+    *)
+      echo "coverage-critical: $path ${result#low }% is below its minimum $min" >&2
+      failed=1
+      ;;
+  esac
 done < "$list"
 
 [ "$checked" -gt 0 ] || { echo "coverage-critical: $list lists no modules" >&2; exit 1; }

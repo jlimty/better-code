@@ -31,7 +31,10 @@ check:
 	sh scripts/test-eval-scripts.sh
 	sh scripts/test-rule-coverage.sh
 	sh scripts/test-python-rules.sh
+	sh scripts/test-python-coverage.sh
 	sh scripts/test-go-coverage.sh
+	sh scripts/test-typescript-coverage.sh
+	sh scripts/test-jvm-rust-coverage.sh
 	sh scripts/test-mutation-reports.sh
 	sh scripts/test-skipped-tests.sh
 	sh scripts/test-disabled-tests.sh
