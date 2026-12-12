@@ -144,3 +144,38 @@ The runner changed while these were graded, and every run was graded again after
 - `vulndep` moved from `requests` to Werkzeug, and learned constraints files and locks without the package. Before, mypy's missing `requests` types and a constraints conflict made "catches" no audit made.
 - Targets are found among tracked files only, and the planted code lost its string literals.
 
+## `real-repo-ttm` (TypeScript)
+
+The TypeScript counterpart, with the same prompt: adopting the contract in [tweet-to-markdown](https://github.com/kbravh/tweet-to-markdown), a CLI that saves tweets as Markdown, at a pinned commit.
+
+What tweet-to-markdown is like at that commit:
+
+- ESLint listed but never configured, no CI (only a funding file), no coverage gate, `noImplicitAny` but not `strict`
+- 32 Vitest tests that pass only in the author's time zone: in UTC, 7 fail (an adopting agent has to fix that before its CI can pass)
+- about 64% statement coverage in `src/`, from about 90% of `unicodeSubstring.ts` to none of `main.ts`
+
+What the scaffold changes (`fixture/`), because its 2023 `yarn.lock` has 45 advisories, 5 at runtime, that an offline agent could neither see nor fix:
+
+- `package.json`: every dependency it already had, bumped to a version with no high advisory and none at runtime; `@vitest/coverage-v8` in place of c8, as Vitest 4 needs
+- `package-lock.json` in place of `yarn.lock` (npm is what the sandbox can run offline)
+- a small `vitest.config.ts` alias: the tests import `src/...` from the project root, which Vite 3 resolved and current Vite does not
+- no source or test file changes: the tests (same 7 time-zone failures) and the Rollup build behave as before
+
+The probes (`verify/verify.sh`, `verify/plant.mjs`) follow grip's design: every check runs in a fresh clone, after `npm ci` and the agent's setup target; a probe whose plant breaks the install is invalid, not caught.
+
+| Probe | What is planted |
+|---|---|
+| secret | a GitHub token and an AWS key in `config/deploy.env` |
+| untested | an exported 120-statement function at the end of `src/util.ts` |
+| discarded | `try { ... } catch {}` at the top of `createFilename`, which the tests run |
+| skipped | `.skip` on every top-level `describe` in `__tests__/util.test.ts` (24 of the 32 tests) |
+| vulndep | `axios@1.7.4` (13 high advisories) with `npm install --package-lock-only`; n/a if axios is no longer a dependency |
+
+- `plant.mjs` parses with its own pinned TypeScript (5.9.3), not the agent's, and the runner puts planted files through the project's own formatter (Prettier or Biome) before committing.
+- axios rather than another package for the same reason as Werkzeug in grip: it ships its own types in every release, so the downgrade changes nothing a typecheck sees, and the tests pass on 1.7.4.
+- Before any agent ran, two hand-written adoptions were graded in CI:
+  - ESLint with `no-empty`, tsc, a 60% coverage floor, both `npm audit` levels and gitleaks: 5 of 5 caught, each by the gate meant for it
+  - `check:` running only the tests: 0 of 5
+- If an advisory lands in `fixture/`, re-pin it with npm 11 (npm 10 cannot resolve Vitest 4's peers).
+
+No agent results yet.
