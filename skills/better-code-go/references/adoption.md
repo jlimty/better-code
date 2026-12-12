@@ -63,6 +63,19 @@ After the `Gates:` list, add an `Adoption:` list:
     new-from-rev: 3f2a9c1e
   ```
 
+- **Linting for another platform.** `GOOS=windows go tool -modfile=tools/golangci-lint/go.mod golangci-lint run ./...` builds the linter itself for Windows, which a Linux or macOS host cannot run. Build the pinned linter for the host (naming `GOHOSTOS`/`GOHOSTARCH` explicitly also overrides any `go env -w GOOS=...`), then give the target only to the analysis. Keep `make lint` for the host as the required gate and run this from a single recipe or script:
+
+  ```sh
+  set -eu
+  bin=$(mktemp -d)
+  trap 'rm -rf "$bin"' EXIT
+  trap 'exit 1' HUP INT TERM
+  GOOS=$(go env GOHOSTOS) GOARCH=$(go env GOHOSTARCH) \
+    go build -modfile=tools/golangci-lint/go.mod -o "$bin/golangci-lint" \
+    github.com/golangci/golangci-lint/v2/cmd/golangci-lint
+  GOOS="${LINT_GOOS:-windows}" GOARCH="${LINT_GOARCH:-amd64}" "$bin/golangci-lint" run ./...
+  ```
+
 - **Old secrets in history.** `gitleaks git --redact -v` prints a `Fingerprint:` line for each finding (`<commit>:<file>:<rule>:<line>`). Put each accepted fingerprint on its own line in `.gitleaksignore` at the repository root, under a `#` comment; `gitleaks git` reads that file by itself.
 - **Coverage starting points** go in the Makefile where the defaults would, with the default bars in a comment:
 
