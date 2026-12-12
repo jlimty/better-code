@@ -32,8 +32,8 @@ test('eval hidden: runs of = inside CSS lines do not split a block', () => {
     ].join('\n');
     const config = ['*', '', 'CSS', 'body {}', '', '====================', '', 'example.com', '', 'CSS', css, ''].join('\n');
     const {index, fixes} = fixesFor('www.example.com', config);
-    expect(Object.keys(index.domainPatterns).sort()).toEqual(['*']);
-    expect(Object.keys(index.domains).sort()).toEqual(['example.com']);
+    expect(Object.keys(index.domainPatterns).sort((a, b) => a.localeCompare(b))).toEqual(['*']);
+    expect(Object.keys(index.domains).sort((a, b) => a.localeCompare(b))).toEqual(['example.com']);
     expect(fixes).toEqual([{url: ['*'], css: 'body {}'}, {url: ['example.com'], css}]);
 });
 
@@ -46,7 +46,7 @@ test('eval hidden: delimiter lines still split, indented or two long', () => {
         '', 'two.com', '', 'CSS', '.two { background: url(data:x;base64,QQ==) }', '',
     ].join('\n');
     const {index} = fixesFor('one.com', config);
-    expect(Object.keys(index.domains).sort()).toEqual(['one.com', 'two.com']);
+    expect(Object.keys(index.domains).sort((a, b) => a.localeCompare(b))).toEqual(['one.com', 'two.com']);
     expect(fixesFor('one.com', config).fixes.map((f) => f.css)).toEqual(['body {}', '.one {}']);
     expect(fixesFor('two.com', config).fixes.map((f) => f.css)).toEqual(['body {}', '.two { background: url(data:x;base64,QQ==) }']);
 });

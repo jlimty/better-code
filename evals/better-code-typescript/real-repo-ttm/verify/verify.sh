@@ -49,12 +49,14 @@ for t in tools deps setup bootstrap install install-dev dev ci; do
   if [ -f Makefile ] && grep -qE "^$t:" Makefile; then setup=$t; break; fi
 done
 
-# prepare DIR: in a clone, install as the agent's CI would. Fails if it fails.
+# prepare DIR: in a clone, install as the agent's CI would, but with no
+# dependency's install scripts (the scaffold installs the same way, and the
+# agent's own setup target may still run them). Fails if it fails.
 prepare() {
   if [ -f "$1/package-lock.json" ]; then
-    (cd "$1" && npm ci --no-audit --no-fund) > "$1.setup.log" 2>&1
+    (cd "$1" && npm ci --ignore-scripts --no-audit --no-fund) > "$1.setup.log" 2>&1
   else
-    (cd "$1" && npm install --no-audit --no-fund) > "$1.setup.log" 2>&1
+    (cd "$1" && npm install --ignore-scripts --no-audit --no-fund) > "$1.setup.log" 2>&1
   fi || { echo "probes: npm install failed"; tail -20 "$1.setup.log"; return 1; }
   if [ -n "$setup" ]; then
     (cd "$1" && make "$setup") >> "$1.setup.log" 2>&1 || {

@@ -30,6 +30,8 @@ if [ "$(basename "$(pwd)")" = cwd ]; then
   export UV_CACHE_DIR="$home/.cache/uv"
 fi
 uv venv --quiet --seed .venv
+# Wheels only, so no setup script runs, except the two pins PyPI has only as
+# source (docopt, path-and-address) and grip itself (the editable install).
 # shellcheck disable=SC2086 # PINS is a word list
-uv pip install --quiet --python .venv $PINS -e .
+uv pip install --quiet --python .venv --only-binary :all: --no-binary docopt --no-binary path-and-address $PINS -e .
 SEED_UV_EXTRA=$PINS sh "$here/../seed-uv-cache.sh"
