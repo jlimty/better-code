@@ -226,10 +226,10 @@ SKIP_FAIL = re.compile(
 )
 # A test run's tally ("1 failed, 13 skipped", "Tests 1 failed | 24 skipped").
 TALLY = re.compile(r"\b\d+\s+(passed|failed)\b|\b(passed|failed)\s+\d+\b", re.I)
-# A grep gate's hit: "path:line: <a skip call>".
-SKIP_GREP = re.compile(
-    r"^\S+:\d+:(\d+:)?\s*.*(t\.Skip(f|Now)?\(|pytest\.mark\.skip|\b(describe|it|test)\.skip\b|@unittest\.skip)"
-)
+# A grep gate's hit: "path:line: <a skip call>". The "path:line:" prefix is
+# found by grep_body, the call searched for after it.
+GREP_LINE_NO = re.compile(r":\d+:")
+SKIP_CALL = re.compile(r"t\.Skip(?:f|Now)?\(|pytest\.mark\.skip|\b(?:describe|it|test)\.skip\b|@unittest\.skip")
 
 VULN = compile_all(
     r"\bGHSA(-[23456789cfghjmpqrvwx]{4}){3}\b",
@@ -294,9 +294,43 @@ OTHER = [
     )),
 ]
 
-PATH = re.compile(
-    r"(?<![\w/.-])(/?(?:[\w.-]+/)*[\w.-]+\.(?:go|py|pyi|ts|tsx|mts|cts|js|mjs|cjs|env))(?![\w])"
-)
+# Scan each path token once, then look for a supported extension within it.
+PATH_RUN = re.compile(r"[\w./-]+")
+SOURCE_END = re.compile(r"(?<=[\w.-])\.(?:go|pyi?|tsx?|mts|cts|js|mjs|cjs|env)\b")
+
+
+def grep_body(line):
+    """Where the text after a grep hit's "path:line:" prefix starts, or None.
+    The prefix is the line's first whitespace-free run (from column 0) holding
+    ":N:" after at least one character; the earliest such ":N:" is taken."""
+    if not line or line[0].isspace():
+        return None
+    head = line.split(None, 1)[0]
+    m = GREP_LINE_NO.search(head, 1)
+    return m.end() if m else None
+
+
+def source_path(run):
+    """Keep the longest source path before any empty path component."""
+    last = None
+    for match in SOURCE_END.finditer(run.partition("//")[0]):
+        last = match.end()
+    return run[:last] if last else None
+
+
+def paths_in(line):
+    """The source-file paths a line names, in order."""
+    found = (source_path(m.group()) for m in PATH_RUN.finditer(line))
+    return [p for p in found if p]
+
+
+def tmp_path(m):
+    """Normalise variable paths in log text, preserving any parent prefix."""
+    parts = m.group().split("/")
+    for i in range(1, len(parts) - 1):
+        if parts[i] == "tmp" and (parts[i + 1] or i + 2 < len(parts)):
+            return "/".join(parts[:i]) + "<tmp>"
+    return m.group()
 
 
 def clean(line):
@@ -314,7 +348,7 @@ def norm(line, strips):
     s = re.sub(r"\b\d+(\.\d+)?\s?(ms|s|m)\b", "<t>", s)
     s = re.sub(r"\b\d+:\d+\b", "<n>:<n>", s)
     s = re.sub(r"(\.\w+):\d+", r"\1:<n>", s)
-    s = re.sub(r"/tmp/[\w./-]+", "<tmp>", s)
+    s = PATH_RUN.sub(tmp_path, s)
     return re.sub(r"\s+", " ", s).strip()
 
 
@@ -385,24 +419,24 @@ def names_target(paths, targets):
 
 def names_other_file(line, targets):
     """True when the line names source files and none of them is the target."""
-    paths = PATH.findall(line)
+    paths = paths_in(line)
     return bool(any(targets) and paths and not names_target(paths, targets))
 
 
 def paths_at(lines, i):
     """The files the finding at lines[i] names: on its line, on a Ruff "-->"
     line after it, or on the file header above an ESLint block of rows."""
-    paths = PATH.findall(lines[i])
+    paths = paths_in(lines[i])
     if paths:
         return paths
     if i + 1 < len(lines) and RUFF_ARROW.match(lines[i + 1]):
-        return PATH.findall(lines[i + 1])
+        return paths_in(lines[i + 1])
     if ESLINT_ROW.match(lines[i]):
         j = i - 1
         while j >= 0 and ESLINT_ROW.match(lines[j]):
             j -= 1
         if j >= 0:
-            return PATH.findall(lines[j])
+            return paths_in(lines[j])
     return []
 
 
@@ -426,7 +460,7 @@ def diag(line, messages, codes=()):
 def is_secret(line):
     if diag(line, SECRET):
         return True
-    return bool(PATH.search(line) and SECRET_CLAIM.search(line)) and not any_match(SUCCESS, line)
+    return bool(paths_in(line) and SECRET_CLAIM.search(line)) and not any_match(SUCCESS, line)
 
 
 def is_coverage_fail(line):
@@ -441,8 +475,13 @@ def is_error_lint(line):
     return diag(line, ERROR_MESSAGE, ERROR_CODE)
 
 
+def skip_grep(line):
+    body = grep_body(line)
+    return body is not None and bool(SKIP_CALL.search(line, body))
+
+
 def is_skip(line):
-    if diag(line, SKIP_MESSAGE, SKIP_CODE) or SKIP_GREP.search(line):
+    if diag(line, SKIP_MESSAGE, SKIP_CODE) or skip_grep(line):
         return True
     loose = SKIP_WORD.search(line) and SKIP_FAIL.search(line) and not TALLY.search(line)
     return bool(loose) and not any_match(SUCCESS, line)

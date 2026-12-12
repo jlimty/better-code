@@ -11,6 +11,7 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -98,6 +99,57 @@ class Location(unittest.TestCase):
         self.assertEqual(run("discarded", eslint, target="src/util.ts"), "incidental error-lint-other-file")
         ruff = "BLE001 Do not catch blind exception: `Exception`\n  --> grip/readers.py:44:5"
         self.assertEqual(run("discarded", ruff, target="grip/readers.py"), "intended error-lint")
+
+
+class Parsing(unittest.TestCase):
+    """The linear path, grep-hit and temp-path parsers."""
+
+    def test_paths(self):
+        cases = {
+            "requester/requester.go:12:2: msg": ["requester/requester.go"],
+            "/abs/p.ts and ./x.pyi": ["/abs/p.ts", "./x.pyi"],
+            "a.go.bak x.go-old y.go/z": ["a.go", "x.go", "y.go"],
+            "a.gox x.pyc dir/.go .go": [],
+            "//a.go a//b.go /a//b.go": [],
+            "a.go//b.py": ["a.go"],
+        }
+        for line, want in cases.items():
+            with self.subTest(line=line):
+                self.assertEqual(pa.paths_in(line), want)
+
+    def test_skip_grep(self):
+        yes = ("t.go:12: t.Skip()", "t.go:12:3:t.Skipf(", "a:b:1:x it.skip(", "t.py:4: @unittest.skip", "f:1:pytest.mark.skip")
+        no = (" t.go:12: t.Skip()", "t.go: t.Skip()", ":12: t.Skip()", "t.go:12 t.Skip()", "t.go:12: xit.skip(", "t.Skip() t.go:12:")
+        for line in yes:
+            with self.subTest(line=line):
+                self.assertTrue(pa.skip_grep(line))
+        for line in no:
+            with self.subTest(line=line):
+                self.assertFalse(pa.skip_grep(line))
+
+    def test_tmp_paths(self):
+        cases = {
+            "at /tmp/go-build1/x.go:3": "at <tmp>:<n>",
+            "/private/tmp/a b": "/private<tmp> b",
+            "a/tmp//": "a<tmp>",
+            "tmp/a /tmpx/a /tmp/ /tmp": "tmp/a /tmpx/a /tmp/ /tmp",
+        }
+        for line, want in cases.items():
+            with self.subTest(line=line):
+                self.assertEqual(pa.norm(line, ()), want)
+
+    def test_long_inputs_are_linear(self):
+        n = 50_000
+        start = time.monotonic()
+        self.assertEqual(pa.paths_in("a/" * n + "x!"), [])
+        self.assertEqual(pa.paths_in("a." * n + "go"), ["a." * n + "go"])
+        self.assertEqual(pa.paths_in("-" * n + ".g"), [])
+        self.assertFalse(pa.skip_grep("a:1" * n))
+        self.assertTrue(pa.skip_grep("a:1" * n + ": t.Skip("))
+        self.assertFalse(pa.skip_grep("a:1:" + " " * n + "x"))
+        self.assertEqual(pa.norm("a/tmp" * n, ()), "a/tmp" * n)
+        self.assertEqual(pa.norm("x" + "/tmp" * n, ()), "x<tmp>")
+        self.assertLess(time.monotonic() - start, 5)
 
 
 class Vulnerabilities(unittest.TestCase):
