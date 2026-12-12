@@ -247,7 +247,7 @@ Secret scanning accounts for the entire difference. All baselines already includ
 
 - [The verifier](../../evals/better-code-typescript/real-repo-ttm/verify/verify.sh) uses a fresh clone, `npm ci` and the agent's setup target if present. `plant.mjs` uses its own TypeScript 5.9.3 and finds `createFilename` even after a move. The runner formats planted files with the project's Prettier or Biome when available.
 - Axios ships types and the tests pass on 1.7.4. This keeps a type error from masking the audit result.
-- All runs with the skill checked `npm audit signatures`. A transient `EMISSINGSIGNATUREKEY` for `@rollup/plugin-json` failed step 0 once. The same output passed before and after. Check the registry and retry if this recurs.
+- All runs with the skill checked `npm audit signatures`. A transient `EMISSINGSIGNATUREKEY` for `@rollup/plugin-json` failed step 0 once. The same output passed before and after. The skill's `scripts/audit-signatures.sh` now retries that one error once with an empty npm cache, and a second failure still blocks. Runs from before that change do not have the script.
 
 ### Maintain the fixture
 

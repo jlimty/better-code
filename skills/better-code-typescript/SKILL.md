@@ -72,7 +72,7 @@ On top of your formatter check, `tsc --noEmit` with `strict`, and Vitest with a 
 - **Test values for secret settings** must not look like real secrets. gitleaks flags a key-like name (`API_KEY`, `token`, `secret`) set to a long random-looking literal, such as 16 mixed hex digits, in tests as well, so `secrets` fails in CI even where you could not run it. Use a low-entropy value such as `"kkkkkkkkkkkkkkkk"`, and do not allowlist test files: a real key pasted into a test must still fail.
 <!-- /shared:secrets-fixtures -->
 - **`rules`**: every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks under a prefix it uses. Use `templates/rule-coverage.sh`, run through `scripts/rules.sh` (`templates/rules.sh`), which reads the test names from `vitest list --json`. `vitest list` leaves out `it.skip` and `it.todo` tests, so they do not count.
-- **`audit`**: `npm audit` over production dependencies at `moderate`, over the whole tree at `high`, and `npm audit signatures`. It is blocking.
+- **`audit`**: `npm audit` over production dependencies at `moderate`, over the whole tree at `high`, and `npm audit signatures` through `scripts/audit-signatures.sh` (`templates/audit-signatures.sh`). The script retries `EMISSINGSIGNATUREKEY` once, with an empty npm cache, and never retries any other failure. It is blocking.
 - **Coverage gate with critical modules**: a total minimum in `vitest.config.ts`, plus a higher bar for the modules where a bug costs most (billing, auth, scheduling rules), each measured from that module's own tests only. Use `templates/coverage-critical.mjs`. Keep each critical rule in a small module of its own: a module that mixes rooms and bookings can only be measured by both sets of tests.
 - **`test:race`**, when requests can write shared state at the same time (a database, a file, an in-memory store): the concurrency tests 20 times in a row, against the store the project really uses (the production database engine, or the real file or in-memory store with truly concurrent callers), inside `check` and as its own CI job. A tool with no concurrent writers leaves the gate out and says so in `AGENTS.md`. A race or deadlock that fails one run in five passes a single run, and an in-process stand-in (PGlite, an in-memory database, a mock) cannot race at all.
 - **`mutation`** (not in `check`; report-only in CI): StrykerJS over the critical modules that hold logic (comparisons, arithmetic, boundaries), with `scripts/mutation-report.mjs`. A run that tests zero mutants is a failure, not a score.
@@ -101,6 +101,7 @@ Snippets for the jobs, the report-only mutation job and deploy gating: [referenc
 | `docs/ai-review-log.md` | `templates/ai-review-log.md` |
 | `docs/adr/0001-<first decision>.md` | `templates/adr.md` (a good first ADR: TypeScript 6.0 for type-aware lint, the database choice, or how a concurrency rule is enforced) |
 | `eslint.config.mjs` | `templates/eslint.config.mjs` |
+| `scripts/audit-signatures.sh` | `templates/audit-signatures.sh` |
 | `scripts/coverage-critical.mjs` | `templates/coverage-critical.mjs` |
 | `scripts/mutation-report.mjs` | `templates/mutation-report.mjs` |
 | `scripts/secrets.sh` | `templates/secrets.sh` |

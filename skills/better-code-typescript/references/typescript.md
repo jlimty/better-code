@@ -82,7 +82,7 @@ curl -fsSI -H "Authorization: Bearer $tok" \
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage && node scripts/coverage-critical.mjs",
     "test:race": "i=1; while [ $i -le 20 ]; do vitest run --coverage.enabled=false test/concurrency.test.ts || { echo \"test:race: failed on run $i\" >&2; exit 1; }; i=$((i + 1)); done",
-    "audit": "npm audit --omit=dev --audit-level=moderate && npm audit --audit-level=high && npm audit signatures",
+    "audit": "npm audit --omit=dev --audit-level=moderate && npm audit --audit-level=high && sh scripts/audit-signatures.sh",
     "secrets": "sh scripts/secrets.sh",
     "rules": "sh scripts/rules.sh",
     "mutation": "rm -rf reports/mutation && stryker run && node scripts/mutation-report.mjs"
@@ -91,6 +91,8 @@ curl -fsSI -H "Authorization: Bearer $tok" \
 ```
 
 `format:check` is whatever formatter the project uses (`prettier --check .`, `biome format .`). The audit is split on purpose. Production dependencies fail at `moderate`. The whole tree, including build and test tools that run in CI with the repository checked out, fails at `high`: Stryker's own dependency tree carries moderate advisories with no fix available, so `moderate` over the whole tree would fail on a fresh install. Record any `--omit` or level change in the review log.
+
+`scripts/audit-signatures.sh` (`templates/audit-signatures.sh`) runs `npm audit signatures`. When npm stops with `EMISSINGSIGNATUREKEY` (no public key for a package's signature or attestations, e.g. `@rollup/plugin-json@6.2.0 has attestations but no corresponding public key(s) can be found`, which names no key id), the script retries once against the same registry with an empty npm cache, and npm reruns the full audit. A fresh local cache cannot fix incomplete registry metadata ([npm/cli#10300](https://github.com/npm/cli/issues/10300)), so a second failure fails the gate. Other failures are never retried: an invalid or missing signature, an expired key or a network error fails at once. Do not replace the script with `|| true`, a retry loop or a skip.
 
 Leave `test:race` out of `check`, CI and the required checks when nothing can write shared state at the same time (see SKILL.md); it counts its runs in the shell, not with `seq`, because a `for` over a missing `seq` runs nothing and passes. Add `rules` to the `check` script. `scripts/rules.sh` (`templates/rules.sh`) is a script file and not an inline npm script because the listing's exit status must survive: an npm script runs under `sh`, and a pipe loses the left side's status. Why each detail is there:
 

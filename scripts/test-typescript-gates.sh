@@ -1,7 +1,7 @@
 #!/bin/sh
-# Tests for skills/better-code-typescript/templates/rules.sh and secrets.sh.
-# Each case runs the shipped wrapper in a fresh directory and prints PASS or
-# FAIL; exits 1 if any case failed.
+# Tests for skills/better-code-typescript/templates/rules.sh, secrets.sh and
+# audit-signatures.sh. Each case runs the shipped wrapper in a fresh directory
+# and prints PASS or FAIL; exits 1 if any case failed.
 #
 #   - rules.sh runs with a Vitest double at node_modules/.bin/vitest that
 #     prints noise to stdout, writes $VITEST_JSON (printf format) to the
@@ -10,6 +10,10 @@
 #   - secrets.sh runs in a disposable Git repository (and a linked worktree of
 #     it) with a `docker` double on PATH that records each call and fails the
 #     scan named in $DOCKER_FAIL (git or dir). No real credentials are used.
+#   - audit-signatures.sh runs with an `npm` double on PATH that records each
+#     call and prints npm's output for a verified run, a missing key
+#     (EMISSINGSIGNATUREKEY), an invalid signature, an expired key or a
+#     network error, in the order given. No registry is contacted.
 # Needs node and git; a missing one fails. Run from anywhere:
 #   sh scripts/test-typescript-gates.sh
 set -eu
@@ -187,6 +191,142 @@ printf 'FROM %s\n' "$IMAGE" > "$d/tools/gitleaks/Dockerfile"
 secrets "$d" GIT_CEILING_DIRECTORIES="$work"
 expect secrets_not_a_repo 1 'secrets: not a git repository'
 [ -z "$log" ] || fail secrets_not_a_repo_runs_nothing "docker calls: $log"
+
+# --- audit-signatures.sh ---
+
+# An npm double on PATH: each call records its arguments in $NPM_LOG (with
+# "fresh-cache" when it was given a --cache folder that is empty or absent),
+# then acts as the next word of $NPM_RUNS: pass, missing (npm 10's
+# EMISSINGSIGNATUREKEY for a registry signature), attest (npm 10.9.9's for
+# attestations, as seen on a hosted runner), missing9 (npm 9's), invalid,
+# expired or offline.
+# The error lines follow npm's own output (lib/utils/display.js and pacote's
+# registry.js in npm 10.9).
+mkdir -p "$work/npm-bin"
+cat > "$work/npm-bin/npm" <<'SH'
+#!/bin/sh
+[ "$1 $2" = "audit signatures" ] || { echo "npm double: expected audit signatures, got $*" >&2; exit 97; }
+n=$(($(wc -l < "$NPM_LOG") + 1))
+note=
+if [ "${3:-}" = --cache ]; then
+  [ -n "$(ls -A "$4" 2> /dev/null)" ] || note=" fresh-cache"
+fi
+printf '%s%s\n' "$*" "$note" >> "$NPM_LOG"
+run=$(printf '%s\n' $NPM_RUNS | sed -n "${n}p")
+key='SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U'
+case $run in
+  pass)
+    echo "audited 412 packages in 3s"
+    echo "412 packages have verified registry signatures" ;;
+  missing|missing9)
+    p='npm error'; [ "$run" = missing ] || p='npm ERR!'
+    echo "$p code EMISSINGSIGNATUREKEY" >&2
+    echo "$p @rollup/plugin-json@6.2.0 has a registry signature with keyid: $key but no corresponding public key can be found" >&2
+    exit 1 ;;
+  attest)
+    echo "npm error code EMISSINGSIGNATUREKEY" >&2
+    echo "npm error @rollup/plugin-json@6.2.0 has attestations but no corresponding public key(s) can be found" >&2
+    exit 1 ;;
+  invalid)
+    echo "audited 412 packages in 3s"
+    echo "1 package has an invalid registry signature:"
+    echo "left-pad@1.3.0 (https://registry.npmjs.org/)"
+    exit 1 ;;
+  expired)
+    echo "npm error code EEXPIREDSIGNATUREKEY" >&2
+    echo "npm error left-pad@1.3.0 has a registry signature with keyid: $key but the corresponding public key has expired 2025-01-29T00:00:00.000Z" >&2
+    exit 1 ;;
+  offline)
+    echo "npm error code ENOTFOUND" >&2
+    echo "npm error EMISSINGSIGNATUREKEY is not this error" >&2
+    exit 7 ;;
+  *) echo "npm double: no run $n in '$NPM_RUNS'" >&2; exit 98 ;;
+esac
+SH
+chmod +x "$work/npm-bin/npm"
+
+# signatures NAME RUNS...: runs audit-signatures.sh in a fresh project with the
+# npm double acting out RUNS; sets $status, $out and $log (the npm calls).
+signatures() {
+  d=$work/sig-$1
+  shift
+  mkdir -p "$d/scripts"
+  cp "$T/audit-signatures.sh" "$d/scripts/audit-signatures.sh"
+  : > "$work/npm.log"
+  status=0
+  out=$(cd "$d" && env PATH="$work/npm-bin:$PATH" NPM_LOG="$work/npm.log" NPM_RUNS="$*" sh scripts/audit-signatures.sh 2>&1) || status=$?
+  log=$(cat "$work/npm.log")
+}
+
+# calls CASE N: the npm double ran exactly N times.
+calls() {
+  got=$(printf '%s\n' "$log" | grep -c . || true)
+  if [ "$got" -eq "$2" ]; then pass "$1"; else fail "$1" "npm ran $got times, want $2: $log"; fi
+}
+
+signatures verified pass
+expect signatures_verified 0 '412 packages have verified registry signatures'
+calls signatures_verified_runs_once 1
+
+signatures invalid invalid
+expect signatures_invalid_fails 1 'invalid registry signature' 'left-pad@1.3.0'
+calls signatures_invalid_not_retried 1
+
+signatures expired expired
+expect signatures_expired_fails 1 'EEXPIREDSIGNATUREKEY'
+calls signatures_expired_not_retried 1
+
+# Other failures keep npm's exit status; the key code in a message line is not
+# npm's error code, so it starts no retry.
+signatures offline offline
+expect signatures_other_error_keeps_status 7 'ENOTFOUND'
+calls signatures_other_error_not_retried 1
+
+signatures missing_then_pass missing pass
+expect signatures_missing_key_retried 0 '@rollup/plugin-json@6.2.0 has a registry signature' \
+  'retrying once with an empty npm cache' '412 packages have verified registry signatures' \
+  'the retry (a full npm audit signatures) passed'
+calls signatures_missing_key_retried_once 2
+case $log in
+  "audit signatures"*"audit signatures --cache "*" fresh-cache") pass signatures_retry_uses_empty_cache ;;
+  *) fail signatures_retry_uses_empty_cache "npm calls: $log" ;;
+esac
+
+signatures attest_then_pass attest pass
+expect signatures_attestation_missing_key_retried 0 \
+  'npm error code EMISSINGSIGNATUREKEY' \
+  'npm error @rollup/plugin-json@6.2.0 has attestations but no corresponding public key(s) can be found' \
+  'retrying once with an empty npm cache' 'the retry (a full npm audit signatures) passed'
+calls signatures_attestation_missing_key_retried_once 2
+
+signatures attest_twice attest attest
+expect signatures_attestation_missing_key_twice_fails 1 \
+  'has attestations but no corresponding public key(s) can be found' 'failed twice' 'npm/cli#10300'
+calls signatures_attestation_missing_key_retried_only_once 2
+
+signatures missing_twice missing missing
+expect signatures_missing_key_twice_fails 1 'signature verification failed twice' 'The gate stays failed'
+calls signatures_missing_key_retried_only_once 2
+
+signatures missing_then_invalid missing invalid
+expect signatures_retry_invalid_fails 1 'invalid registry signature' 'failed twice'
+
+signatures npm9_missing missing9 pass
+expect signatures_npm9_missing_key_retried 0 'the retry (a full npm audit signatures) passed'
+calls signatures_npm9_missing_key_retried_once 2
+
+# Without npm the gate fails; a missing tool is not a pass.
+mkdir -p "$work/no-npm-bin"
+for t in mktemp rm cat grep; do ln -s "$(command -v "$t")" "$work/no-npm-bin/$t"; done
+status=0
+out=$(cd "$work/sig-verified" && PATH="$work/no-npm-bin" /bin/sh scripts/audit-signatures.sh 2>&1) || status=$?
+if [ "$status" -ne 0 ]; then pass signatures_missing_npm; else fail signatures_missing_npm "exit 0; output: $out"; fi
+
+# The reference audit script keeps both advisory audits ahead of the
+# signature check, which goes through the wrapper.
+ref=$root/skills/better-code-typescript/references/typescript.md
+want='"audit": "npm audit --omit=dev --audit-level=moderate && npm audit --audit-level=high && sh scripts/audit-signatures.sh"'
+if grep -qF "$want" "$ref"; then pass reference_audit_script; else fail reference_audit_script "$ref lacks $want"; fi
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"
