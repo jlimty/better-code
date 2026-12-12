@@ -1,44 +1,8 @@
 # better-code
 
-Agent skills for projects whose code is written by AI coding agents and reviewed by a human.
+Agent skills that set up quality gates for AI-written code. Each skill links numbered spec rules to tests, runs checks locally and in CI, and tells agents which lines to flag for human review.
 
-Agents already write idiomatic code and set up a reasonable repository. Each skill adds only what they leave out by default: the controls that make their work safe to review. Concretely:
-
-- numbered spec rules, each with a test named after it;
-- one check command (`make check`, or `npm run check` for TypeScript) that runs every gate: secrets, coverage, error-handling lint, supply chain and more;
-- CI that blocks deploys on those gates;
-- a handoff note at the end of every change that lists the high-risk lines for you to read.
-
-**Does it make a difference?** In a real Go project ([hey](https://github.com/rakyll/hey)), Claude Code (Opus 5.5) set up the gates eight times with the skill and eight times without. Five bad changes were then planted one at a time: a committed secret, untested code, a discarded error, skipped tests and a vulnerable dependency. The gates caught 34 of 40 with the skill and 16 of 39 without (one run had nothing to plant the vulnerable dependency into). A run cost about $2.45 with the skill and $1.20 without. In a real Python project ([grip](https://github.com/joeyespo/grip)), the same probes caught 15 of 15 with the skill and 7 of 15 without, and in a real TypeScript project ([tweet-to-markdown](https://github.com/kbravh/tweet-to-markdown)) 15 of 15 and 12 of 15, over three runs each. Details: [docs/evals/real-projects.md](docs/evals/real-projects.md).
-
-- **Works in many agents.** The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL.md` with `name` and `description`), so the same folder works in Claude Code, Codex and other agents that read skills. Nothing in a skill names one agent's tools.
-- **Sits beside what you already use.** Planning, test-first, review skills, the repository's own `AGENTS.md`: a skill is meant to sit beside them.
-- **Sets up controls, then stays out.** A skill sets up controls in a repository, and stays out of routine feature work and bug fixes.
-
-## Quick start
-
-1. Clone the repository once:
-
-   ```sh
-   git clone https://github.com/jlimty/better-code.git ~/GitHub/better-code
-   ```
-
-2. Link the skill you want into your agent's skills folder (folders for every agent are under [Install](#install)). The example uses Go; replace `go` with `python`, `typescript`, `rust` or `java`:
-
-   ```sh
-   mkdir -p ~/.claude/skills ~/.agents/skills
-   ln -s ~/GitHub/better-code/skills/better-code-go ~/.claude/skills/better-code-go
-   ln -s ~/GitHub/better-code/skills/better-code-go ~/.agents/skills/better-code-go
-   ```
-
-3. Start a project in that language, or, in a new or existing repository, ask the agent to set up or audit its gates (the checks its check command runs), CI or `AGENTS.md`. The skill loads on its own. To call it by name: `/better-code-go` in Claude Code, Copilot and Antigravity, `$better-code-go` in Codex.
-
-### What it needs
-
-- **Docker locally** for the Python, TypeScript, Rust and Java secrets gate (gitleaks runs in a pinned container). CI runners have it; without Docker the gate fails rather than skips.
-- **GitHub Actions** for the CI it writes, with Dependabot keeping tools current. A repository admin still has to set the branch ruleset that makes the checks required; the agent says so.
-- **Optional, by situation:** SonarQube or SonarCloud when an organisation and token exist; Semgrep and Trivy as report-only jobs.
-- **Solid today:** Go, Python and TypeScript. Rust and Java are experimental and have run only in Claude Code (see the table below).
+Use a skill to start a project, add checks to an existing one, or audit it without edits. A routine bug fix or feature does not load it: the agent follows the project's own `AGENTS.md`, and where the checks are missing, its final message names them and offers to add them.
 
 ## Skills
 
@@ -50,133 +14,25 @@ Agents already write idiomatic code and set up a reasonable repository. Each ski
 | [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | 🧪 | ❓ | ❓ | ❓ | ❓ | ❓ |
 | [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | 🧪 | ❓ | ❓ | ❓ | ❓ | ❓ |
 
-What the marks mean:
+✅ Graded · 🧪 Experimental · ⚠️ Tested but incomplete · ❓ Untested
 
-- ✅ **Graded**: with this agent's first model in [Models tested](#models-tested), passed all four [test steps](#how-a-skill-is-tested) and has regression evals that are rerun when the skill changes.
-- 🧪 **Experimental**: passed the first two test steps, checked by an agent rather than a reviewer fluent in the language.
-- ⚠️ **Tested, falls short**: tested in this agent, but it does not yet set up everything in [What every skill adds](#what-every-skill-adds) ("Models tested" below says which steps ran and what fell short).
-- ❓ **Untested**: should load (it uses the shared Agent Skills format), but nobody has run it in this agent yet.
+A ✅ applies to the first model listed for that agent under [Models tested](docs/results.md#models-tested), not to whatever the agent picks by default. In Codex it is `gpt-6.2-sol` at medium effort (`gpt-6.1-terra` falls short); in Copilot, `deepseek-flash` with your own key (`auto` falls short). Rust and Java have only run in Claude Code.
 
-An experimental skill tells the user so when it is applied. It becomes graded once a reviewer fluent in the language runs all four test steps (see [How a skill is tested](#how-a-skill-is-tested)).
-
-### Models tested
-
-These are the models behind the ✅ and ⚠️ results above. Each agent's ✅ holds for the first model listed for it, not for whatever model the agent picks by default.
-
-- **Copilot:** the ✅ is for `deepseek-flash` with your own key. Its `auto` setting falls short.
-- **Codex:** the ✅ is for `gpt-6.2-sol` at medium effort. `gpt-6.1-terra` falls short.
-
-A result holds for that model only; a new default model is a reason to rerun.
-
-| Agent | Model and effort | Result |
-|---|---|---|
-| Claude Code | Opus 5.5, medium | Passes |
-| | Sonnet 5.5, high | Passes in Go and Python; one miss in TypeScript¹ |
-| Codex | `gpt-6.2-sol`, medium | Passes |
-| | `gpt-6.1-terra`, high | Falls short |
-| Copilot | `deepseek-flash`, high (bring your own key) | Passes |
-| | `auto` (picked `mai-code-2-flash` every time) | Falls short¹ |
-| Antigravity | `gemini-4-neon-high` | Passes |
-| DeepSeek Harness | `deepseek-flash`, high | Passes |
-| Muse Code | `muse-wonder-1.0`, medium | Passes in TypeScript; falls short in Go and Python¹ |
-| | `muse-spark-1.3`, medium | Falls short (Go only)¹ |
-
-¹ Regression cases only (steps 3 and 4, plus CI setup), so steps 1 and 2 are still to do. Muse Code `muse-wonder-1.0` ran all four steps in TypeScript.
-
-**More detail:** which judge graded these results, brownfield results by agent, where each model fell short, and what each agent's sandbox allows are in [docs/results.md](docs/results.md).
-
-## What every skill adds
-
-Each skill sets up the same four parts, in its own language. The rest of this page calls them the contract:
-
-| Part | In short |
-|---|---|
-| [Rules in `AGENTS.md`](#rules-in-agentsmd) | Rules that make the agent produce something you can check |
-| [Gates in one check command](#gates-in-one-check-command) | `make check`, or `npm run check` for TypeScript |
-| [CI/CD](#cicd) | One job per gate, with deploys gated on every required check |
-| [Templates](#templates) | The scripts the gates need, the AI review log and an ADR |
-
-Each skill's `SKILL.md` and `references/` give the language specifics.
-
-### Rules in `AGENTS.md`
-
-`AGENTS.md` is the file most agents read for project instructions. Each rule makes the agent produce something you can check:
-
-| The agent must | What it produces | Where you see it |
-|---|---|---|
-| Give each behaviour rule an ID (`BOOK-1`) and write a test named after it | A spec of numbered rules, and tests carrying those IDs | `docs/spec.md` and the test files; the `rules` gate fails if a rule has no test |
-| Show a new gate failing on a deliberate mistake before trusting it | A record of what it broke, what it ran and what failed | The agent's final report (nothing is kept in the repo) |
-| Flag high-risk code (money, time, concurrency, SQL, auth, CI and deploy settings, new dependencies) | A list of files and line ranges for you to read line by line | The `High-risk:` part of the handoff note |
-| End every change with a handoff note | A two-part note: `High-risk:` and `Review log:` | The agent's final message, and the pull request description when there is one |
-| Log its own mistakes | One row per mistake: what went wrong, what caught it, the fix and the guardrail | `docs/ai-review-log.md` |
-| Record decisions whose reasoning must last | One file per decision: context, decision, consequences | `docs/adr/NNNN-title.md` |
-| Follow the language rules that lint cannot check | Code that follows them | Your review; the rules are listed in `AGENTS.md` |
-
-Claude Code reads `CLAUDE.md` instead of `AGENTS.md`. So a new repository also gets a `CLAUDE.md` containing only `@AGENTS.md`, which loads the same rules. An existing `CLAUDE.md` keeps its content and gains that line.
-
-### Gates in one check command
-
-A gate is one automated check that must pass. One command (`make check`, or `npm run check` for TypeScript) runs every gate:
-
-- every spec rule has a test named after it;
-- secrets scanning over git history and the working tree;
-- critical-module coverage, measured from each module's own tests;
-- lint rules against discarded errors;
-- a supply-chain check;
-- concurrency tests run repeatedly (or under Go's race detector) where the project has a concurrency rule.
-
-Mutation testing runs as a report, and a run that tested no mutants fails.
-
-### CI/CD
-
-- One job per gate, with named required checks.
-- Report-only jobs that never block.
-- Deploys gated on every required check.
-- Pinned tools, with Dependabot keeping them current.
-
-### Templates
-
-The scripts the gates need, the AI review log and an ADR.
-
-## When a skill applies
-
-You don't have to call a skill. Two things decide what it does, and the agent works both out.
-
-**1. Whether it loads.** The agent reads each skill's one-line description before it starts, and loads the skill when the task matches it. That means:
-
-- starting a project in the skill's language; or
-- being asked to set up or audit its gates, CI, `AGENTS.md` or review controls.
-
-A routine bug fix or feature does not load it. You can also ask for a skill by name (see [Install](#install)).
-
-**2. How much applies.** Once loaded, the Scope table at the top of each `SKILL.md` picks one row. It goes by what you asked for and by what the repository already has:
-
-| You ask for | The repository | What the agent does |
-|---|---|---|
-| The controls (gates, `AGENTS.md`, review) | is new or empty | Builds the whole contract |
-| The controls | already has code | Adopts the contract into it: reads `references/adoption.md` first, then adds to the existing check command, CI and instruction files instead of placing new ones beside them |
-| One part (CI, one gate, `AGENTS.md`) | either | That part only, built on what is there |
-| An audit of the controls | either | A report of each item as present, missing or weaker, and no changes |
-| A bug fix or feature | has the contract | Follows the repository's own `AGENTS.md`; the skill adds nothing |
-| A bug fix or feature | lacks the contract | Does the task and adds nothing; its final message names the missing controls and offers to add them |
-
-So the agent never adopts the contract on its own initiative because it noticed missing gates: your request has to ask for controls. You don't have to say the repository is an existing one, though. The agent sees that from the code.
-
-### In an existing repository
-
-Each gate starts from what the repository is today and only tightens from there:
-
-- coverage bars start at today's coverage;
-- a secret already in history is reported for you to rotate, and accepted only by its own fingerprint, so a new one still fails;
-- existing jobs, files and stricter settings are kept.
-
-The adoption guide in each skill's `references/adoption.md` covers this gate by gate.
-
-Go's eval cases for existing repositories, `existing-repo` and `adopt-existing`, check the two existing-code rows: the skill stays out of a bug fix, and is adopted when asked (see [When to run the brownfield cases](docs/contributing.md#when-to-run-the-brownfield-cases)). On real bugs in Go, Python and TypeScript projects, the skill loaded in none of the 15 bug-fix runs that had it, and all 30 runs, with and without it, fixed their bug ([details](docs/evals/real-projects.md)).
+In [three open-source projects](docs/evals/real-projects.md) (Go, Python, TypeScript), an agent set up checks with and without the skill. Then five bad changes were planted one at a time: a committed secret, untested code, a discarded error, skipped tests and a vulnerable dependency. The checks caught 64 of 70 with the skill and 35 of 69 without; the secret was caught in every run with the skill and in 3 of the 11 runs without it whose own check passed.
 
 ## Install
 
-Clone the repository once, then link each skill you want into the skills folder your agent reads, as in [Quick start](#quick-start). A link means edits here take effect everywhere. Copying the folder works too.
+Clone once. For a personal install, link the whole skill folder so updates to your clone take effect. This example installs Go for Codex. Change `skill` and `dest` for your language and agent.
+
+```sh
+git clone https://github.com/jlimty/better-code.git ~/GitHub/better-code
+skill=better-code-go
+dest=~/.agents/skills
+mkdir -p "$dest"
+ln -s ~/GitHub/better-code/skills/"$skill" "$dest/$skill"
+```
+
+For a shared install, copy the whole skill folder into the project skills folder and commit it. A link to your personal clone breaks for teammates and CI.
 
 ### Skills folder by agent
 
@@ -191,39 +47,104 @@ Clone the repository once, then link each skill you want into the skills folder 
 | DeepSeek Harness | `~/.dsh/skills/` or `~/.agents/skills/` | `.dsh/skills/` or `.agents/skills/` |
 | Muse Code | `~/.agents/skills/` (it also reads `~/.claude/skills/` and `~/.codex/skills/`) | `.agents/skills/`, once the workspace is trusted |
 
-- `.agents/skills/` in a project is read by every tool above except Claude Code and VS Code. So one project folder plus a `.claude/skills/` link covers most teams.
-- These paths come from each tool's documentation in December 2026. For a tool not listed (Cursor, for one), check its documentation for the folder it reads.
+## Before you run it
 
-### Link a skill
+Commit or stash your work and start a branch in **your project**. Setup edits the working tree and can commit changes in steps. Allow about 8–14 minutes based on the [real-project runs](docs/evals/real-projects.md).
 
-Link each skill you want with `ln -s`, as in [Quick start](#quick-start). A skill folder holds only `SKILL.md`, `references/` and `templates/`; the eval cases are kept outside it.
+| You need | When |
+|---|---|
+| Go, Python with uv, Node.js with npm, Rust with Cargo, or a JDK | Choose the toolchain for your project. Java's Maven wrapper downloads Maven. |
+| Network access | Setup fetches packages and tools from registries. Go builds gitleaks from the Go module proxy. Other skills pull pinned images from `ghcr.io`. |
+| Docker | Python, TypeScript, Rust and Java run gitleaks in Docker. Java also runs OSV-Scanner there. |
+| A test database | For concurrency tests against a database server. Set Python's `TEST_DATABASE_URL` to a database whose name ends in `_test`. TypeScript and Rust use `DATABASE_URL`. CI can start a database service. |
+| CI and a repository admin | New projects use GitHub Actions and Dependabot. An admin must require the checks before they can block merges. |
 
-### Use it
+Missing Docker or a required database makes the affected checks fail locally. Keep them in the check command and verify them in CI.
 
-An agent loads a skill when the task matches its description: starting a project in that language, or being asked to set up its gates, CI or `AGENTS.md`.
+## Run the skill
 
-- **By name:** `/better-code-go` in Claude Code, Copilot and Antigravity, `$better-code-go` in Codex.
-- **In a tool that reads `AGENTS.md` but not skills:** point it at the file: "read `~/GitHub/better-code/skills/better-code-go/SKILL.md` and apply it".
+Open your agent in your project folder. Pick the request that fits.
 
-## How a skill is tested
+| Goal | Example prompt |
+|---|---|
+| Audit without edits | “Audit this Go repository against better-code-go. List what's present, missing or weaker, with file and line references. Change nothing.” |
+| New project | “Create a Go room-booking service with better-code-go, including tests, quality gates and CI.” |
+| Existing project | “Use better-code-go to add quality gates, CI and review instructions to this repository.” |
+| One part only | “Use better-code-go to add only the secrets gate to our existing checks.” |
 
-A skill is built test-first, in four steps:
+Agents can load the skill from the request. To invoke it directly, use `/better-code-go` in Claude Code, Copilot or Antigravity, or `$better-code-go` in Codex. If your agent can't load skills, ask it to read and apply `~/GitHub/better-code/skills/better-code-go/SKILL.md`.
 
-| Step | What runs | What must hold |
-|---|---|---|
-| 1. Baseline, no skill | Fresh agents in empty folders set up a repository and write a small service: an explicit "set up a repository and write a room-booking API with no overlapping bookings" prompt, and a plain "build a to-do list API" prompt | The gaps and mistakes in their output decide what the skill contains |
-| 2. Skill, explicit prompt | The same booking prompt with the skill available | Every gap from step 1 must close and the check command must pass |
-| 3. Skill, plain prompt | The skill with no pointer in `CLAUDE.md` | The skill loads from its description alone |
-| 4. Feature work in the generated repository | A later agent adds features | It writes rules before code, names tests after rules, flags high-risk lines and logs its own mistakes. Removing a guard makes a test fail |
+## What every skill adds
 
-Experimental skills run steps 1 and 2.
+| Full setup | What changes |
+|---|---|
+| Project instructions | `AGENTS.md` defines the review rules. `CLAUDE.md` imports them with `@AGENTS.md`. |
+| Spec and tests | Each rule in `docs/spec.md` gets an ID such as `BOOK-3`. At least one test must carry that ID in its own name, such as `test_book3_rejects_overlap`. |
+| [Local checks](#gates-by-language) | Gate scripts, lint settings, pinned tools and updates to the build file and `.gitignore`. New projects use `make check` or, for TypeScript, `npm run check`. |
+| CI | One job per gate. Deploys wait for all required checks on the main branch. Optional jobs include SonarQube or SonarCloud with an organisation and token, plus report-only Semgrep and Trivy. |
+| Review records | Agents log mistakes, fixes and guardrails in `docs/ai-review-log.md`. They record lasting decisions in `docs/adr/`. |
 
-Agents run in Claude Code's sandbox (`claude plugin eval`, or `scripts/eval-agent.sh` for other agents), so nothing they write runs on the maintainer's machine. Their gates and the probes (planted tokens, removed locks, mutants) run in GitHub Actions on a short-lived `eval/*` branch.
+**Existing projects** keep their check command, CI system, job IDs, instructions, spec, decision records and stricter settings. The agent runs the original checks first. Coverage thresholds start from measured coverage and only rise. The agent may rename tests, fix lint findings or upgrade dependencies. It lists changes to existing code for review.
 
-## Contributing
+**TypeScript** pins an exact 6.0.x release for compatibility with typescript-eslint and records the reason in a decision record.
 
-To change a skill, run the regression evals before merging, add eval cases or run them in other agents, see [docs/contributing.md](docs/contributing.md). It covers the repository layout, shared text, every `make eval*` target and what you need to run them.
+## Review the result
+
+After setup, read the agent's final message.
+
+- `High-risk:` points to files, lines or functions to read closely. `Review log:` summarises mistakes and guardrails. These two sections also appear after future changes.
+- `Adoption:` for existing projects lists prior failures, starting thresholds, accepted or outstanding findings, code changes, follow-up tasks and areas without spec rules.
+- `Gates:` lists every check, including mutation testing, with one of these results.
+
+| Result | What to do |
+|---|---|
+| `proven` | Check which deliberate mistake made the gate fail and that it passed after the agent undid the mistake. |
+| `passes, not proven` | Ask the agent to show the gate failing on a deliberate mistake, then restore the code and rerun it. |
+| `not run` | Read the reason. Supply the missing prerequisite or verify the gate in CI. |
+
+### Before you merge
+
+1. Rotate any secret found in Git history. The agent accepts old findings by fingerprint only, so new leaks still fail. A real secret in a tracked working file pauses setup of that gate until you deal with it.
+2. Confirm the spec rules and review the flagged code. Check `git status` for uncommitted edits, even if you plan to discard the branch.
+3. Run your project's check command yourself. Review the setup as one pull request and check the CI results.
+4. Have an admin require the listed CI jobs on the default branch. On GitHub, go to **Settings → Rules → Rulesets**. Listing the jobs in the workflow alone won't block merges.
+
+## Gates by language
+
+The check command runs the required gates. The `rules` row lists tests excluded from rule coverage. Mutation testing starts as a report-only CI job.
+
+| Gate | What it catches | Go | Python | TypeScript | Rust 🧪 | Java 🧪 |
+|---|---|---|---|---|---|---|
+| Format and lint | Formatting issues and swallowed errors | gofmt, golangci-lint with `errcheck`, `errorlint`, `contextcheck` | Ruff format, `BLE`, `PGH`, ban on `contextlib.suppress` | Formatter, ESLint `strictTypeChecked`, SonarJS and error rules | `cargo fmt`, Clippy `-D warnings`, bans on unsafe code, ignored results and panics outside tests | Spotless, Error Prone, NullAway, PMD for empty catches, dropped causes and broad catches |
+| Types | Type errors | Go compiler | `mypy --strict` | `tsc` with `strict` | Rust compiler | `javac -Xlint:all` with warnings as errors |
+| Tests and coverage | Regressions and low coverage | `go test -race` | pytest | Vitest | `cargo llvm-cov` | JaCoCo over unit and integration tests |
+| `rules` | Rules without tests and unknown IDs | First statement is `t.Skip` | `@pytest.mark.skip` | `it.skip`, `it.todo` | `#[ignore]` | `@Disabled`, `@Ignore` |
+| Concurrency | Races and deadlocks | `go test -race` for data races | 20 runs against the real store for concurrent writers | 20 runs against the real store for concurrent writers | 20 runs against the real database | 20 runs against the real database |
+| Supply chain | Vulnerable dependencies | govulncheck | pip-audit with locked hashes | `npm audit` at moderate for runtime, high for all, plus `npm audit signatures` | cargo-deny for advisories, licences, bans and sources | OSV-Scanner on the resolved CycloneDX dependency inventory |
+| `secrets` | Keys and tokens in Git history and the working tree | gitleaks | Pinned gitleaks container | Pinned gitleaks container | Pinned gitleaks container | Pinned gitleaks container |
+| Mutation | Tests that miss changes to logic | Gremlins | mutmut | StrykerJS | cargo-mutants | PIT |
+
+- **Coverage** has a project minimum and a higher target for critical code such as billing or auth. Only a critical module's own tests count towards its target.
+- **Rule IDs** are checked against prefixes in the spec. Review unknown prefixes and conditional skips yourself. Python's `skipif` and in-body `pytest.skip()` still count.
+- **Unfixed vulnerabilities** in existing projects can be accepted by advisory ID with a reason. Go's govulncheck has no ignore list, so `vuln` moves out of `check` and runs report-only in CI until a fix lands.
+- **Mutation tests** change critical logic to see whether tests fail. A run that tests zero mutants fails. Once stable, make the job return the tool's exit status and require it in CI.
+
+## Further reading
+
+[Models tested](docs/results.md#models-tested) · [Real-project results](docs/evals/real-projects.md) · [How skills are tested](docs/contributing.md#how-a-skill-is-tested) · [Contributing](docs/contributing.md)
 
 ## Credits
 
-The `real-bug-*` cases run on [go-zero](https://github.com/zeromicro/go-zero) by zeromicro and the [GitHub CLI](https://github.com/cli/cli) by GitHub, both MIT License; `real-repo-hey` runs on [hey](https://github.com/rakyll/hey) (rakyll/hey, copyright Google Inc.), Apache License 2.0 (`verify/LICENSE-hey`), `real-repo-grip` on [grip](https://github.com/joeyespo/grip) by Joe Esposito, MIT License (`verify/LICENSE-grip`), and `real-repo-ttm` on [tweet-to-markdown](https://github.com/kbravh/tweet-to-markdown) by Karey Higuera, MIT License (`verify/LICENSE-tweet-to-markdown`). The repositories are downloaded when a case runs, not stored here; the upstream test each case carries (`verify/eval_upstream_*_test.go`) keeps its project's copyright and license notice (`verify/LICENSE-go-zero`, `verify/LICENSE-cli`). `real-bug-flask` runs on [Flask](https://github.com/pallets/flask) by Pallets, BSD 3-Clause License (`verify/LICENSE-flask`), and `real-bug-darkreader` on [Dark Reader](https://github.com/darkreader/darkreader) by Dark Reader Ltd., MIT License (`verify/LICENSE-darkreader`); each carries its upstream test (`verify/test_eval_upstream_5010.py`, `verify/eval-upstream-7241.tests.ts`) with that notice. The tasks were picked from [Multi-SWE-bench](https://github.com/multi-swe-bench/multi-swe-bench) ([paper](https://arxiv.org/abs/2504.02605)) and, for Flask, [SWE-bench](https://github.com/SWE-bench/SWE-bench); none of those datasets' files are copied here.
+The evaluation cases download these projects when they run. Included upstream tests retain their copyright and licence notices.
+
+| Project | Credit | Licence |
+|---|---|---|
+| [go-zero](https://github.com/zeromicro/go-zero) | zeromicro | [MIT](evals/better-code-go/real-bug-go-zero/verify/LICENSE-go-zero) |
+| [GitHub CLI](https://github.com/cli/cli) | GitHub | MIT ([IPv6 case](evals/better-code-go/real-bug-gh-ipv6/verify/LICENSE-cli), [cache key case](evals/better-code-go/real-bug-gh-cache-key/verify/LICENSE-cli)) |
+| [hey](https://github.com/rakyll/hey) | rakyll/hey, copyright Google Inc. | [Apache 2.0](evals/better-code-go/real-repo-hey/verify/LICENSE-hey) |
+| [grip](https://github.com/joeyespo/grip) | Joe Esposito | [MIT](evals/better-code-python/real-repo-grip/verify/LICENSE-grip) |
+| [tweet-to-markdown](https://github.com/kbravh/tweet-to-markdown) | Karey Higuera | [MIT](evals/better-code-typescript/real-repo-ttm/verify/LICENSE-tweet-to-markdown) |
+| [Flask](https://github.com/pallets/flask) | Pallets | [BSD 3-Clause](evals/better-code-python/real-bug-flask/verify/LICENSE-flask) |
+| [Dark Reader](https://github.com/darkreader/darkreader) | Dark Reader Ltd. | [MIT](evals/better-code-typescript/real-bug-darkreader/verify/LICENSE-darkreader) |
+
+Tasks came from [Multi-SWE-bench](https://github.com/multi-swe-bench/multi-swe-bench) ([paper](https://arxiv.org/abs/2504.02605)) and, for Flask, [SWE-bench](https://github.com/SWE-bench/SWE-bench). This repository includes no dataset files.
