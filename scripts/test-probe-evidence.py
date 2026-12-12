@@ -102,6 +102,57 @@ class Location(unittest.TestCase):
         ruff = "BLE001 Do not catch blind exception: `Exception`\n  --> grip/readers.py:44:5"
         self.assertEqual(run("discarded", ruff, target="grip/readers.py"), "intended error-lint")
 
+    def test_ruff_baseline_summary(self):
+        t = "grip/readers.py"
+        for code in ("BLE001", "S110"):
+            line = f"ruff: grip/readers.py: {code}: 1 findings, baseline 0"
+            with self.subTest(code=code):
+                self.assertEqual(run("discarded", f"{line}\n{MAKE_ERR}", target=t), "intended error-lint")
+                self.assertEqual(run("discarded", line, base=line, target=t), "unverified no-new-output")
+        self.assertEqual(
+            run("discarded", "ruff: grip/readers.py: S110: 3 findings, baseline 2", target=t), "intended error-lint"
+        )
+        diagnostic = "ruff: grip/baseline.py:42:5: BLE001 Do not catch blind exception"
+        self.assertEqual(run("discarded", diagnostic, target="grip/baseline.py"), "intended error-lint")
+        rejected = (
+            # Counts not above the baseline.
+            "ruff: grip/readers.py: BLE001: 0 findings, baseline 0",
+            "ruff: grip/readers.py: BLE001: 1 findings, baseline 1",
+            "ruff: grip/readers.py: S110: 1 findings, baseline 2",
+            "ruff: grip/readers.py: S110: 0 findings, baseline 2",
+            # Rules other than the observed BLE001 and S110, even ones the
+            # generic error-lint codes would accept.
+            "ruff: grip/readers.py: E501: 3 findings, baseline 0",
+            "ruff: grip/readers.py: SIM105: 1 findings, baseline 0",
+            "ruff: grip/readers.py: B110: 1 findings, baseline 0",
+            "ruff: grip/readers.py: E722: 1 findings, baseline 0",
+            # Malformed counts and layout.
+            "ruff: grip/readers.py: BLE001: 01 findings, baseline 0",
+            "ruff: grip/readers.py: BLE001: -1 findings, baseline 0",
+            "ruff: grip/readers.py: BLE001: one findings, baseline 0",
+            "ruff: grip/readers.py: BLE001: 1 findings baseline 0",
+            "ruff: grip/readers.py: BLE001: 1 findings, baseline",
+            "ruff: grip/readers.py: BLE001: 1 findings, baseline 0 extra",
+            "ruff: grip/readers.py BLE001: 1 findings, baseline 0",
+            "ruff: grip/readers.py: BLE001: 1234567890 findings, baseline 0",
+            # Unsupported, unparseable or ambiguous paths.
+            "ruff: grip/foo?.py: BLE001: 1 findings, baseline 0",
+            "ruff: grip/readers.py:other.py: BLE001: 1 findings, baseline 0",
+            "ruff: grip/readers.py,grip/readers.py: BLE001: 1 findings, baseline 0",
+            "ruff: grip//readers.py: BLE001: 1 findings, baseline 0",
+            "ruff: grip/readers.go: BLE001: 1 findings, baseline 0",
+            "ruff: grip/readers: BLE001: 1 findings, baseline 0",
+            "ruff: grip/readers.py.bak: BLE001: 1 findings, baseline 0",
+        )
+        for line in rejected:
+            with self.subTest(line=line):
+                self.assertFalse(pa.is_error_lint(line))
+                self.assertNotIn("error-lint", run("discarded", f"{line}\n{MAKE_ERR}", target=t))
+        echo = "echo ruff: grip/readers.py: BLE001: 1 findings, baseline 0"
+        self.assertNotIn("intended", run("discarded", f"{echo}\n{MAKE_ERR}", target=t))
+        other = "ruff: grip/other.py: BLE001: 1 findings, baseline 0"
+        self.assertEqual(run("discarded", other, target=t), "incidental error-lint-other-file")
+
 
 class Parsing(unittest.TestCase):
     """The linear path, grep-hit and temp-path parsers."""
