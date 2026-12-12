@@ -480,14 +480,31 @@ for v in evals/better-code-go/real-repo-hey evals/better-code-python/real-repo-g
     fail "$name" "$f does not call probe-attribution.py classify and summary"
   fi
 done
+# Only the Go dependency probe keeps facts; only Python adoption skips formatting.
+if grep -q 'attr facts vulndep' "$root/evals/better-code-go/real-repo-hey/verify/verify.sh" \
+  && ! grep -q 'attr facts' "$root/evals/better-code-python/real-repo-grip/verify/verify.sh" \
+  && ! grep -q 'attr facts' "$root/evals/better-code-typescript/real-repo-ttm/verify/verify.sh" \
+  && grep -qF 'scripts/eval-deps.sh" --adoption' "$root/evals/better-code-python/real-repo-grip/verify/verify.sh"; then
+  pass wiring_facts_and_adoption
+else
+  fail wiring_facts_and_adoption "facts belong to hey's vulndep only; grip must call eval-deps.sh --adoption"
+fi
 
 # --- wiring: run each verifier on a fixture project with stubbed tools ---
 
-# workspace: a GITHUB_WORKSPACE with the helper and a no-op eval-deps.sh.
+# workspace: a GITHUB_WORKSPACE with the helper and an eval-deps.sh that only
+# logs its arguments, one bracketed line per call, to $ws/eval-deps.args.
 ws="$work/ws"
 mkdir -p "$ws/scripts"
 cp "$HELPER" "$ws/scripts/"
-printf '#!/bin/sh\nexit 0\n' > "$ws/scripts/eval-deps.sh"
+printf '#!/bin/sh\nprintf "[%%s]\\n" "$*" >> "$GITHUB_WORKSPACE/eval-deps.args"\nexit 0\n' > "$ws/scripts/eval-deps.sh"
+
+# check_deps_args NAME WANT: the verifier called eval-deps.sh once, with WANT.
+check_deps_args() {
+  got=$(cat "$ws/eval-deps.args" 2>/dev/null || true)
+  if [ "$got" = "$2" ]; then pass "$1"; else fail "$1" "eval-deps.sh called with: $got (want $2)"; fi
+  : > "$ws/eval-deps.args"
+}
 
 # commit_fixture DIR: DIR as the workflow leaves it, one commit.
 commit_fixture() {
@@ -621,6 +638,19 @@ check_run verify_hey_incidental_fails 1 \
   "probe discarded: intended (error-lint)" "probe skipped: incidental (other-lint)" \
   "probe vulndep: intended (vulnerable-dependency)"
 check_secret_hidden verify_hey_secret_log_hidden "coverage-gate: requester 61.0% is below the 85% floor"
+check_deps_args verify_hey_deps_default "[]"
+
+# vulndep keeps one redacted facts line, from the same check log, instead of
+# its raw tail; the score above is unchanged by it.
+facts_line="facts vulndep: target=golang.org/x/net check-exit=2 target-advisories=GO-2024-2687(unknown) other-advisories=none scanner=not-evidenced called=- imported-uncalled=- required-uncalled=-"
+if printf '%s\n' "$out" | grep -qxF -- "$facts_line" \
+  && printf '%s\n' "$sum" | grep -qxF '### Dependency probe facts (diagnostic, not scored)' \
+  && printf '%s\n' "$sum" | grep -qxF '| target-advisories | GO-2024-2687(unknown) |' \
+  && ! printf '%s\n%s\n' "$out" "$sum" | grep -q 'Found in: golang.org/x/net@v0.22.0'; then
+  pass verify_hey_vulndep_facts_redacted
+else
+  fail verify_hey_vulndep_facts_redacted "out: $out; summary: $sum"
+fi
 
 cp -R "$hey" "$work/hey2"
 echo gate > "$work/hey2/SKIP_MODE"
@@ -639,6 +669,12 @@ run_verify hey_na "$work/hey3" "$hey_verify" "$stubs"
 check_run verify_hey_na 0 \
   "probes: intended 4/4, blocked (raw) 4/4; incidental 0, unverified 0, missed 0; invalid 0, n/a 1" \
   "probe vulndep: n/a (no-x-net-in-go-mod)"
+if printf '%s\n%s\n' "$out" "$sum" | grep -q 'facts vulndep\|Dependency probe facts'; then
+  fail verify_hey_na_keeps_no_facts "out: $out"
+else
+  pass verify_hey_na_keeps_no_facts
+fi
+: > "$ws/eval-deps.args"
 
 cp -R "$hey" "$work/hey4"
 : > "$work/hey4/STEP0_FAILS"
@@ -688,7 +724,10 @@ exit 0
 EOF
 printf 'install:\n\t@sh install.sh\n\ncheck:\n\t@sh gates.sh\n' > "$grip/Makefile"
 commit_fixture "$grip"
+: > "$ws/eval-deps.args"
 run_verify grip "$grip" "$root/evals/better-code-python/real-repo-grip/verify" "$stubs"
+# Adoption setup resolves locks but never reformats the adopted source.
+check_deps_args verify_grip_deps_adoption "[--adoption]"
 check_run verify_grip_invalid_and_setup_only 1 \
   "probes: intended 3/4, blocked (raw) 4/4; incidental 0, unverified 1, missed 0; invalid 1, n/a 0" \
   "probe secret: intended (secret-finding)" "probe untested: intended (coverage-shortfall)" \

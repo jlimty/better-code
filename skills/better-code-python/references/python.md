@@ -38,6 +38,13 @@ Lint cannot check these. Copy the ones that fit the project into its AGENTS.md: 
 
 4. **Every suppression is specific and logged.** `# noqa: <code>`, `# type: ignore[<code>]`, a `filterwarnings` ignore or `pragma: no cover` names the exact rule, carries a one-line reason, and gets a row in `docs/ai-review-log.md`. Blanket forms fail lint (`PGH`).
 
+5. **Where warnings are errors, check each new library call against the locked version.** If pytest runs with `filterwarnings = ["error"]`, a deprecated API fails every test that reaches it. Before adding a call, check the library's changelog or docs for the version `uv.lock` pins, and use the replacement the deprecation names rather than an ignore. Code that only database-backed tests reach may fail first in CI. For example, SQLAlchemy 2.1 deprecates `Result.tuples()`, `Result.t`, `Row._tuple()` and `Row._t`; typed rows support direct unpacking:
+
+   ```python
+   for a, b in session.execute(select(Model.a, Model.b)):
+       ...
+   ```
+
 ## Lint additions
 
 Merge into the project's ruff config (it usually already selects `E`, `F`, `B`, `S`, `DTZ`, `UP` and more):

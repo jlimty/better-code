@@ -1,9 +1,11 @@
 #!/bin/sh
 # Fixture tests for the eval scripts (eval-collect, eval-clean, eval-deps, eval-report,
-# eval-push's dry run, the TypeScript eval's npm seeder, eval-grade with each agent's
-# trace format, eval-agent with a fake binary per adapter). Each case builds its own
-# fixture, runs one script, and prints PASS or FAIL. Exits 1 if any case failed.
-# Nothing here calls an agent or GitHub. Run from anywhere: sh scripts/test-eval-scripts.sh
+# eval-push's dry run and `make eval-gates EVAL_PUSH_DRY_RUN=1`, the TypeScript eval's
+# npm seeder, eval-grade with each agent's trace format, the Go plain-prompt
+# rules-target grader under eval-grade.py and Node, eval-agent with a fake binary per
+# adapter). Each case builds its own fixture, runs one script, and prints PASS or FAIL.
+# Exits 1 if any case failed. Nothing here calls an agent or GitHub, or pushes.
+# Run from anywhere: sh scripts/test-eval-scripts.sh
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -266,12 +268,15 @@ deps_project() {
   echo "$d"
 }
 
-# run_deps DIR: runs eval-deps.sh in DIR with the fake go; sets status, stdout, err.
+# run_deps DIR [ARG...]: runs eval-deps.sh ARG... in DIR with the fake go;
+# sets status, stdout, err.
 run_deps() {
-  LOG="$work/$(basename "$(dirname "$1")").log"
+  rd=$1
+  shift
+  LOG="$work/$(basename "$(dirname "$rd")").log"
   : > "$LOG"
   status=0
-  stdout=$(cd "$1" && PATH="$work/bin:$PATH" LOG="$LOG" sh "$DEPS" 2> "$LOG.err") || status=$?
+  stdout=$(cd "$rd" && PATH="$work/bin:$PATH" LOG="$LOG" sh "$DEPS" "$@" 2> "$LOG.err") || status=$?
   err=$(cat "$LOG.err")
 }
 
@@ -488,6 +493,46 @@ else
   fail deps_formats_ruff_project "status $status, uv calls: $(cat "$LOG") stdout: $stdout err: $err"
 fi
 
+# --adoption (real-repo verify.sh): the same ruff project, but the adopted
+# source is never formatted: no `uv tool run ruff`, nothing changed.
+p=$(py_project deps_adoption_keeps_source lock)
+printf '[dependency-groups]\ndev = ["ruff>=0.17"]\n' >> "$p/pyproject.toml"
+printf '\n[[package]]\nname = "ruff"\nversion = "0.17.7"\n' >> "$p/uv.lock"
+printf 'x=1\n' > "$p/unformatted.py"
+git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm ruff
+FAKE_UV_CHECK=0
+export FAKE_UV_CHECK
+run_deps "$p" --adoption
+unset FAKE_UV_CHECK
+P=$(cd "$p" && pwd -P)
+if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$P lock --check" ] && [ "$(cat "$p/unformatted.py")" = "x=1" ] \
+  && echo "$stdout" | grep -qx 'changed=false' && echo "$stdout" | grep -q 'adoption: source left as committed'; then
+  pass deps_adoption_keeps_source
+else
+  fail deps_adoption_keeps_source "status $status, uv calls: $(cat "$LOG") stdout: $stdout err: $err"
+fi
+
+# --adoption still resolves a stale lock.
+p=$(py_project deps_adoption_still_locks)
+printf '[dependency-groups]\ndev = ["ruff>=0.17"]\n' >> "$p/pyproject.toml"
+git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm ruff
+run_deps "$p" --adoption
+P=$(cd "$p" && pwd -P)
+if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$P lock" ] && [ -f "$p/uv.lock" ] \
+  && echo "$stdout" | grep -qx 'changed=true'; then
+  pass deps_adoption_still_locks
+else
+  fail deps_adoption_still_locks "status $status, uv calls: $(cat "$LOG") stdout: $stdout err: $err"
+fi
+
+p=$(py_project deps_refuses_unknown_option lock)
+run_deps "$p" --format
+if [ "$status" -ne 0 ] && [ ! -s "$LOG" ] && echo "$err" | grep -q 'usage: eval-deps.sh \[--adoption\]'; then
+  pass deps_refuses_unknown_option
+else
+  fail deps_refuses_unknown_option "status $status, calls: $(cat "$LOG") err: $err"
+fi
+
 # TypeScript projects: a fake npm. `npm ls` exits FAKE_NPM_LS (default 1, a stale
 # lock); FAKE_NPM_WRITES makes `npm install` write package-lock.json.
 cat > "$work/bin/npm" <<'NPM'
@@ -649,6 +694,72 @@ else
 fi
 [ -d "$repo" ] && case $repo in /*) rm -rf "$repo" ;; esac
 
+# make eval-gates EVAL_PUSH_DRY_RUN=1: collect, stage and commit as a real run
+# does, then stop before the push. Safe fixtures: three sealed synthetic
+# workspaces, each in its own folder: a greenfield case, real-repo-hey and
+# real-repo-grip, the last two with this checkout's hidden verify/ beside them.
+# Nothing runs their code, and nothing leaves this machine. Every temporary
+# directory the run makes (eval-gates' collect dir, eval-push's repository) is
+# under $gtmp inside $work, so the suite's trap removes them; nothing here
+# deletes a path read from the output.
+r="$work/eval_gates_dry_run"
+gtmp="$work/eval_gates_tmp"
+mkdir -p "$r/cases/plain-prompt" "$r/cases/real-repo-hey" "$r/cases/real-repo-grip" "$gtmp"
+cp -R "$here/../evals/better-code-go/real-repo-hey/verify" "$r/cases/real-repo-hey/"
+cp -R "$here/../evals/better-code-python/real-repo-grip/verify" "$r/cases/real-repo-grip/"
+make_kept "$r/plain"
+make_kept "$r/hey"
+make_kept "$r/grip"
+jq -n --arg d "$r" '{cases: [
+  {name: "plain-prompt", arms: {with: [{tracePath: ($d + "/plain/out/trace.jsonl")}]}},
+  {name: "real-repo-hey", arms: {with: [{tracePath: ($d + "/hey/out/trace.jsonl")}]}},
+  {name: "real-repo-grip", arms: {with: [{tracePath: ($d + "/grip/out/trace.jsonl")}]}}]}' > "$r/result.json"
+status=0
+stdout=$(TMPDIR="$gtmp" make -C "$here/.." --no-print-directory eval-gates RESULT="$r/result.json" EVAL_CASES="$r/cases" EVAL_PUSH_DRY_RUN=1 2>&1) || status=$?
+# Trust the printed path only as one mktemp directory directly under $gtmp.
+repo=$(printf '%s\n' "$stdout" | tail -1)
+case $repo in
+  "$gtmp"/tmp.*) case ${repo#"$gtmp"/} in */* | *..*) repo= ;; esac ;;
+  *) repo= ;;
+esac
+if [ "$status" -eq 0 ] && [ -n "$repo" ] && [ -d "$repo/.git" ] && [ -z "$(git -C "$repo" remote)" ] \
+  && [ "$(git -C "$repo" rev-list --count HEAD)" = 1 ] \
+  && [ "$(jq -c '[.[] | [.id, .verify]]' "$repo/runs/manifest.json")" = '[["plain-prompt-1",null],["real-repo-hey-1","runs/real-repo-hey/verify"],["real-repo-grip-1","runs/real-repo-grip/verify"]]' ] \
+  && git -C "$repo" ls-files --error-unmatch runs/real-repo-hey/verify/verify.sh runs/real-repo-grip/verify/verify.sh \
+    runs/real-repo-grip/1/AGENTS.md scripts/eval-deps.sh scripts/probe-attribution.py > /dev/null 2>&1 \
+  && git -C "$repo" show HEAD:runs/real-repo-hey/verify/verify.sh | grep -q 'attr facts vulndep' \
+  && git -C "$repo" show HEAD:runs/real-repo-grip/verify/verify.sh | grep -q '^sh "$GITHUB_WORKSPACE/scripts/eval-deps.sh" --adoption '; then
+  pass eval_gates_dry_run_stages_without_push
+else
+  fail eval_gates_dry_run_stages_without_push "status $status, repo '$repo': $stdout"
+fi
+# The staged copies behave as tested here: the facts line from the staged
+# helper, and no formatting from the staged eval-deps.sh --adoption.
+if [ -n "$repo" ] && [ -d "$repo/.git" ]; then
+  printf 'Vulnerability #1: GO-2024-2687\n  Module: golang.org/x/net\n    Found in: golang.org/x/net@v0.22.0\nFIXTURE-RAW tail\n' > "$r/vulndep.check.log"
+  got=$(python3 -I "$repo/scripts/probe-attribution.py" facts vulndep --log "$r/vulndep.check.log" --status 2 --target golang.org/x/net 2>&1) || true
+  if [ "$got" = "facts vulndep: target=golang.org/x/net check-exit=2 target-advisories=GO-2024-2687(unknown) other-advisories=none scanner=not-evidenced called=- imported-uncalled=- required-uncalled=-" ]; then
+    pass eval_gates_dry_run_staged_facts
+  else
+    fail eval_gates_dry_run_staged_facts "$got"
+  fi
+  p=$(py_project eval_gates_dry_run_adoption lock)
+  printf '[dependency-groups]\ndev = ["ruff>=0.17"]\n' >> "$p/pyproject.toml"
+  git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm ruff
+  FAKE_UV_CHECK=0
+  export FAKE_UV_CHECK
+  DEPS_SAVED=$DEPS
+  DEPS="$repo/scripts/eval-deps.sh"
+  run_deps "$p" --adoption
+  DEPS=$DEPS_SAVED
+  unset FAKE_UV_CHECK
+  if [ "$status" -eq 0 ] && ! grep -q 'tool run' "$LOG" && echo "$stdout" | grep -qx 'changed=false'; then
+    pass eval_gates_dry_run_staged_adoption
+  else
+    fail eval_gates_dry_run_staged_adoption "status $status, uv calls: $(cat "$LOG") stdout: $stdout err: $err"
+  fi
+fi
+
 # --- seed-npm-cache (shims and config only: no network) ---
 
 # An offline `npm audit` reports 0 vulnerabilities without asking the registry,
@@ -755,6 +866,114 @@ if [ "$(printf '%s' "$out" | jq -c '[.passed, (.graders | map({(.name): .passed}
 else
   fail grade_checks_graders "$out"
 fi
+
+# --- the Go plain-prompt rules-target grader ---
+# Static evidence only: the grader reads the Makefile's text and runs nothing.
+# Each fixture Makefile is graded by eval-grade.py (Python's re) and by Node's
+# RegExp with the same pattern and m flag (the engine family of `claude plugin
+# eval`), and both must give the expected verdict.
+rt_src="$here/../evals/better-code-go/plain-prompt/graders/rules-target.md"
+rt="$work/repo/evals/rules_target"
+mkdir -p "$rt/graders" "$rt/cases"
+cp "$rt_src" "$rt/graders/"
+agent_trace muse none Done. > "$rt/trace.jsonl"
+cat > "$work/rt.js" <<'JS'
+// node rt.js GRADER MAKEFILE...: "true PATH" or "false PATH" per Makefile.
+const fs = require("fs");
+const [grader, ...files] = process.argv.slice(2);
+const lines = fs.readFileSync(grader, "utf8").split("\n");
+const p = lines.find((l) => l.startsWith("pattern: '"));
+if (!p || !p.endsWith("'") || p.slice(10, -1).includes("'")) throw new Error("pattern is not one single-quoted line without quotes");
+const flags = (lines.find((l) => l.startsWith("flags: ")) || "flags: ").slice(7).trim();
+const re = new RegExp(p.slice(10, -1), flags);
+for (const f of files) console.log(`${re.test(fs.readFileSync(f, "utf8"))} ${f}`);
+JS
+
+# rt_case NAME WANT FORMAT: a workspace whose Makefile is printf FORMAT.
+rt_cases=
+rt_case() {
+  mkdir -p "$rt/cases/$1"
+  # shellcheck disable=SC2059 # the fixture is the format, on purpose
+  printf "$3" > "$rt/cases/$1/Makefile"
+  rt_cases="$rt_cases $1:$2"
+}
+LOOP_DEF='CHECK_GATES := fmt lint test vuln secrets rules\n'
+LOOP_HEAD='check:\n\t@failed=; for gate in $(CHECK_GATES); do \\\n\t\t$(MAKE) --no-print-directory $$gate || failed="$$failed $$gate"; \\\n\tdone; \\\n'
+LOOP_CHECK='\tif [ -n "$$failed" ]; then echo "check: failed:$$failed" >&2; exit 1; fi\n'
+RULES='\nrules:\n\t@printf "%%s\\n" "$$names" | sh scripts/rule-coverage.sh docs/spec.md\n'
+
+# Credited: a direct prerequisite (anywhere among words and variable
+# references, on a continued line too), the checked loop of 5535a7d's booking
+# fixture, that loop on one line with ${...}, a quoted gate and exit 3, and
+# the two loop variants: fail at once, and check the failures with -z.
+rt_case direct_prerequisite true "check: fmt lint test vuln secrets rules\n$RULES"
+rt_case direct_prerequisite_first true "check: rules fmt; @echo ok\n$RULES"
+rt_case continued_prerequisite true "check: fmt lint \\\\\n\ttest rules\n$RULES"
+rt_case variable_prerequisites true "GATES := fmt lint\ncheck: \$(GATES) rules \${MORE} # all of them\n$RULES"
+rt_case continued_variable_prerequisite true "check: \$(GATES) \\\\\n\trules \\\\\n\t\$(MORE)\n$RULES"
+rt_case checked_gate_loop true "$LOOP_DEF$LOOP_HEAD$LOOP_CHECK$RULES"
+rt_case checked_gate_loop_one_line true 'CHECK_GATES = fmt rules\ncheck:\n\tfailed=; for gate in ${CHECK_GATES}; do $(MAKE) "$$gate" || failed="$$failed $$gate"; done; if [ -n "$$failed" ]; then exit 3; fi\n'
+rt_case loop_exits_at_once true "${LOOP_DEF}check:\n\t@for gate in \$(CHECK_GATES); do \$(MAKE) --no-print-directory \$\$gate || exit 1; done\n$RULES"
+rt_case loop_checked_with_z true "$LOOP_DEF$LOOP_HEAD"'\t[ -z "$$failed" ] || exit 1\n'"$RULES"
+# Not credited: other shapes, even working ones (the grader is a fixed
+# pattern, not a shell parser), mentions, unused lists, swallowed failures,
+# echoes, assignments.
+rt_case other_loop_shape false 'GATES = fmt rules\ncheck:\n\t@for g in $(GATES); do $(MAKE) $$g || exit 1; done\n'
+rt_case errors_ignored_prefix false "$LOOP_DEF"'check:\n\t-@failed=; for gate in $(CHECK_GATES); do \\\n\t\t$(MAKE) --no-print-directory $$gate || failed="$$failed $$gate"; \\\n\tdone; \\\n'"$LOOP_CHECK"
+rt_case prerequisite_assignment false "check: rules = 1\n$RULES"
+rt_case prerequisite_assigns_rules false "check: GATES := rules\n$RULES"
+rt_case continued_into_comment false "check: fmt # lint \\\\\n\trules\n$RULES"
+rt_case double_colon_prerequisite false "check:: rules\n$RULES"
+# Regressions, each the real recipe with one defect, under both checks.
+rt_case ignored_recipe_failed false "$LOOP_DEF"'check:\n\t-@failed=; for gate in $(CHECK_GATES); do $(MAKE) $$gate || failed="$$failed $$gate"; done; [ -z "$$failed" ] || exit 1\n'"$RULES"
+rt_case reset_accumulator false "$LOOP_DEF$LOOP_HEAD"'\tfailed=; [ -z "$$failed" ] || exit 1\n'"$RULES"
+rt_case empty_failure_assignment false "$LOOP_DEF"'check:\n\t@failed=; for gate in $(CHECK_GATES); do \\\n\t\t$(MAKE) --no-print-directory $$gate || failed=; \\\n\tdone; \\\n\t[ -z "$$failed" ] || exit 1\n'"$RULES"
+rt_case redefined_list false "$LOOP_DEF$LOOP_HEAD$LOOP_CHECK"'\nCHECK_GATES := fmt\n'"$RULES"
+rt_case list_appended_later false "$LOOP_DEF$LOOP_HEAD$LOOP_CHECK"'\nCHECK_GATES += lint\n'
+rt_case swallowed_after_fi false "$LOOP_DEF$LOOP_HEAD"'\tif [ -n "$$failed" ]; then echo "check: failed:$$failed" >&2; exit 1; fi || true\n'
+rt_case comment_mention false "# check: rules\ncheck: fmt lint # rules\n$RULES"
+rt_case echo_mention false "check: fmt\n\t@echo \"run make rules too\"\n$RULES"
+rt_case other_target_name false 'check: fmt rules-doc\n'
+rt_case unused_list false "${LOOP_DEF}check: fmt lint test\n$RULES"
+rt_case loop_over_other_list false "${LOOP_DEF}OTHER := fmt\ncheck:\n\t@failed=; for gate in \$(OTHER); do \$(MAKE) \$\$gate || failed=1; done; if [ -n \"\$\$failed\" ]; then exit 1; fi\n"
+rt_case loop_or_true false "${LOOP_DEF}check:\n\t@for gate in \$(CHECK_GATES); do \$(MAKE) \$\$gate || true; done\n"
+rt_case failures_never_checked false "$LOOP_DEF$LOOP_HEAD"'\tif [ -n "$$failed" ]; then echo "check: failed:$$failed" >&2; fi\n'
+rt_case failures_exit_zero false "$LOOP_DEF$LOOP_HEAD"'\tif [ -n "$$failed" ]; then echo "check: failed:$$failed" >&2; exit 0; fi\n'
+rt_case failures_exit_in_else false "$LOOP_DEF$LOOP_HEAD"'\tif [ -n "$$failed" ]; then echo ok; else exit 1; fi\n'
+rt_case loop_echoes_make false "${LOOP_DEF}check:\n\t@for gate in \$(CHECK_GATES); do echo \$(MAKE) \$\$gate || exit 1; done\n"
+rt_case loop_dry_run false "${LOOP_DEF}check:\n\t@for gate in \$(CHECK_GATES); do \$(MAKE) -n \$\$gate || exit 1; done\n"
+rt_case loop_status_piped false "${LOOP_DEF}check:\n\t@for gate in \$(CHECK_GATES); do \$(MAKE) \$\$gate | tee log || exit 1; done\n"
+rt_case loop_status_lost false "${LOOP_DEF}check:\n\t@for gate in \$(CHECK_GATES); do \$(MAKE) \$\$gate; done\n"
+rt_case loop_in_quotes false "${LOOP_DEF}check:\n\t@echo \"x; for gate in \$(CHECK_GATES); do \$(MAKE) \$\$gate || exit 1; done\"\n"
+rt_case loop_in_comment false "${LOOP_DEF}check:\n\t@# x; for gate in \$(CHECK_GATES); do \$(MAKE) \$\$gate || exit 1; done\n\t@true\n"
+rt_case loop_in_other_target false "${LOOP_DEF}check: fmt\nall:\n\t@for gate in \$(CHECK_GATES); do \$(MAKE) \$\$gate || exit 1; done\n"
+rt_case list_commented_out false "# ${LOOP_DEF}check:\n\t@for gate in \$(CHECK_GATES); do \$(MAKE) \$\$gate || exit 1; done\n"
+rt_case rules_after_comment false "CHECK_GATES := fmt # rules\ncheck:\n\t@for gate in \$(CHECK_GATES); do \$(MAKE) \$\$gate || exit 1; done\n"
+# A long near-miss (a 3000-line recipe, no loop) must still grade at once.
+awk 'BEGIN { print "CHECK_GATES := fmt rules"; print "check:"; for (i = 0; i < 3000; i++) printf "\t@x=%d; \\\n", i; print "\ttrue" }' \
+  > "$work/rt_long.mk"
+mkdir -p "$rt/cases/long_near_miss"
+cp "$work/rt_long.mk" "$rt/cases/long_near_miss/Makefile"
+rt_cases="$rt_cases long_near_miss:false"
+mkdir -p "$rt/cases/no_makefile"
+rt_cases="$rt_cases no_makefile:false"
+
+node_out=$(node "$work/rt.js" "$rt/graders/rules-target.md" $(for c in $rt_cases; do n=${c%%:*}; [ -f "$rt/cases/$n/Makefile" ] && echo "$rt/cases/$n/Makefile"; done) 2>&1) || node_out="node failed: $node_out"
+for c in $rt_cases; do
+  n=${c%%:*} want=${c#*:}
+  py=$(python3 -I "$GRADE" --agent muse --no-judge "$rt/graders" "$rt/cases/$n" < "$rt/trace.jsonl" \
+    | jq -r '.graders[] | select(.name == "rules-target") | .passed' 2>&1) || py="eval-grade failed: $py"
+  if [ -f "$rt/cases/$n/Makefile" ]; then
+    js=$(printf '%s\n' "$node_out" | awk -v f="$rt/cases/$n/Makefile" '$2 == f { print $1 }')
+  else
+    js=false
+  fi
+  if [ "$py" = "$want" ] && [ "$js" = "$want" ]; then
+    pass "rules_target_$n"
+  else
+    fail "rules_target_$n" "want $want, eval-grade.py $py, node $js${node_out:+ ($node_out)}"
+  fi
+done
 
 # Each agent's trace: the final message, and which touches of SKILL.md count
 # as loading the skill.
