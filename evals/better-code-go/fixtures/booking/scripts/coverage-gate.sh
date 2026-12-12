@@ -29,14 +29,18 @@
 #                   exempt <file> <reason>      (the reason is required)
 #                 `sh scripts/coverage-gate.sh --write-baseline` writes it from
 #                 coverage.out. With no baseline yet it records every file as
-#                 it stands, legacy code below the bar included. A rewrite keeps
+#                 it stands, legacy code below the bar included; a baseline
+#                 that git's HEAD holds but the working tree lacks was deleted,
+#                 and is not written afresh. A rewrite keeps
 #                 exempt lines and runs only when the check passes, so a listed
 #                 file's count can only go down. An empty or malformed profile
 #                 writes nothing, and a failed write leaves the old file.
 #                 Limits: a listed file is held to its uncovered count, not a
 #                 percentage, so an edit that also tests old code in that file
 #                 can add untested statements; only a file the baseline lacks
-#                 is held to NEW_CODE_MIN.
+#                 is held to NEW_CODE_MIN. A baseline deleted in a commit, or
+#                 where there is no git, is written as a first one: review
+#                 every change to the baseline file.
 # Coverage is covered statements / statements, each block counted once.
 set -eu
 
@@ -173,6 +177,12 @@ if [ -n "$baseline" ]; then
   if [ ! -f "$baseline" ]; then
     if [ "${1:-}" != --write-baseline ]; then
       echo "coverage-gate: COVERAGE_BASELINE $baseline not found; write it with --write-baseline when adopting" >&2
+      exit 1
+    fi
+    # A first write records every file as it stands. A baseline that HEAD
+    # holds was deleted, and writing it afresh would accept untested new code.
+    if git cat-file -e "HEAD:./$baseline" 2> /dev/null; then
+      echo "coverage-gate: $baseline is committed but missing; restore it (git checkout -- $baseline) and rewrite from that" >&2
       exit 1
     fi
     basefile=/dev/null

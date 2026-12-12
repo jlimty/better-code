@@ -290,6 +290,29 @@ want=$(printf '%s\n' 'example.com/m/legacy/b.go 4 4' 'example.com/m/old.go 9 10'
 run_base 'internal/x:30'
 expect baseline_created_then_passes 0 'new code: 0 files not in scripts/coverage-baseline.txt, 0 failed'
 
+# A committed baseline that was deleted is not a first write: recording every
+# file as it stands would accept the untested new.go. Without the commit (a
+# first adoption inside a git repository) the write goes ahead.
+commit_all() {
+  git -C "$d" init -q
+  git -C "$d" add -A
+  git -C "$d" -c user.name=t -c user.email=t@invalid -c commit.gpgsign=false commit -qm base
+}
+adopted baseline_deleted 'example.com/m/old.go 5 10'
+files_profile coverage.out 'old.go 5 5' 'new.go 0 10'
+commit_all
+rm "$d/scripts/coverage-baseline.txt"
+run_base 'internal/x:30' 0 --write-baseline
+expect baseline_deleted 1 'scripts/coverage-baseline.txt is committed but missing' 'git checkout -- scripts/coverage-baseline.txt'
+[ ! -e "$d/scripts/coverage-baseline.txt" ] && pass baseline_deleted_absent || fail baseline_deleted_absent "baseline created"
+
+adopted baseline_first_in_git
+rm "$d/scripts/coverage-baseline.txt"
+files_profile coverage.out 'old.go 5 5'
+commit_all
+run_base 'internal/x:30' 0 --write-baseline
+expect baseline_first_in_git 0 'wrote scripts/coverage-baseline.txt'
+
 adopted baseline_malformed 'example.com/m/old.go five 10'
 files_profile coverage.out 'old.go 5 5'
 run_base 'internal/x:30'
