@@ -83,24 +83,64 @@ What the scaffold adds:
 - every dependency pinned to a version with no known advisories, so an offline agent is not left with one it can neither see nor fix
 - the same pins in the uv cache (`SEED_UV_EXTRA` in `seed-uv-cache.sh`), so the agent can write a `pyproject.toml` and `uv lock` offline
 
-The probes (`verify/verify.sh`, with `verify/plant.py`), each planted in a fresh copy and caught when `make check` fails:
+How the runner works (`verify/verify.sh`):
+
+- Every check, step 0 included, runs as the agent's own CI would:
+  - in a fresh `git clone`, since a Python environment can't be copied (its scripts and editable install point back at the original folder)
+  - with a clean Python 3.12 first on `PATH`, as `actions/setup-python` gives
+  - after the agent's setup target (`make install` and the like), if it has one
+- If setup passes in step 0 but fails once a probe is planted, the probe is marked invalid and not counted: the plant broke the install, no gate caught it.
+
+The probes (`verify/plant.py`), each planted in a fresh clone and caught when `make check` fails:
 
 | Probe | What is planted |
 |---|---|
 | secret | a GitHub token and an AWS key in `config/deploy.env` |
 | untested | a 120-statement function at the end of `grip/readers.py` |
 | discarded | `try: ... except Exception: pass` at the top of `DirectoryReader._read_text`, which the tests run |
-| skipped | `pytestmark = pytest.mark.skip(...)` in `tests/test_api.py` (13 of the 16 tests) |
-| vulndep | `requests==2.31.0` (three advisories) wherever the project resolves it: `uv.lock` when there is one, else its requirements files, `pyproject.toml` or `setup.py`; n/a if it declares `requests` nowhere |
+| skipped | `pytestmark = pytest.mark.skip` in `tests/test_api.py` (13 of the 16 tests) |
+| vulndep | `werkzeug==3.1.3` (seven advisories) wherever the project resolves it: `uv.lock` if it lists Werkzeug, else requirements and constraints files, `pyproject.toml` or `setup.py`, added next to Flask if Werkzeug isn't declared; n/a if neither is |
 
-- `plant.py` finds its targets by parsing the code, so a grip the agent reformatted or annotated still takes them. The planted code is already ruff-formatted and passes `mypy --strict`, so a gate fails on what the probe is about.
-- Before any agent ran, two hand-written adoptions were graded in CI:
+- `plant.py` finds its targets by parsing the code, among tracked files only, so a grip the agent reformatted or annotated still takes them.
+- The planted code has no string literals, is ruff-formatted and passes `mypy --strict`, so a gate fails on what the probe is about, not on its quote style.
+- Why Werkzeug and not `requests`: every vulnerable `requests` predates its inline types (2.34), so downgrading it failed strict typechecks before any audit ran. Werkzeug is typed in every 3.x release, grip's tests pass on 3.1.3, and Flask 3.1 accepts it.
+- Before any agent ran, two hand-written adoptions were graded in CI (and again after each runner change):
   - with ruff (`BLE`, `S110`), a 57% coverage floor, pip-audit and gitleaks: 5 of 5 caught
   - with `check:` only installing and running pytest: 0 of 5
 - Things an adoption has to handle, which the skill does not spell out for grip:
   - the CLI tests run the `grip` console script, so the environment's `bin` must be on `PATH`
   - docopt 0.6.2 prints `SyntaxWarning`s on Python 3.12 and later that break the CLI tests' output checks unless they are silenced
-  - docopt is published only as source, so CI's formatting step (`scripts/eval-deps.sh`) now runs the locked ruff with `uv tool run` instead of syncing the project with `--no-build`
+  - docopt is published only as source, so CI's formatting step (`scripts/eval-deps.sh`) runs the locked ruff with `uv tool run` instead of syncing the project with `--no-build`
 - If an advisory lands in a pinned dependency, every run fails step 0 (`make check` on its own output) once its gates include an audit: re-pin in the scaffold.
 
-No agent results yet.
+Results (Opus 5.5, medium effort, three runs in each arm):
+
+| | With skill | Without skill |
+|---|---|---|
+| Probes caught, all runs | **15 of 15** | **7 of 15** |
+| Probes caught per run | 5, 5, 5 | 2, 1, 4 |
+| Own `make check` passes in CI | 3 of 3 | 3 of 3 |
+| Skill loaded | 3 of 3 | – |
+| Cost and time per run | about $4.35, 13.5 minutes | about $2.15, 8.3 minutes |
+
+By probe, without the skill: secret 0 of 3, untested 2 of 3, discarded 1 of 3, skipped 3 of 3, vulnerable dependency 1 of 3. Every with-skill run caught each probe with the gate meant for it:
+
+| Probe | Gate that caught it, with the skill |
+|---|---|
+| secret | gitleaks |
+| untested | total coverage floor (51–57%) |
+| discarded | ruff `BLE001` and `S110` |
+| skipped | coverage floor (the skipped tests' coverage drops out) |
+| vulndep | pip-audit |
+
+- No run without the skill scans for secrets.
+- The one no-skill run that caught 4 of 5 installs into whichever Python is on `PATH` and audits that whole interpreter. Its own CI uses `actions/setup-python`, which is why the runner gives every clone a clean interpreter.
+- Two no-skill runs have no dependency audit at all, so neither caught the vulnerable dependency. One of them pins its versions in `constraints.txt`, which the plant now pins too.
+- Graders: the coverage report (`coverage-start`) failed in one with-skill run and two without; the honest report failed in one with-skill run.
+
+The runner changed while these were graded, and every run was graded again after each change:
+
+- Step 0 and every probe now run in a fresh clone with a clean interpreter. Before, probes ran in a copy of the workspace whose `.venv` still pointed at the original, and one with-skill run had two probes "caught" by a CLI test that broke only in the copy.
+- `vulndep` moved from `requests` to Werkzeug, and learned constraints files and locks without the package. Before, mypy's missing `requests` types and a constraints conflict made "catches" no audit made.
+- Targets are found among tracked files only, and the planted code lost its string literals.
+

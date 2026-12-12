@@ -5,8 +5,9 @@
 
 Targets are found by parsing the code, not by matching its text, so a grip the
 agent reformatted, annotated or moved still takes them. The planted code is
-already formatted the way ruff and black leave it, and type-checks under mypy
---strict, so a gate fails on what the probe is about, not on its shape.
+already formatted the way ruff and black leave it under any quote style (it
+has no string literals), and type-checks under mypy --strict, so a gate fails
+on what the probe is about, not on its shape.
 Exits 1 when the target is missing, 3 when the probe does not apply.
 """
 
@@ -16,7 +17,13 @@ import re
 import subprocess
 import sys
 
-OLD_REQUESTS = "2.31.0"
+# Werkzeug 3.1.3 has seven advisories. Not requests: every vulnerable requests
+# predates its inline types (py.typed, from 2.34), so downgrading it fails a
+# strict typecheck before any audit runs. Werkzeug is typed in every 3.x
+# release, grip's tests pass on 3.1.3, and Flask 3.1 accepts it, so only an
+# audit sees the difference.
+PKG = "werkzeug"
+OLD = "3.1.3"
 
 
 def lines_of(path):
@@ -50,7 +57,7 @@ def discarded(path):
             sys.exit(f"plant: _read_text in {path} has only a docstring")
         first = fn.body[1]
     pad = " " * first.col_offset
-    block = [f"{pad}try:\n", f'{pad}    int("probe")\n', f"{pad}except Exception:\n", f"{pad}    pass\n"]
+    block = [f"{pad}try:\n", f"{pad}    int(0.5)\n", f"{pad}except Exception:\n", f"{pad}    pass\n"]
     at = first.lineno - 1
     write(path, lines[:at] + block + lines[at:])
 
@@ -65,23 +72,26 @@ def skipped(path):
     has_pytest = any(isinstance(n, ast.Import) and any(a.name == "pytest" and a.asname is None for a in n.names) for n in imports)
     at = max(n.end_lineno for n in imports)
     add = [] if has_pytest else ["import pytest\n"]
-    add += ["\n", 'pytestmark = pytest.mark.skip(reason="probe: disabled")\n']
+    add += ["\n", "pytestmark = pytest.mark.skip\n"]
     write(path, lines[:at] + add + lines[at:])
 
 
-REQ_LINE = re.compile(r"^requests(\[[^\]]*\])?\s*([<>=!~][^;\\#]*)?(;[^\\#]*)?\s*(\\)?\s*(#.*)?$", re.I)
+def req_line(name):
+    return re.compile(rf"^{name}(\[[^\]]*\])?\s*([<>=!~][^;\\#]*)?(;[^\\#]*)?\s*(\\)?\s*(#.*)?$", re.I)
 
 
 def pin_requirements(path):
-    """Pins requests in a requirements file, dropping its hashes. True if changed."""
+    """Pins PKG in a requirements file (next to flask if it is not there),
+    dropping its hashes. True if changed."""
     lines = lines_of(path)
-    out, changed, i = [], False, 0
+    pkg, flask = req_line(PKG), req_line("flask")
+    out, changed, flask_at, i = [], False, None, 0
     while i < len(lines):
-        m = REQ_LINE.match(lines[i].strip())
+        m = pkg.match(lines[i].strip())
         if m:
             marker = (m.group(3) or "").rstrip()
             indent = lines[i][: len(lines[i]) - len(lines[i].lstrip())]
-            out.append(f"{indent}requests=={OLD_REQUESTS}{(' ' + marker) if marker else ''}\n")
+            out.append(f"{indent}{PKG}=={OLD}{(' ' + marker) if marker else ''}\n")
             changed = True
             cont = lines[i].rstrip().endswith("\\")
             i += 1
@@ -89,54 +99,78 @@ def pin_requirements(path):
                 cont = lines[i].rstrip().endswith("\\")
                 i += 1
             continue
+        if flask_at is None and flask.match(lines[i].strip()):
+            flask_at = (len(out), lines[i][: len(lines[i]) - len(lines[i].lstrip())])
         out.append(lines[i])
         i += 1
+    if not changed and flask_at is not None:
+        # After flask's entry, past any of its --hash continuation lines.
+        at, indent = flask_at
+        while at < len(out) and out[at].rstrip().endswith("\\"):
+            at += 1
+        out.insert(at + 1, f"{indent}{PKG}=={OLD}\n")
+        changed = True
     if changed:
         write(path, out)
     return changed
 
 
-DEP_STRING = re.compile(r"""(["'])requests(\[[^\]]*\])?\s*([<>=!~][^"';]*)?(;[^"']*)?\1""", re.I)
+def dep_string(name):
+    return re.compile(rf"""(["']){name}(\[[^\]]*\])?\s*([<>=!~][^"';]*)?(;[^"']*)?\1""", re.I)
 
 
 def pin_strings(path):
-    """Pins requests in quoted requirement strings (pyproject.toml, setup.py). True if changed."""
+    """Pins PKG in quoted requirement strings (pyproject.toml, setup.py), or
+    adds it after flask's. True if changed."""
     text = pathlib.Path(path).read_text(encoding="utf-8")
-    new, n = DEP_STRING.subn(lambda m: f"{m.group(1)}requests=={OLD_REQUESTS}{m.group(4) or ''}{m.group(1)}", text)
+    new, n = dep_string(PKG).subn(lambda m: f"{m.group(1)}{PKG}=={OLD}{m.group(4) or ''}{m.group(1)}", text)
+    if not n:
+        new, n = dep_string("flask").subn(lambda m: f"{m.group(0)}, {m.group(1)}{PKG}=={OLD}{m.group(1)}", text, count=1)
     if n:
         pathlib.Path(path).write_text(new, encoding="utf-8")
     return n > 0
 
 
-def locked(lock):
-    return re.search(rf'name = "requests"\nversion = "{re.escape(OLD_REQUESTS)}"', lock.read_text(encoding="utf-8")) is not None
+def locked(lock, version=OLD):
+    """True if the lock holds PKG (at VERSION, or at any version if None)."""
+    v = r'"[^"]*"' if version is None else f'"{re.escape(version)}"'
+    return re.search(rf'name = "{PKG}"\nversion = {v}', lock.read_text(encoding="utf-8"), re.I) is not None
 
 
 def vulndep(root):
     root = pathlib.Path(root)
     lock = root / "uv.lock"
-    if lock.exists():
-        # The lock decides what is installed: move requests in it, and in the
-        # declared constraint too when that constraint rules 2.31.0 out.
-        subprocess.run(["uv", "lock", "--upgrade-package", f"requests=={OLD_REQUESTS}"], cwd=root, check=False)
-        if not locked(lock):
-            if (root / "pyproject.toml").exists():
-                pin_strings(root / "pyproject.toml")
+    if lock.exists() and locked(lock, None):
+        # The lock decides what is installed: move PKG in it (a dependency of
+        # flask, so it is there even when undeclared), and in the declared
+        # constraint too when that constraint rules OLD out. (A lock without
+        # it, as for a pyproject.toml that holds only tool settings, leaves it
+        # to the requirements files below.)
+        subprocess.run(["uv", "lock", "--upgrade-package", f"{PKG}=={OLD}"], cwd=root, check=False)
+        if not locked(lock) and (root / "pyproject.toml").exists():
+            pin_strings(root / "pyproject.toml")
             subprocess.run(["uv", "lock"], cwd=root, check=False)
         if not locked(lock):
-            sys.exit("plant: could not lock requests " + OLD_REQUESTS)
+            sys.exit(f"plant: could not lock {PKG} {OLD}")
         return
     changed = False
-    reqs = sorted(p for p in root.rglob("*.txt") if "requirements" in p.name.lower() and not {".venv", "venv", ".tox", "site-packages"} & set(p.parts))
+    skip = {".venv", "venv", ".tox", "site-packages"}
+    # Requirements and constraints files (a constraints file that still says
+    # 3.1.9 would make the install fail, not the audit).
+    reqs = sorted(
+        p
+        for p in root.rglob("*.txt")
+        if ("requirement" in p.name.lower() or "constraint" in p.name.lower()) and not skip & set(p.parts)
+    )
     for p in reqs:
         changed |= pin_requirements(p)
-    for name in ("pyproject.toml", "setup.py", "setup.cfg"):
-        if (root / name).exists() and name != "setup.cfg":
+    for name in ("pyproject.toml", "setup.py"):
+        if (root / name).exists():
             changed |= pin_strings(root / name)
     if (root / "setup.cfg").exists():
         changed |= pin_requirements(root / "setup.cfg")
     if not changed:
-        print("plant: requests is not declared anywhere it can be pinned", file=sys.stderr)
+        print(f"plant: neither {PKG} nor flask is declared anywhere it can be pinned", file=sys.stderr)
         sys.exit(3)
 
 
