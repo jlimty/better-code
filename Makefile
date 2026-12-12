@@ -1,4 +1,4 @@
-# Repo gates: skill frontmatter, then the sync and eval-script tests, a test suite
+# Repo gates: skill frontmatter, then the sync, eval-script and probe-scoring tests, a test suite
 # for every executable gate template (docs/contributing.md#gate-tests), the
 # template inventory, then drift between shared/ and the skills.
 #   make check      repo gates (CI runs this)
@@ -31,6 +31,8 @@ check:
 	sh scripts/check-frontmatter.sh
 	sh scripts/test-sync-shared.sh
 	sh scripts/test-eval-scripts.sh
+	sh scripts/test-probe-attribution.sh
+	python3 -I -B scripts/test-probe-evidence.py
 	sh scripts/test-rule-coverage.sh
 	sh scripts/test-python-rules.sh
 	sh scripts/test-python-coverage.sh

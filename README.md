@@ -18,7 +18,7 @@ Use a skill to start a project, add checks to an existing one, or audit it witho
 
 A ✅ applies to the first model listed for that agent under [Models tested](docs/results.md#models-tested), not to whatever the agent picks by default. In Codex it is `gpt-6.2-sol` at medium effort (`gpt-6.1-terra` falls short); in Copilot, `deepseek-flash` with your own key (`auto` falls short). Rust and Java have only run in Claude Code.
 
-In [three open-source projects](docs/evals/real-projects.md) (Go, Python, TypeScript), an agent set up checks with and without the skill. Then five bad changes were planted one at a time: a committed secret, untested code, a discarded error, skipped tests and a vulnerable dependency. The checks caught 64 of 70 with the skill and 35 of 69 without; the secret was caught in every run with the skill and in 3 of the 11 runs without it whose own check passed.
+In [three open-source projects](docs/evals/real-projects.md) (Go, Python, TypeScript), an agent set up checks with and without the skill. Then five bad changes were planted one at a time: a committed secret, untested code, a discarded error, skipped tests and a vulnerable dependency. The checks caught 64 of 70 with the skill and 35 of 69 without. The secret was caught in every run with the skill, and in 3 of the 11 runs without it whose own check passed. In these runs any failing check counted as a catch. The verifiers now [require evidence of the planted problem](docs/evals/real-projects.md#scoring-method), and these runs have not been rescored.
 
 ## Install
 

@@ -8,8 +8,9 @@
 # A push-triggered run uses the workflow in the pushed commit, so the commit
 # carries .github/workflows/eval-gates.yml, scripts/eval-deps.sh,
 # scripts/rule-coverage.sh (from shared/templates/), scripts/skipped-tests.go
-# (from the Go skill's templates/) and scripts/rule_names.py (from the Python
-# skill's templates/) next to runs/. It is one
+# (from the Go skill's templates/), scripts/rule_names.py (from the Python
+# skill's templates/) and scripts/probe-attribution.py (the real-repo
+# verifiers' probe scoring) next to runs/. It is one
 # orphan commit, pushed to eval/<UTC timestamp> on origin. Exits with eval-report.sh's status.
 #
 # EVAL_PUSH_DRY_RUN=1 stops after the commit and prints the temporary
@@ -35,6 +36,7 @@ cp "$root/scripts/eval-deps.sh" "$repo/scripts/"
 cp "$root/shared/templates/rule-coverage.sh" "$repo/scripts/"
 cp "$root/skills/better-code-go/templates/skipped-tests.go" "$repo/scripts/"
 cp "$root/skills/better-code-python/templates/rule_names.py" "$repo/scripts/"
+cp "$root/scripts/probe-attribution.py" "$repo/scripts/"
 git -C "$repo" init -q
 git -C "$repo" add -A
 # A project graded by hidden checks (a manifest entry with "verify") is a real

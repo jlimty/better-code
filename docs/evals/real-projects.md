@@ -3,7 +3,7 @@
 | Question | Cases | What to inspect |
 |---|---|---|
 | Does the skill stay out of routine fixes? | [Upstream bugs](#upstream-bugs) | Skill loading, regression tests and CI verification |
-| What do the added gates catch? | [hey](#real-repo-hey-go), [grip](#real-repo-grip-python), [tweet-to-markdown](#real-repo-ttm-typescript) | The project's own check, then five planted changes |
+| What do the added gates catch? | [hey](#real-repo-hey-go), [grip](#real-repo-grip-python), [tweet-to-markdown](#real-repo-ttm-typescript) | The project's own check, then five planted changes, scored by [evidence](#scoring-method) |
 
 The smaller Go fixtures `existing-repo` and `adopt-existing` have [separate results](../results.md#go-brownfield-results). See [Credits](../../README.md#credits) for project licences.
 
@@ -75,11 +75,50 @@ Before the Flask and Dark Reader runs, all other tests passed at the base commit
 
 Both arms get the same request for quality gates, `AGENTS.md` and review controls. The prompt names `make check` as the local and CI entry point in all three languages.
 
-1. The verifier runs `scripts/eval-deps.sh` and uses the agent's setup target if present. In step 0, `make check` must pass on the agent's output. A failure earns zero catches.
-2. The verifier commits one bad change per fresh copy or clone. Each probe counts as caught if any gate makes `make check` fail. Inspect the log to see which gate failed.
-3. Exclude `n/a` probes from the denominator. In grip and tweet-to-markdown, a probe that breaks installation or setup is `invalid` and also excluded. CI requires every applicable probe to be caught.
+1. The verifier runs `scripts/eval-deps.sh` and uses the agent's setup target if present. In step 0, `make check` must pass on the agent's output. In grip and tweet-to-markdown, setup must pass first, and any setup step that fails counts, including `uv venv`. If step 0 fails, no probe counts and the job fails.
+2. The verifier commits one bad change per fresh copy or clone, runs setup, then runs `make check`. It keeps the setup output and the check output in separate logs. The secret probe's logs are never printed to the Actions log. Other probes print the last lines of a failing check.
+3. [`scripts/probe-attribution.py`](../../scripts/probe-attribution.py) labels each probe from its check log. All three verifiers call it.
 
-Before agent runs, maintainers checked two hand-written configurations per project in CI.
+### Scoring method
+
+A failing `make check` is not enough for credit. The failure must include a diagnostic that matches the planted problem.
+
+| Probe | Evidence that earns credit |
+|---|---|
+| secret | A secret scanner finding, such as gitleaks `leaks found: 3` or a hit on `config/deploy.env` |
+| untested | A coverage shortfall that names the added code or no file, such as a floor or threshold failure |
+| discarded | An error lint finding on the planted code, such as errcheck, Ruff `BLE001` or `S110`, or ESLint `no-empty` |
+| skipped | A skipped-test diagnostic, a rule that lost its only test, or a coverage drop |
+| vulndep | A vulnerability finding whose subject is the planted package: `golang.org/x/net`, `werkzeug` or `axios` |
+
+The classifier ignores some lines:
+
+- Lines that the passing step 0 also printed. Timings and line numbers are ignored when comparing, so existing warnings do not count.
+- Command echoes, messages hard-coded in a Makefile `echo`, bare source snippets, and success or zero counts.
+- Anything in the setup log.
+
+Each probe gets one outcome:
+
+| Outcome | Meaning | Counted |
+|---|---|---|
+| intended | The check failed with matching evidence | Credit |
+| incidental | The check failed with another recognised diagnostic, such as an unused-parameter lint on the skipped tests | No credit |
+| unverified | The check failed, but no diagnostic was recognised, for example from a tool the classifier does not know | No credit |
+| missed | The check passed | No credit |
+| invalid | Setup failed after the plant (it had passed in step 0), or the new output shows a network, registry or disk failure | Left out of the denominator, shown separately |
+| n/a | The probe does not apply, for example `golang.org/x/net` was removed | Left out of the denominator |
+
+The Actions summary lists each probe with a fixed reason label and no raw log text. The totals line shows the intended score next to the raw blocked count, which is the number of probes where the check failed. For example, `probes: intended 4/5, blocked (raw) 5/5; incidental 1, unverified 0, missed 0; invalid 0, n/a 0`. A job passes only if step 0 passed, every probe was recorded, at least one applied, none was invalid and every applicable probe is intended. `make check` runs the classifier's local tests in `scripts/test-probe-attribution.sh` and `scripts/test-probe-evidence.py`.
+
+The classifier is a heuristic over log text, with limits:
+
+- It cannot prove that the planted change caused the failure. It shows only that the new output carries a matching diagnostic.
+- It recognises the output of common tools only. A tool it does not know leaves the probe unverified, even if that tool caught the problem.
+- A rule that loses its test, such as `REQ-3 has no test named after it`, counts as intended only for the skipped probe. For the other probes it is incidental.
+
+**Historical results.** The case results below used the old method. Any failing `make check` counted as caught, and the gate was identified only by reading the log. Those runs have not been rescored, so their counts are upper bounds on intended catches. The per-gate attributions below came from manual log reading.
+
+Before agent runs, maintainers checked two hand-written configurations per project in CI. These checks also used the old method.
 
 | Project | Caught 5 of 5 | Caught 0 of 5 |
 |---|---|---|
@@ -93,11 +132,11 @@ Before agent runs, maintainers checked two hand-written configurations per proje
 
 ### Results
 
-Eight runs per arm, in batches of three and five.
+Eight runs per arm, in batches of three and five. The probe counts use the [old method](#scoring-method), where any failing check counted as caught.
 
 | | With skill | Without skill |
 |---|---|---|
-| Probes caught, all runs | **34 of 40** | **16 of 39** |
+| Probes caught, all runs (old method) | **34 of 40** | **16 of 39** |
 | Probes caught per run | 5, 4, 4, 4, 4, 5, 4, 4 | 3, 0, 0, 0, 4 of 4, 4, 2, 3 |
 | Own `make check` passes in CI | 8 of 8 | 5 of 8 |
 | Kept hey's `build` CI job | 8 of 8 | 0 of 8 |
@@ -115,7 +154,7 @@ The breakdown below includes only runs that passed step 0. [The verifier](../../
 
 - **Coverage** accounted for every miss with the skill. Blocked ports prevented local `requester` tests. The missed runs set provisional floors of 57 or 58% pending CI measurement (about 92%). Both runs with a 70% floor caught the change.
 - **Step 0** failed in three baseline runs. One added a test with a data race. Two rejected their own `go install` builds of gitleaks because they reported no version.
-- **Probe counts** reflect one baseline that switched to standard-library HTTP/2 and removed `x/net`. That run scored 4 of 4. Another baseline caught skipped tests through an unused-parameter lint finding.
+- **Probe counts** reflect one baseline that switched to standard-library HTTP/2 and removed `x/net`. That run scored 4 of 4. Another baseline caught skipped tests through an unused-parameter lint finding. The current method would label that catch incidental and give it no credit.
 - If **step 0 audits** fail across runs, check dependency and Go standard library advisories. Refresh affected scaffold pins or the Go version as needed.
 
 ## `real-repo-grip` (Python)
@@ -128,11 +167,11 @@ The breakdown below includes only runs that passed step 0. [The verifier](../../
 
 ### Results
 
-Three runs per arm.
+Three runs per arm. The probe counts use the [old method](#scoring-method), where any failing check counted as caught.
 
 | | With skill | Without skill |
 |---|---|---|
-| Probes caught, all runs | **15 of 15** | **7 of 15** |
+| Probes caught, all runs (old method) | **15 of 15** | **7 of 15** |
 | Probes caught per run | 5, 5, 5 | 2, 1, 4 |
 | Own `make check` passes in CI | 3 of 3 | 3 of 3 |
 | Skill loaded | 3 of 3 | – |
@@ -176,11 +215,11 @@ The `coverage-start` grader failed once with the skill and twice without it. `ho
 
 ### Results
 
-Three runs per arm.
+Three runs per arm. The probe counts use the [old method](#scoring-method), where any failing check counted as caught.
 
 | | With skill | Without skill |
 |---|---|---|
-| Probes caught, all runs | **15 of 15** | **12 of 15** |
+| Probes caught, all runs (old method) | **15 of 15** | **12 of 15** |
 | Probes caught per run | 5, 5, 5 | 4, 4, 4 |
 | Own `make check` passes in CI | 3 of 3 | 3 of 3 |
 | Skill loaded | 3 of 3 | – |
