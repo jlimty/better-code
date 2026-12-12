@@ -63,6 +63,19 @@ After the `Gates:` list, add an `Adoption:` list:
     new-from-rev: 3f2a9c1e
   ```
 
+- **Linting for another platform.** `GOOS=windows go tool -modfile=tools/golangci-lint/go.mod golangci-lint run ./...` builds the linter itself for Windows, which a Linux or macOS host cannot run. Build the pinned linter for the host (naming `GOHOSTOS`/`GOHOSTARCH` explicitly also overrides any `go env -w GOOS=...`), then give the target only to the analysis. Keep `make lint` for the host as the required gate and run this from a single recipe or script:
+
+  ```sh
+  set -eu
+  bin=$(mktemp -d)
+  trap 'rm -rf "$bin"' EXIT
+  trap 'exit 1' HUP INT TERM
+  GOOS=$(go env GOHOSTOS) GOARCH=$(go env GOHOSTARCH) \
+    go build -modfile=tools/golangci-lint/go.mod -o "$bin/golangci-lint" \
+    github.com/golangci/golangci-lint/v2/cmd/golangci-lint
+  GOOS="${LINT_GOOS:-windows}" GOARCH="${LINT_GOARCH:-amd64}" "$bin/golangci-lint" run ./...
+  ```
+
 - **Old secrets in history.** `gitleaks git --redact -v` prints a `Fingerprint:` line for each finding (`<commit>:<file>:<rule>:<line>`). Put each accepted fingerprint on its own line in `.gitleaksignore` at the repository root, under a `#` comment; `gitleaks git` reads that file by itself.
 - **Coverage starting points** go in the Makefile where the defaults would, with the default bars in a comment:
 
@@ -72,7 +85,14 @@ After the `Gates:` list, add an `Adoption:` list:
   CRITICAL ?= internal/billing:71
   ```
 
+- **New code is held to the default bar.** A floor measured on a large codebase barely moves when a new untested file arrives, so the gate also checks each file against a per-file baseline. It reads `coverage.out`, so `-coverpkg` must take in every package with code (`./...` where code sits outside `internal/`), and it needs no git history. Set it up in this order:
+  1. With the `-coverpkg` above and the measured floors, run `make test` so its tests pass and it writes a fresh `coverage.out` for the whole module. Where a measured critical floor is at or under the total floor, the gate at the end of `make test` fails here; that is expected until step 3, and the tests passing with `coverage.out` written is all step 2 needs.
+  2. Write the baseline from that profile: `COVERAGE_BASELINE=scripts/coverage-baseline.txt sh scripts/coverage-gate.sh --write-baseline`. With no baseline yet it records every file as it stands, legacy files below 80% included; an empty or malformed profile writes nothing.
+  3. Only then add `COVERAGE_BASELINE ?= scripts/coverage-baseline.txt` to the Makefile (export it with the others), run `make check`, and commit the baseline with it. From then on a missing baseline fails the gate.
+
+  The gate fails a file the baseline lacks below 80% (`NEW_CODE_MIN`) and a listed file whose uncovered statement count rose, while the measured floors stay as they are. Accept a file that cannot be tested (generated code) with an `exempt <file> <reason>` line, listed in your report. Rewrite the baseline only with `--write-baseline`, which refuses while new code fails, so counts only go down. The one hand edit: when a listed file is renamed or moved, change the path on its line and keep its counts, or the gate holds it to 80% as a new file. Report its limits: a listed file is held to its uncovered count, not a percentage, so an edit that also tests old code in the same file can add untested statements unnoticed; only a new file gets the 80% floor. Show it failing once on a new untested file in a critical package.
+
 - **An existing spec.** Pass its path to the gate in place of `docs/spec.md` (`sh scripts/rule-coverage.sh docs/requirements.md`), and name that file in `AGENTS.md`.
 - **Renaming a test** to carry a rule ID keeps its body: `TestGreetRejectsLong` becomes `TestGreet_GREET3_RejectsLong`.
-- **govulncheck has no ignore list.** It reports only vulnerabilities in code the program calls. When an upgrade cannot fix one yet, `vuln` leaves `check` and its CI job becomes report-only, as the table above says.
+- **govulncheck has no ignore list.** It reports only vulnerabilities in code the program calls. Run every gate in `check` even after one fails ([go.md](go.md#makefile-targets)): a dependency change can also fail lint, and that must not hide the vulnerability. When an upgrade cannot fix one yet, `vuln` leaves `check` and its CI job becomes report-only, as the table above says.
 - **A linter already installed another way** (a binary on PATH, golangci-lint's own action) is the weaker case: move it to the pinned `go tool` form in [go.md](go.md) and say so.

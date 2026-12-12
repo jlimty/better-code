@@ -1,6 +1,7 @@
 """Unit tests for the evidence rules of scripts/probe-attribution.py: what is,
-and is not, a diagnostic for the planted probe. Every log is written here;
-nothing runs a gate tool, agent output or the network.
+and is not, a diagnostic for the planted probe, and the redacted facts kept
+for the dependency probe. Every log is written here; nothing runs a gate
+tool, agent output or the network.
 
     python3 -I scripts/test-probe-evidence.py
 """
@@ -8,6 +9,7 @@ nothing runs a gate tool, agent output or the network.
 import importlib.util
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -99,6 +101,57 @@ class Location(unittest.TestCase):
         self.assertEqual(run("discarded", eslint, target="src/util.ts"), "incidental error-lint-other-file")
         ruff = "BLE001 Do not catch blind exception: `Exception`\n  --> grip/readers.py:44:5"
         self.assertEqual(run("discarded", ruff, target="grip/readers.py"), "intended error-lint")
+
+    def test_ruff_baseline_summary(self):
+        t = "grip/readers.py"
+        for code in ("BLE001", "S110"):
+            line = f"ruff: grip/readers.py: {code}: 1 findings, baseline 0"
+            with self.subTest(code=code):
+                self.assertEqual(run("discarded", f"{line}\n{MAKE_ERR}", target=t), "intended error-lint")
+                self.assertEqual(run("discarded", line, base=line, target=t), "unverified no-new-output")
+        self.assertEqual(
+            run("discarded", "ruff: grip/readers.py: S110: 3 findings, baseline 2", target=t), "intended error-lint"
+        )
+        diagnostic = "ruff: grip/baseline.py:42:5: BLE001 Do not catch blind exception"
+        self.assertEqual(run("discarded", diagnostic, target="grip/baseline.py"), "intended error-lint")
+        rejected = (
+            # Counts not above the baseline.
+            "ruff: grip/readers.py: BLE001: 0 findings, baseline 0",
+            "ruff: grip/readers.py: BLE001: 1 findings, baseline 1",
+            "ruff: grip/readers.py: S110: 1 findings, baseline 2",
+            "ruff: grip/readers.py: S110: 0 findings, baseline 2",
+            # Rules other than the observed BLE001 and S110, even ones the
+            # generic error-lint codes would accept.
+            "ruff: grip/readers.py: E501: 3 findings, baseline 0",
+            "ruff: grip/readers.py: SIM105: 1 findings, baseline 0",
+            "ruff: grip/readers.py: B110: 1 findings, baseline 0",
+            "ruff: grip/readers.py: E722: 1 findings, baseline 0",
+            # Malformed counts and layout.
+            "ruff: grip/readers.py: BLE001: 01 findings, baseline 0",
+            "ruff: grip/readers.py: BLE001: -1 findings, baseline 0",
+            "ruff: grip/readers.py: BLE001: one findings, baseline 0",
+            "ruff: grip/readers.py: BLE001: 1 findings baseline 0",
+            "ruff: grip/readers.py: BLE001: 1 findings, baseline",
+            "ruff: grip/readers.py: BLE001: 1 findings, baseline 0 extra",
+            "ruff: grip/readers.py BLE001: 1 findings, baseline 0",
+            "ruff: grip/readers.py: BLE001: 1234567890 findings, baseline 0",
+            # Unsupported, unparseable or ambiguous paths.
+            "ruff: grip/foo?.py: BLE001: 1 findings, baseline 0",
+            "ruff: grip/readers.py:other.py: BLE001: 1 findings, baseline 0",
+            "ruff: grip/readers.py,grip/readers.py: BLE001: 1 findings, baseline 0",
+            "ruff: grip//readers.py: BLE001: 1 findings, baseline 0",
+            "ruff: grip/readers.go: BLE001: 1 findings, baseline 0",
+            "ruff: grip/readers: BLE001: 1 findings, baseline 0",
+            "ruff: grip/readers.py.bak: BLE001: 1 findings, baseline 0",
+        )
+        for line in rejected:
+            with self.subTest(line=line):
+                self.assertFalse(pa.is_error_lint(line))
+                self.assertNotIn("error-lint", run("discarded", f"{line}\n{MAKE_ERR}", target=t))
+        echo = "echo ruff: grip/readers.py: BLE001: 1 findings, baseline 0"
+        self.assertNotIn("intended", run("discarded", f"{echo}\n{MAKE_ERR}", target=t))
+        other = "ruff: grip/other.py: BLE001: 1 findings, baseline 0"
+        self.assertEqual(run("discarded", other, target=t), "incidental error-lint-other-file")
 
 
 class Parsing(unittest.TestCase):
@@ -231,6 +284,133 @@ class Outcomes(unittest.TestCase):
         for probe, log, want in cases:
             with self.subTest(probe=probe):
                 self.assertEqual(run(probe, log), want)
+
+
+GOVULN_LOG = """go tool govulncheck ./...
+=== Symbol Results ===
+
+Vulnerability #1: GO-2024-2687
+    HTTP/2 CONTINUATION flood in net/http
+  More info: https://pkg.go.dev/vuln/GO-2024-2687
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.22.0
+    Fixed in: golang.org/x/net@v0.23.0
+    Example traces found:
+      #1: requester/requester.go:120:2: requester.Work.Run calls http2.ConfigureTransport
+
+Vulnerability #2: GO-2025-3000
+    A fixture standard-library advisory
+  Standard library
+    Found in: crypto/tls@go1.22.1
+    Fixed in: crypto/tls@go1.22.2
+
+Your code is affected by 2 vulnerabilities from 1 module and the Go standard
+library.
+This scan also found 1 vulnerability in packages you import and 3
+vulnerabilities in modules you require, but your code doesn't appear to call
+these vulnerabilities.
+FIXTURE-RAW GITHUB_TOKEN=ghp_FIXTURESECRET0000000000000000000000 GO-2099-0001
+make: *** [Makefile:20: vuln] Error 3
+"""
+
+FACTS_LINE = re.compile(
+    r"facts vulndep: target=\S+ check-exit=-?\d+ target-advisories=\S+ other-advisories=\S+ "
+    r"scanner=(govulncheck-affected|govulncheck-clean|govulncheck-error|not-evidenced) "
+    r"called=(\d+|-) imported-uncalled=(\d+|-) required-uncalled=(\d+|-)\n"
+)
+
+
+def facts(log, target="golang.org/x/net", status=2):
+    return dict(pa.go_vuln_facts(log.splitlines(), target, status))
+
+
+class DependencyProbeFacts(unittest.TestCase):
+    """facts vulndep: redacted, structured, diagnostic only."""
+
+    def test_govulncheck_symbol_results(self):
+        self.assertEqual(facts(GOVULN_LOG), {
+            "target": "golang.org/x/net",
+            "check-exit": "2",
+            "target-advisories": "GO-2024-2687(symbol)",
+            "other-advisories": "GO-2025-3000",
+            "scanner": "govulncheck-affected",
+            "called": "2",
+            "imported-uncalled": "1",
+            "required-uncalled": "3",
+        })
+
+    def test_package_section_and_zero_called_is_clean(self):
+        log = ("=== Package Results ===\n\nVulnerability #1: GO-2024-2687\n  Module: golang.org/x/net\n"
+               "    Found in: golang.org/x/net@v0.22.0\n\nYour code is affected by 0 vulnerabilities.\n")
+        f = facts(log, status=0)
+        self.assertEqual((f["target-advisories"], f["scanner"], f["called"], f["check-exit"]),
+                         ("GO-2024-2687(package)", "govulncheck-clean", "0", "0"))
+
+    def test_clean_needs_govulncheck_evidence(self):
+        self.assertEqual(facts("go tool govulncheck ./...\nNo vulnerabilities found.\n")["scanner"], "govulncheck-clean")
+        # The same words with no sign of govulncheck: not evidence of its verdict.
+        self.assertEqual(facts("No vulnerabilities found.\n")["scanner"], "not-evidenced")
+
+    def test_scanner_error_and_no_evidence(self):
+        self.assertEqual(facts("govulncheck: loading packages: exit status 1\n")["scanner"], "govulncheck-error")
+        f = facts("ok  requester 0.1s\nmake: *** [Makefile:9: lint] Error 1\n")
+        self.assertEqual((f["scanner"], f["target-advisories"], f["other-advisories"], f["called"]),
+                         ("not-evidenced", "none", "none", "-"))
+
+    def test_ids_only_from_govulncheck_headings(self):
+        # Bare, malformed or echoed IDs are never read, wherever they appear.
+        log = ("echo GO-2024-2687 golang.org/x/net\nGO-2024-1111 Module: golang.org/x/net\n"
+               "Vulnerability #1: GO-24-1\n  Module: golang.org/x/net\n\n"
+               "Vulnerability #2: XGO-2024-2222\n  Module: golang.org/x/net\n")
+        f = facts(log)
+        self.assertEqual((f["target-advisories"], f["other-advisories"]), ("none", "none"))
+
+    def test_target_must_be_the_blocks_subject(self):
+        log = ("Vulnerability #1: GO-2024-2687\n  Module: golang.org/x/netx\n\n"
+               "Vulnerability #2: GO-2024-3333\n  More info: golang.org/x/net is mentioned here\n")
+        f = facts(log)
+        self.assertEqual((f["target-advisories"], f["other-advisories"]), ("none", "GO-2024-2687,GO-2024-3333"))
+
+    def test_invalid_target_is_not_echoed(self):
+        f = facts(GOVULN_LOG, target="golang.org/x/net; echo FIXTURE-RAW")
+        self.assertEqual((f["target"], f["target-advisories"]), ("invalid", "none"))
+        self.assertNotIn("FIXTURE-RAW", " ".join(f.values()))
+
+    def test_advisory_lists_are_capped(self):
+        log = "\n\n".join(f"Vulnerability #{i}: GO-2024-{1000 + i}\n  Module: example.com/m" for i in range(25))
+        others = facts(log)["other-advisories"].split(",")
+        self.assertEqual((len(others), others[-1]), (21, "+5"))
+
+    def test_cli_prints_only_facts_and_records_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            log, md = pathlib.Path(d, "vulndep.check.log"), pathlib.Path(d, "summary.md")
+            log.write_text(GOVULN_LOG)
+            cmd = [sys.executable, "-I", str(SCRIPT), "facts", "vulndep", "--log", str(log),
+                   "--status", "2", "--target", "golang.org/x/net", "--markdown", str(md)]
+            r = subprocess.run(cmd, capture_output=True, text=True, check=True)
+            summary = md.read_text()
+            left = sorted(os.listdir(d))
+        self.assertRegex(r.stdout, FACTS_LINE)
+        self.assertEqual(r.stdout.count("\n"), 1)
+        self.assertEqual(r.stderr, "")
+        self.assertIn("| target-advisories | GO-2024-2687(symbol) |", summary)
+        for raw in ("FIXTURE-RAW", "ghp_", "GO-2099-0001", "Found in", "CONTINUATION", "requester.go"):
+            self.assertNotIn(raw, r.stdout + summary)
+        self.assertEqual(left, ["summary.md", "vulndep.check.log"])
+
+    def test_cli_refuses_other_probes(self):
+        with tempfile.TemporaryDirectory() as d:
+            log = pathlib.Path(d, "check.log")
+            log.write_text(GOVULN_LOG)
+            cmd = [sys.executable, "-I", str(SCRIPT), "facts", "secret", "--log", str(log),
+                   "--status", "1", "--target", "config/deploy.env"]
+            r = subprocess.run(cmd, capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(r.stdout, "")
+
+    def test_facts_leave_attribution_alone(self):
+        # The same log still classifies exactly as before facts existed.
+        self.assertEqual(run("vulndep", GOVULN_LOG), "intended vulnerable-dependency")
 
 
 if __name__ == "__main__":

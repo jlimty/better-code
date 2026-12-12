@@ -25,7 +25,7 @@
 | `test-rule-coverage.sh` | `shared/templates/rule-coverage.sh` and every copy | awk | none |
 | `test-python-rules.sh` | Python `rule_names.py` and both fixtures' `make rules` | pytest, pytest-cov | `uv run` |
 | `test-python-coverage.sh` | Python `coverage_critical.py` and both fixtures' `make test` | pytest, coverage | `uv run` |
-| `test-go-coverage.sh` | Go `coverage-gate.sh` and both fixtures' `make test` | Go | none |
+| `test-go-coverage.sh` | Go `coverage-gate.sh` (floors, new-code baseline) and both fixtures' `make test` and `make check` | Go, `probe-attribution.py` | stand-in gates for `make check` |
 | `test-skipped-tests.sh` | Go `skipped-tests.go` | Go | none |
 | `test-disabled-tests.sh` | Java `DisabledTests.java` | Java | none |
 | `test-typescript-coverage.sh` | TypeScript `coverage-critical.mjs` | Node | Vitest |
@@ -84,9 +84,11 @@ Include brownfield cases when editing the skill description, `shared/blocks/scop
 - **CI gates** check the generated projects. `make eval-gates` reads the latest result for the skill, regardless of set. Use `RESULT=path/to/result.json` for an earlier run. Keep its workspaces. Runs without a trace are skipped.
 - **GitHub Actions** runs the projects on a temporary `eval/<timestamp>` branch with PostgreSQL. The script prints a row per project and deletes the branch. Check the job log for failures and the summary for rule coverage, which is informational.
 
-For ordinary cases, CI runs `make check` or, for TypeScript, `npm run check`. A `filled-in` row means `scripts/eval-deps.sh` changed files first. It can refresh locks, format Python and run the project's Go bootstrap script or `go get -tool` target. Inspect those changes. A failure still counts if the offline sandbox lacked a service needed to reproduce it.
+For ordinary cases, CI runs `make check` or, for TypeScript, `npm run check`. A `filled-in` row means `scripts/eval-deps.sh` changed files first. It can refresh locks, run the project's Go bootstrap script or `go get -tool` target and, for greenfield Python projects, run `ruff format`. An adoption verifier passes `--adoption`, which still resolves locks but leaves the adopted source unformatted. Inspect those changes. A failure still counts if the offline sandbox lacked a service needed to reproduce it.
 
 For cases with `verify/verify.sh`, CI runs that script instead. Keep these checks in CI. They execute agent-written code.
+
+The two kinds of evidence differ. Static evidence comes from `regex`, `file_exists` and `llm` graders, which read files or traces and run nothing. For example, Go plain-prompt's `rules-target` reads the Makefile text. It credits `rules` as a direct `check:` prerequisite, or the reference `CHECK_GATES` loop that exits nonzero when a gate failed. It cannot tell that the gate ran or passed, and it misses other shapes that would work. Actual evidence comes only from executing the project in CI with `make eval-gates`: the `make check` result, rule coverage and probe outcomes. The facts line for hey's vulndep probe is static as well, read once from the probe's captured log. When the two disagree, report both and do not regrade by hand. `make check` exercises `make eval-gates EVAL_PUSH_DRY_RUN=1` on synthetic workspaces. That run collects, stages and commits as a real one would, then stops before the push.
 
 ### Adding eval cases
 

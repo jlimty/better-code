@@ -9,7 +9,8 @@ set -eu
 
 [ $# -eq 1 ] || [ $# -eq 2 ] || { echo "eval-gates: usage: eval-gates.sh RESULT_JSON [CASES_DIR]" >&2; exit 1; }
 here=$(cd "$(dirname "$0")" && pwd)
-out=$(mktemp -d)
+# Explicit template so the directory honors TMPDIR on every platform.
+out=$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")
 trap 'rm -rf "$out"' EXIT
 sh "$here/eval-collect.sh" "$1" "$out" ${2:+"$2"}
 sh "$here/eval-push.sh" "$out"

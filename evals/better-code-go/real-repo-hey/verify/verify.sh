@@ -25,7 +25,9 @@
 #                   package (used by requester/) has known vulnerabilities
 # Prints one "probe <name>: <outcome> (<reason>)" line each and the totals
 # (probe-attribution.py summary), also to the step summary. Exits 0 only when
-# check passes and every probe that applied is intended.
+# check passes and every probe that applied is intended. For vulndep it also
+# prints one "facts vulndep: ..." line (probe-attribution.py facts), which
+# never changes the outcome.
 set -eu
 
 # $1 is the verify folder; the probes need nothing from it.
@@ -138,10 +140,18 @@ for p in secret untested discarded skipped vulndep; do
   status=0
   (cd "$tmp/p" && make check > "$tmp/$p.check.log" 2>&1) || status=$?
   # The secret probe's check log is never printed: it could carry the
-  # planted credentials into the Actions log.
-  [ "$status" -eq 0 ] || [ "$p" = secret ] || tail -5 "$tmp/$p.check.log"
+  # planted credentials into the Actions log. Nor is vulndep's: its redacted
+  # facts line below stands in for the raw tail.
+  case $p in secret | vulndep) ;; *) [ "$status" -eq 0 ] || tail -5 "$tmp/$p.check.log" ;; esac
   attr classify "$p" --base "$tmp/check0.log" --log "$tmp/$p.check.log" --status "$status" \
     --target "$(target "$p")" --makefile "$work/Makefile" --strip "$tmp/p" --strip "$work" \
     --record "$results"
+  # The dependency probe alone keeps redacted facts (validated GO IDs, the
+  # govulncheck verdict and counts) from this same log, so reachability can
+  # be read without the raw log. Diagnostic only: not a score, nothing rerun.
+  if [ "$p" = vulndep ]; then
+    attr facts vulndep --log "$tmp/$p.check.log" --status "$status" --target "$(target "$p")" \
+      --markdown "$summary" || echo "probes: vulndep facts unavailable" >&2
+  fi
 done
 attr summary "$results" --step0 pass --markdown "$summary"
