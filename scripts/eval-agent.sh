@@ -32,6 +32,19 @@
 #   scripts/eval-push.sh takes, so `sh scripts/eval-push.sh OUT_DIR` runs their
 #   gates in GitHub Actions.
 #
+# - Cleanup. Once a run is graded, or if it is interrupted, the agent's git
+#   folders, installed dependencies and tool caches are deleted from its
+#   workspace. Each run's PGHOST points at a folder with no server, so a
+#   database client's default connection does not reach a PostgreSQL server on
+#   this machine. An agent can still name one, so the databases on the local
+#   server (libpq's defaults and PG* variables) are listed before the runs, and
+#   any that appeared by the end, or on Ctrl-C, are named. The runner cannot
+#   tell an agent's database from one you made meanwhile, so it leaves them
+#   alone unless EVAL_DROP_DBS=1, which drops every one of them.
+# - Instruction files. Some agents read AGENTS.md or CLAUDE.md in folders above
+#   the workspace, such as this checkout's own. The runner names any it finds;
+#   the claude adapter leaves them out (claudeMdExcludes).
+#
 # Exits 1 if any run fails a grader.
 set -eu
 
@@ -42,6 +55,18 @@ die() {
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
+
+# instruction_files DIR: the agent instruction files in DIR's parent and every
+# folder above it, one path per line.
+instruction_files() {
+  p=$(cd "$1" && pwd -P)
+  while [ "$p" != / ]; do
+    p=$(dirname "$p")
+    for f in AGENTS.md CLAUDE.md CLAUDE.local.md .claude/CLAUDE.md GEMINI.md; do
+      [ ! -f "${p%/}/$f" ] || echo "${p%/}/$f"
+    done
+  done
+}
 
 [ $# -ge 1 ] || die "usage: eval-agent.sh AGENT SKILL_DIR OUT_DIR"
 if [ "$1" = --one ]; then agent=$2; else agent=$1; fi
@@ -65,6 +90,23 @@ if [ "$1" = --one ]; then
   td=$out/traces/$case-$i
   rm -rf "$ws" "$td"
   mkdir -p "$ws" "$td"
+  # Git repositories the agent made (eval-push commits the projects as plain
+  # files, as eval-collect leaves them), installed dependencies and caches:
+  # CI installs its own, and a project that does not ignore them would push
+  # hundreds of megabytes. Runs once the run is graded, and on an interrupt.
+  tidy_ws() {
+    [ -d "$ws" ] || return 0
+    find "$ws" -type d \( -name .git -o -name .venv -o -name node_modules -o -name __pycache__ \
+      -o -name .mypy_cache -o -name .ruff_cache -o -name .pytest_cache \) -prune \
+      -exec sh -c 'chmod -R u+w "$@" 2> /dev/null; rm -rf "$@"' sh {} + 2> /dev/null || true
+  }
+  trap tidy_ws EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  # A client's default connection finds no server here (see Cleanup above).
+  PGHOST=$td/no-postgres
+  export PGHOST
+  unset PGHOSTADDR PGSERVICE DATABASE_URL
   if [ -f "$cdir/case.yaml" ]; then
     prompt=$(sed -n 's/^  prompt: "\(.*\)"$/\1/p' "$cdir/case.yaml")
     tmo=$(sed -n 's/^  timeout_seconds: *//p' "$cdir/case.yaml")
@@ -108,12 +150,7 @@ if [ "$1" = --one ]; then
     < "$td/trace.jsonl" > "$td/graders.json"
   jq -s '.[0] + .[1] | .passed = (.passed and .exit == 0)' "$td/run.json" "$td/graders.json" > "$td/grade.json"
   rm -f "$td/graders.json"
-  # Git repositories the agent made (eval-push commits the projects as plain
-  # files, as eval-collect leaves them), installed dependencies and caches:
-  # CI installs its own, and a project that does not ignore them would push
-  # hundreds of megabytes.
-  find "$ws" -type d \( -name .git -o -name .venv -o -name node_modules -o -name __pycache__ \
-    -o -name .mypy_cache -o -name .ruff_cache -o -name .pytest_cache \) -prune -exec rm -rf {} +
+  tidy_ws
   jq -r '"\(.case)-\(.run): \(if .passed then "pass" else "FAIL" end) (\([.graders[] | select(.passed)] | length)/\(.graders | length)) \(.seconds)s"' "$td/grade.json"
   exit 0
 fi
@@ -149,6 +186,46 @@ case " ${EVAL_GRADE_FLAGS:-} " in
     ;;
 esac
 echo "eval-agent: $(wc -l < "$list" | tr -d ' ') runs of $name with $agent, ${AGENT_MODEL:-default model} at ${AGENT_EFFORT:-default} effort; $judged"
+
+found=$(instruction_files "$out/runs")
+if [ -n "$found" ]; then
+  echo "eval-agent: instruction files above the workspaces, which some agents read:" >&2
+  printf '%s\n' "$found" | sed 's/^/  /' >&2
+fi
+
+# pg_list FILE: the local server's databases, sorted, into FILE; fails if
+# there is no psql or no server.
+pg_list() {
+  command -v psql > /dev/null || return 1
+  PGCONNECT_TIMEOUT=3 psql -X -At -d postgres -c 'select datname from pg_database' > "$1.raw" 2> /dev/null \
+    || { rm -f "$1.raw"; return 1; }
+  sort "$1.raw" > "$1"
+  rm -f "$1.raw"
+}
+# pg_tidy: names the databases that appeared since pg_list wrote pg-before,
+# and drops them when EVAL_DROP_DBS=1.
+pg_tidy() {
+  [ -f "$out/pg-before" ] || return 0
+  if pg_list "$out/pg-after"; then
+    comm -13 "$out/pg-before" "$out/pg-after" | while IFS= read -r db; do
+      if [ "${EVAL_DROP_DBS:-}" != 1 ]; then
+        echo "eval-agent: database $db appeared on the local PostgreSQL server during the runs and was left alone; if the runs made it, drop it (dropdb $db), or set EVAL_DROP_DBS=1 to drop such databases" >&2
+      elif dropdb --force "$db" 2> /dev/null || dropdb "$db" 2> /dev/null; then
+        echo "eval-agent: dropped database $db, made during the runs"
+      else
+        echo "eval-agent: could not drop database $db, made during the runs" >&2
+      fi
+    done
+  else
+    echo "eval-agent: could not list the local PostgreSQL databases to find any the runs made" >&2
+  fi
+  rm -f "$out/pg-before" "$out/pg-after"
+}
+if pg_list "$out/pg-before"; then
+  trap pg_tidy EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+fi
 
 xargs -P "${EVAL_JOBS:-4}" -n 2 sh "$here/eval-agent.sh" --one "$agent" "$skill_dir" "$out" < "$list"
 rm -f "$list"

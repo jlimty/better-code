@@ -19,10 +19,17 @@ CLAUDE_SANDBOX='{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true,"allo
 "network":{"allowedDomains":["proxy.golang.org","sum.golang.org","storage.googleapis.com",
 "registry.npmjs.org","pypi.org","files.pythonhosted.org","github.com","objects.githubusercontent.com"]}}}'
 
+# Claude Code reads AGENTS.md and CLAUDE.md in every folder above its working
+# directory, this checkout's own included: claudeMdExcludes leaves out each
+# one above the workspace (instruction_files in eval-agent.sh).
+claude_settings() {
+  instruction_files . | jq -R . | jq -sc --argjson s "$CLAUDE_SANDBOX" '$s + {claudeMdExcludes: .}'
+}
+
 # agent_run PROMPT_FILE TRACE_DIR TIMEOUT
 agent_run() {
   timeout "$3" claude -p --output-format stream-json --verbose \
     --model "$AGENT_MODEL" --effort "$AGENT_EFFORT" \
     --setting-sources project,local --strict-mcp-config \
-    --permission-mode bypassPermissions --settings "$CLAUDE_SANDBOX" < "$1"
+    --permission-mode bypassPermissions --settings "$(claude_settings)" < "$1"
 }
