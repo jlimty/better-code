@@ -39,10 +39,8 @@ check:
 	sh scripts/test-go-coverage.sh
 	sh scripts/test-typescript-coverage.sh
 	sh scripts/test-typescript-gates.sh
-	sh scripts/test-jvm-rust-coverage.sh
 	sh scripts/test-mutation-reports.sh
 	sh scripts/test-skipped-tests.sh
-	sh scripts/test-disabled-tests.sh
 	sh scripts/test-gate-inventory.sh
 	sh scripts/sync-shared.sh --check
 

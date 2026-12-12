@@ -27,15 +27,3 @@ updates:
       interval: monthly
     ignore:
       - dependency-name: "*"
-  - package-ecosystem: maven
-    directories: ["/evals/*/real-*", "/evals/*/real-*/**"]
-    schedule:
-      interval: monthly
-    ignore:
-      - dependency-name: "*"
-  - package-ecosystem: gradle
-    directories: ["/evals/*/real-*", "/evals/*/real-*/**"]
-    schedule:
-      interval: monthly
-    ignore:
-      - dependency-name: "*"

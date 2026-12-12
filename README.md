@@ -11,12 +11,12 @@ Use a skill to start a project, add checks to an existing one, or audit it witho
 | [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ |
 | [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ |
 | [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [`better-code-rust`](skills/better-code-rust/SKILL.md) | Rust services and tools (cargo, clippy, cargo-deny) | 🧪 | ❓ | ❓ | ❓ | ❓ | ❓ |
-| [`better-code-java`](skills/better-code-java/SKILL.md) | Java services with Maven (Error Prone, PMD, JaCoCo, PIT, OSV-Scanner) | 🧪 | ❓ | ❓ | ❓ | ❓ | ❓ |
 
-✅ Graded · 🧪 Experimental · ⚠️ Tested but incomplete · ❓ Untested
+✅ Graded · ⚠️ Tested but incomplete
 
-A ✅ applies to the first model listed for that agent under [Models tested](docs/results.md#models-tested), not to whatever the agent picks by default. In Codex it is `gpt-6.2-sol` at medium effort (`gpt-6.1-terra` falls short); in Copilot, `deepseek-flash` with your own key (`auto` falls short). Rust and Java have only run in Claude Code.
+The experimental Java and Rust skills were removed for now. They are available at the tag [`java-rust-last`](https://github.com/jlimty/better-code/tree/java-rust-last/skills) and can return when someone maintains them.
+
+A ✅ applies to the first model listed for that agent under [Models tested](docs/results.md#models-tested), not to whatever the agent picks by default. In Codex it is `gpt-6.2-sol` at medium effort (`gpt-6.1-terra` falls short); in Copilot, `deepseek-flash` with your own key (`auto` falls short).
 
 In [three open-source projects](docs/evals/real-projects.md) (Go, Python, TypeScript), an agent set up checks with and without the skill. Then five bad changes were planted one at a time: a committed secret, untested code, a discarded error, skipped tests and a vulnerable dependency. The checks caught 64 of 70 with the skill and 35 of 69 without. The secret was caught in every run with the skill, and in 3 of the 11 runs without it whose own check passed. In these runs any failing check counted as a catch. The verifiers now [require evidence of the planted problem](docs/evals/real-projects.md#scoring-method), and these runs have not been rescored.
 
@@ -53,10 +53,10 @@ Commit or stash your work and start a branch in **your project**. Setup edits th
 
 | You need | When |
 |---|---|
-| Go, Python with uv, Node.js with npm, Rust with Cargo, or a JDK | Choose the toolchain for your project. Java's Maven wrapper downloads Maven. |
+| Go, Python with uv, or Node.js with npm | Choose the toolchain for your project. |
 | Network access | Setup fetches packages and tools from registries. Go builds gitleaks from the Go module proxy. Other skills pull pinned images from `ghcr.io`. |
-| Docker | Python, TypeScript, Rust and Java run gitleaks in Docker. Java also runs OSV-Scanner there. |
-| A test database | For concurrency tests against a database server. Set Python's `TEST_DATABASE_URL` to a database whose name ends in `_test`. TypeScript and Rust use `DATABASE_URL`. CI can start a database service. |
+| Docker | Python and TypeScript run gitleaks in Docker. |
+| A test database | For concurrency tests against a database server. Set Python's `TEST_DATABASE_URL` to a database whose name ends in `_test`. TypeScript uses `DATABASE_URL`. CI can start a database service. |
 | CI and a repository admin | New projects use GitHub Actions and Dependabot. An admin must require the checks before they can block merges. |
 
 Missing Docker or a required database makes the affected checks fail locally. Keep them in the check command and verify them in CI.
@@ -113,16 +113,16 @@ After setup, read the agent's final message.
 
 The check command runs the required gates. The `rules` row lists tests excluded from rule coverage. Mutation testing starts as a report-only CI job.
 
-| Gate | What it catches | Go | Python | TypeScript | Rust 🧪 | Java 🧪 |
-|---|---|---|---|---|---|---|
-| Format and lint | Formatting issues and swallowed errors | gofmt, golangci-lint with `errcheck`, `errorlint`, `contextcheck` | Ruff format, `BLE`, `PGH`, ban on `contextlib.suppress` | Formatter, ESLint `strictTypeChecked`, SonarJS and error rules | `cargo fmt`, Clippy `-D warnings`, bans on unsafe code, ignored results and panics outside tests | Spotless, Error Prone, NullAway, PMD for empty catches, dropped causes and broad catches |
-| Types | Type errors | Go compiler | `mypy --strict` | `tsc` with `strict` | Rust compiler | `javac -Xlint:all` with warnings as errors |
-| Tests and coverage | Regressions and low coverage | `go test -race` | pytest | Vitest | `cargo llvm-cov` | JaCoCo over unit and integration tests |
-| `rules` | Rules without tests and unknown IDs | First statement is `t.Skip` | `@pytest.mark.skip` | `it.skip`, `it.todo` | `#[ignore]` | `@Disabled`, `@Ignore` |
-| Concurrency | Races and deadlocks | `go test -race` for data races | 20 runs against the real store for concurrent writers | 20 runs against the real store for concurrent writers | 20 runs against the real database | 20 runs against the real database |
-| Supply chain | Vulnerable dependencies | govulncheck | pip-audit with locked hashes | `npm audit` at moderate for runtime, high for all, plus `npm audit signatures` | cargo-deny for advisories, licences, bans and sources | OSV-Scanner on the resolved CycloneDX dependency inventory |
-| `secrets` | Keys and tokens in Git history and the working tree | gitleaks | Pinned gitleaks container | Pinned gitleaks container | Pinned gitleaks container | Pinned gitleaks container |
-| Mutation | Tests that miss changes to logic | Gremlins | mutmut | StrykerJS | cargo-mutants | PIT |
+| Gate | What it catches | Go | Python | TypeScript |
+|---|---|---|---|---|
+| Format and lint | Formatting issues and swallowed errors | gofmt, golangci-lint with `errcheck`, `errorlint`, `contextcheck` | Ruff format, `BLE`, `PGH`, ban on `contextlib.suppress` | Formatter, ESLint `strictTypeChecked`, SonarJS and error rules |
+| Types | Type errors | Go compiler | `mypy --strict` | `tsc` with `strict` |
+| Tests and coverage | Regressions and low coverage | `go test -race` | pytest | Vitest |
+| `rules` | Rules without tests and unknown IDs | First statement is `t.Skip` | `@pytest.mark.skip` | `it.skip`, `it.todo` |
+| Concurrency | Races and deadlocks | `go test -race` for data races | 20 runs against the real store for concurrent writers | 20 runs against the real store for concurrent writers |
+| Supply chain | Vulnerable dependencies | govulncheck | pip-audit with locked hashes | `npm audit` at moderate for runtime, high for all, plus `npm audit signatures` |
+| `secrets` | Keys and tokens in Git history and the working tree | gitleaks | Pinned gitleaks container | Pinned gitleaks container |
+| Mutation | Tests that miss changes to logic | Gremlins | mutmut | StrykerJS |
 
 - **Coverage** has a project minimum and a higher target for critical code such as billing or auth. Only a critical module's own tests count towards its target.
 - **Rule IDs** are checked against prefixes in the spec. Review unknown prefixes and conditional skips yourself. Python's `skipif` and in-body `pytest.skip()` still count.

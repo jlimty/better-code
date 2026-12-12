@@ -1402,7 +1402,7 @@ else
 fi
 db="$here/../.github/dependabot.yml"
 covered=true
-for eco in gomod pip npm maven gradle; do
+for eco in gomod pip npm; do
   awk -v eco="$eco" '
     $0 ~ "package-ecosystem: " eco "$" { on = 1; next }
     /package-ecosystem:/ { on = 0 }
@@ -1413,7 +1413,7 @@ done
 if [ "$covered" = true ]; then
   pass dependabot_ignores_real_cases
 else
-  fail dependabot_ignores_real_cases ".github/dependabot.yml must ignore every dependency under evals/*/real-* for gomod, pip, npm, maven and gradle"
+  fail dependabot_ignores_real_cases ".github/dependabot.yml must ignore every dependency under evals/*/real-* for gomod, pip and npm"
 fi
 
 # seed-go-cache.sh runs only in a run's <home>/cwd with a go.mod.
