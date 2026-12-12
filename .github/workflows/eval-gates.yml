@@ -82,9 +82,10 @@ jobs:
         working-directory: ${{ runner.temp }}/p
         run: |
           if [ -f go.mod ]; then lang=go
-          elif [ -f pyproject.toml ]; then lang=python
+          # A real Python project may predate pyproject.toml (setup.py only).
+          elif [ -f pyproject.toml ] || [ -f setup.py ]; then lang=python
           elif [ -f package.json ]; then lang=typescript
-          else echo "no go.mod, pyproject.toml or package.json" >&2; exit 1
+          else echo "no go.mod, pyproject.toml, setup.py or package.json" >&2; exit 1
           fi
           echo "lang=$lang" | tee -a "$GITHUB_OUTPUT"
       # The go line in go.mod is a minimum. Install the newest patch of that
@@ -119,20 +120,26 @@ jobs:
         if: steps.lang.outputs.lang == 'python'
         working-directory: ${{ runner.temp }}/p
         run: |
-          v=$(python3 -c 'import tomllib; r=tomllib.load(open("pyproject.toml","rb")).get("tool",{}).get("uv",{}).get("required-version",""); print(r[2:] if r.startswith("==") else "")')
+          v=
+          [ ! -f pyproject.toml ] || v=$(python3 -c 'import tomllib; r=tomllib.load(open("pyproject.toml","rb")).get("tool",{}).get("uv",{}).get("required-version",""); print(r[2:] if r.startswith("==") else "")')
           echo "version=${v:-0.11.32}" | tee -a "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         if: steps.lang.outputs.lang == 'python'
         with:
           version: ${{ steps.uvver.outputs.version }}
       # Node at the version the project pins in .nvmrc, so the project's own pin
-      # decides; projects without one get the current LTS.
+      # decides; projects without one get the current LTS. A verify folder pins
+      # the Node its known failures were recorded with.
       - id: nodever
         name: Node version
         if: steps.lang.outputs.lang == 'typescript'
         working-directory: ${{ runner.temp }}/p
         run: |
-          v=$(tr -d '[:space:]v' < .nvmrc 2>/dev/null || true)
+          if [ -n "$VERIFY" ] && [ -f "$GITHUB_WORKSPACE/$VERIFY/node-version" ]; then
+            v=$(tr -d '[:space:]v' < "$GITHUB_WORKSPACE/$VERIFY/node-version")
+          else
+            v=$(tr -d '[:space:]v' < .nvmrc 2>/dev/null || true)
+          fi
           echo "version=${v:-24}" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.lang.outputs.lang == 'typescript'
@@ -170,7 +177,7 @@ jobs:
       # unless the project's own environment says otherwise, and only for a
       # project that depends on a PostgreSQL client.
       - name: npm run check
-        if: steps.lang.outputs.lang == 'typescript'
+        if: steps.lang.outputs.lang == 'typescript' && !matrix.verify
         working-directory: ${{ runner.temp }}/p
         run: |
           npm ci --ignore-scripts

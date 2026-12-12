@@ -35,6 +35,14 @@ cp "$root/shared/templates/rule-coverage.sh" "$repo/scripts/"
 cp "$root/skills/better-code-go/templates/skipped-tests.go" "$repo/scripts/"
 git -C "$repo" init -q
 git -C "$repo" add -A
+# A project graded by hidden checks (a manifest entry with "verify") is a real
+# repository whose upstream commits some files its own .gitignore names (Flask
+# keeps tests/test_apps/.env for its dotenv tests). Add those too, but not
+# installed dependencies or caches, which CI installs again.
+jq -r '.[] | select(.verify) | .path' "$runs_dir/runs/manifest.json" | while read -r p; do
+  git -C "$repo" add -f -- "$p" ":(exclude,glob)$p/**/node_modules/**" ":(exclude,glob)$p/**/.venv/**" \
+    ":(exclude,glob)$p/**/__pycache__/**" ":(exclude,glob)$p/**/.pytest_cache/**"
+done
 git -C "$repo" -c user.name=eval -c user.email=eval@invalid commit -qm "eval gate check: $(jq length "$runs_dir/runs/manifest.json") projects"
 
 if [ "${EVAL_PUSH_DRY_RUN:-}" = 1 ]; then

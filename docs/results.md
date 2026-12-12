@@ -2,6 +2,8 @@
 
 Detail behind the status table in the [README](../README.md#skills): brownfield results, where each model fell short, and what each agent's sandbox allows. A result holds for the model it names only.
 
+**The judge.** Every result here and in the README had its `llm` graders judged by Claude Haiku (the `haiku` alias before December 2026, `claude-haiku-5-5` since). A result judged by another judge says so: verdicts from different judges are not comparable.
+
 **Brownfield results (Go).** One run of each brownfield case per agent, through `make eval-agent EVAL_SET=brownfield`. Claude Code also ran them through `make eval`. A result holds for the model listed only.
 
 | Agent | Model and effort | Bug fix (`existing-repo`) | Adoption (`adopt-existing`) | CI gates |

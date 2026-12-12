@@ -88,12 +88,13 @@ if [ -f pyproject.toml ]; then
   # The sandbox cannot install ruff either, so an agent there never formats.
   # Formatting is mechanical: fill it in, and the report says the project
   # needed it (changed=true, with the diff stat). ruff needs only its own
-  # wheel: the agent's project is not installed and nothing is built from
-  # source, so no setup script of theirs runs here.
+  # wheel, at the version uv.lock pins: nothing of the project is installed
+  # or built (a real project may depend on source-only packages), so no setup
+  # script of theirs runs here.
   if grep -q '"ruff' pyproject.toml; then
-    echo "eval-deps: ruff format . (locked wheels only, project not installed)"
-    uv sync --no-install-project --no-build
-    uv run --no-sync ruff format .
+    rv=$(awk '/^name = "ruff"$/ { f = 1; next } f && /^version = / { gsub(/"/, "", $3); print $3; exit }' uv.lock)
+    echo "eval-deps: ruff format . (ruff ${rv:-latest} only, project not installed)"
+    uv tool run "ruff${rv:+==$rv}" format .
   fi
 fi
 

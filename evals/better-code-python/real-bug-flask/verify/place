@@ -1,0 +1,3 @@
+# <test file> <test dir>: copied in before testing.
+test_eval_upstream_5010.py tests
+test_eval_hidden_5010.py tests

@@ -1,0 +1,2 @@
+# Tests that already fail at the base commit, before any fix, on this Node.
+# One "<test file> <full test name>" a line. verify.sh lets these fail.

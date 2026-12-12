@@ -474,13 +474,14 @@ fi
 
 p=$(py_project deps_formats_ruff_project lock)
 printf '[dependency-groups]\ndev = ["ruff>=0.17"]\n' >> "$p/pyproject.toml"
+printf '\n[[package]]\nname = "ruff"\nversion = "0.17.7"\n' >> "$p/uv.lock"
 git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm ruff
 FAKE_UV_CHECK=0
 export FAKE_UV_CHECK
 run_deps "$p"
 unset FAKE_UV_CHECK
 P=$(cd "$p" && pwd -P)
-want=$(printf '%s lock --check\n%s sync --no-install-project --no-build\n%s run --no-sync ruff format .' "$P" "$P" "$P")
+want=$(printf '%s lock --check\n%s tool run ruff==0.17.7 format .' "$P" "$P")
 if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$want" ]; then
   pass deps_formats_ruff_project
 else
@@ -622,6 +623,29 @@ if [ "$status" -eq 0 ] && [ -d "$repo/.git" ] \
   pass push_commit_contains_workflow
 else
   fail push_commit_contains_workflow "status $status: $stdout"
+fi
+[ -d "$repo" ] && case $repo in /*) rm -rf "$repo" ;; esac
+
+# A project with hidden checks also sends the files its own .gitignore names,
+# less installed dependencies and caches; other projects keep their ignores.
+r="$work/push_verify_adds_ignored"
+mkdir -p "$r/runs/v/1/tests/apps" "$r/runs/v/1/node_modules/x" "$r/runs/v/1/.venv" "$r/runs/v/1/tests/__pycache__" "$r/runs/g/1"
+printf '.env\nnode_modules/\n.venv/\n__pycache__/\n' > "$r/runs/v/1/.gitignore"
+printf 'FOO=env\n' > "$r/runs/v/1/tests/apps/.env"
+printf 'x\n' > "$r/runs/v/1/node_modules/x/index.js"
+printf 'x\n' > "$r/runs/v/1/.venv/pyvenv.cfg"
+printf 'x\n' > "$r/runs/v/1/tests/__pycache__/a.pyc"
+printf '.env\n' > "$r/runs/g/1/.gitignore"
+printf 'SECRET=x\n' > "$r/runs/g/1/.env"
+printf '[{"id":"v-1","path":"runs/v/1","verify":"runs/v/verify"},{"id":"g-1","path":"runs/g/1"}]\n' > "$r/runs/manifest.json"
+status=0
+stdout=$(EVAL_PUSH_DRY_RUN=1 sh "$here/eval-push.sh" "$r" 2>&1) || status=$?
+repo=$(printf '%s\n' "$stdout" | tail -1)
+files=$(git -C "$repo" ls-files runs | sort | tr '\n' ' ')
+if [ "$status" -eq 0 ] && [ "$files" = "runs/g/1/.gitignore runs/manifest.json runs/v/1/.gitignore runs/v/1/tests/apps/.env " ]; then
+  pass push_verify_adds_ignored
+else
+  fail push_verify_adds_ignored "status $status, files: $files, out: $stdout"
 fi
 [ -d "$repo" ] && case $repo in /*) rm -rf "$repo" ;; esac
 
@@ -1079,20 +1103,33 @@ else
   fail stage_drops_verify_folders "verify/ staged, or staging failed"
 fi
 
-# Every real-bug case (a verify folder with a place file) carries the same
-# verify.sh. real-repo cases carry their own probe runner instead.
-first=
+# Every real-bug case of one skill (a verify folder with a place file) carries
+# the same verify.sh; each language has its own. real-repo cases carry their
+# own probe runner instead.
 same=true
-for v in "$here/../evals"/*/*/verify/verify.sh; do
-  [ -f "$v" ] || continue
-  case "$(basename "$(dirname "$(dirname "$v")")")" in real-bug-*) ;; *) continue ;; esac
-  [ -f "$(dirname "$v")/place" ] || same=false
-  if [ -z "$first" ]; then first=$v; elif ! cmp -s "$first" "$v"; then same=false; fi
+seen=0
+for skill in "$here/../evals"/*/; do
+  first=
+  for v in "$skill"real-bug-*/verify/verify.sh; do
+    [ -f "$v" ] || continue
+    seen=$((seen + 1))
+    [ -f "$(dirname "$v")/place" ] || { same=false; echo "no place file next to $v" >&2; }
+    if [ -z "$first" ]; then first=$v; elif ! cmp -s "$first" "$v"; then same=false; echo "$v differs from $first" >&2; fi
+  done
 done
-if [ -n "$first" ] && [ "$same" = true ]; then
+if [ "$seen" -gt 0 ] && [ "$same" = true ]; then
   pass verify_scripts_match
 else
-  fail verify_scripts_match "a verify/verify.sh differs from $first, or has no place file"
+  fail verify_scripts_match "a real-bug verify/verify.sh differs from another of its skill's, or has no place file"
+fi
+
+# real-bug-flask builds its .venv from pins in scaffold.sh and CI from
+# verify/requirements.txt: they must be the same pins.
+fl="$here/../evals/better-code-python/real-bug-flask"
+if [ "$(sed -n "/^cat > \"\$pins\" <<'EOF'$/,/^EOF$/p" "$fl/scaffold.sh" | sed '1d;$d')" = "$(grep -v '^#' "$fl/verify/requirements.txt" | grep .)" ]; then
+  pass flask_pins_match
+else
+  fail flask_pins_match "the pins in real-bug-flask/scaffold.sh differ from verify/requirements.txt"
 fi
 
 # seed-go-cache.sh runs only in a run's <home>/cwd with a go.mod.
