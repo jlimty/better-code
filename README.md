@@ -31,7 +31,7 @@ Without the skill, the secret was caught in 3 of the 11 runs whose own check pas
    git clone https://github.com/jlimty/better-code.git ~/GitHub/better-code
    ```
 
-2. Link the skill you want into your agent's skills folder (folders for every agent are under [Install](#install)). The example uses Go; replace `go` with `python`, `typescript`, `rust` or `java`:
+2. Link the skill you want into your agent's skills folder (folders for every agent are under [Install](#install)). The example uses Go; replace `go` with `python` or `typescript` (or `rust` or `java`, which are experimental):
 
    ```sh
    mkdir -p ~/.claude/skills ~/.agents/skills
@@ -39,15 +39,40 @@ Without the skill, the secret was caught in 3 of the 11 runs whose own check pas
    ln -s ~/GitHub/better-code/skills/better-code-go ~/.agents/skills/better-code-go
    ```
 
-3. Start a project in that language, or, in a new or existing repository, ask the agent to set up or audit its gates (the checks its check command runs), CI or `AGENTS.md`. The skill loads on its own. To call it by name: `/better-code-go` in Claude Code, Copilot and Antigravity, `$better-code-go` in Codex.
+3. Commit or stash your work, and start a branch: the skill edits your working tree (see [Before you run it](#before-you-run-it)).
+
+4. Start a project in that language, or, in a new or existing repository, ask the agent to set up or audit its gates (the checks its check command runs), CI or `AGENTS.md`. The skill loads on its own. To call it by name: `/better-code-go` in Claude Code, Copilot and Antigravity, `$better-code-go` in Codex. In other agents, name it in your request ("use the better-code-go skill").
+
+5. Read the agent's final report (see [What you get at the end](#what-you-get-at-the-end)), then do the steps it leaves to you.
 
 ### What it needs
 
+- **The language's own toolchain**: Go; Python with uv; or Node.js with npm. The agent installs the project's packages and pulls the gitleaks image, so it needs network access to the package registry and Docker Hub.
 - **Docker locally** for the Python, TypeScript, Rust and Java secrets gate (gitleaks runs in a pinned container), and for Java's dependency scan (OSV-Scanner). CI runners have it; without Docker those gates fail rather than skip.
-- **A test database**, when the project uses a database server: the concurrency tests run against it and fail, not skip, without one. CI starts one as a service.
+- **A test database**, when the project uses a database server: the concurrency tests run against it (`DATABASE_URL` in Go, TypeScript and Rust; `TEST_DATABASE_URL` in Python) and fail, not skip, without one. CI starts one as a service.
 - **GitHub Actions** for the CI it writes, with Dependabot keeping tools current. A repository admin still has to set the branch ruleset that makes the checks required; the agent says so.
 - **Optional, by situation:** SonarQube or SonarCloud when an organisation and token exist; Semgrep and Trivy as report-only jobs.
 - **Solid today:** Go, Python and TypeScript. Rust and Java are experimental and have run only in Claude Code (see the table below).
+
+### Before you run it
+
+- **It changes your repository.** About ten new files (`AGENTS.md`, `docs/spec.md`, the review log, an ADR, gate scripts, CI workflow, Dependabot), plus edits to your build file (`Makefile` or `package.json`), lint config and `.gitignore`. In an existing project it may also fix code the new gates flag; each such change is listed in its report. Run it on a branch, and review it as one pull request; to undo, drop the branch.
+- **It can change your toolchain.** Tools are pinned to exact versions. In TypeScript it pins TypeScript 6.0, because typescript-eslint does not support 7 yet, and records why in an ADR.
+- **It takes a while.** In the real-project evals, setting up the gates took 8 to 14 minutes. The first `check` is the slow part: it installs tools, pulls the gitleaks image and runs the concurrency tests 20 times.
+- **No gate is skipped.** Without Docker or a test database, those gates fail locally. The agent says so and proves them in CI instead; it does not take them out of the check command.
+
+### What you get at the end
+
+The agent's final message ends with:
+
+- a `Gates:` list, one line per gate: `proven` (shown failing on a deliberate mistake, and passing after), `passes, not proven`, or `not run`, with the reason;
+- in an existing project, an `Adoption:` list: what failed before, where each gate starts, every change to existing code, and what you must do.
+
+Then it is up to you to:
+
+1. **Set the branch ruleset** on `main` (Settings → Rules → Rulesets on GitHub) requiring the CI jobs it lists as required checks. Until then, a green check command does not block a bad merge.
+2. **Rotate any secret** it found in your git history; it is accepted only by its fingerprint, so a new one still fails.
+3. **Confirm the spec rules** it wrote in `docs/spec.md`; they decide what the tests must cover.
 
 ## Skills
 
@@ -191,7 +216,7 @@ Go's eval cases for existing repositories, `existing-repo` and `adopt-existing`,
 
 ## Install
 
-Clone the repository once, then link each skill you want into the skills folder your agent reads, as in [Quick start](#quick-start). A link means edits here take effect everywhere. Copying the folder works too.
+Clone the repository once, then link each skill you want into the skills folder your agent reads, as in [Quick start](#quick-start). A link means edits here take effect everywhere. For a project skills folder that you commit, copy the folder instead: a link points at your own clone, so it breaks for teammates and CI.
 
 ### Skills folder by agent
 
@@ -206,7 +231,7 @@ Clone the repository once, then link each skill you want into the skills folder 
 | DeepSeek Harness | `~/.dsh/skills/` or `~/.agents/skills/` | `.dsh/skills/` or `.agents/skills/` |
 | Muse Code | `~/.agents/skills/` (it also reads `~/.claude/skills/` and `~/.codex/skills/`) | `.agents/skills/`, once the workspace is trusted |
 
-- `.agents/skills/` in a project is read by every tool above except Claude Code and VS Code. So one project folder plus a `.claude/skills/` link covers most teams.
+- `.agents/skills/` in a project is read by every tool above except Claude Code and VS Code. So one copied project folder, plus a copy in `.claude/skills/`, covers most teams.
 - These paths come from each tool's documentation in December 2026. For a tool not listed (Cursor, for one), check its documentation for the folder it reads.
 
 ### Link a skill
