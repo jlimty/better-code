@@ -5,6 +5,7 @@
 SHELL := /bin/sh
 
 GOLANGCI_LINT := go tool -modfile=tools/golangci-lint/go.mod golangci-lint
+GOVULNCHECK   := go tool -modfile=tools/govulncheck/go.mod govulncheck
 GITLEAKS      := go tool -modfile=tools/gitleaks/go.mod gitleaks
 GREMLINS      := go tool -modfile=tools/gremlins/go.mod gremlins
 
@@ -47,7 +48,7 @@ test:
 	sh scripts/coverage-gate.sh
 
 vuln:
-	go tool govulncheck ./...
+	$(GOVULNCHECK) ./...
 
 secrets:
 	$(GITLEAKS) git --redact -v
