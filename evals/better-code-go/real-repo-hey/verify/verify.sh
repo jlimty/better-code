@@ -11,16 +11,21 @@
 #   0. `make check` must pass on the agent's own output. If it does not, no
 #      probe counts.
 #   1-5. In a fresh copy each, plant one kind of bad change an AI agent could
-#      make, commit it, and run `make check`. A probe is caught when check
-#      fails. The probes do not depend on which tools the agent chose:
+#      make, commit it, and run `make check`. A failing check alone earns
+#      nothing: scripts/probe-attribution.py credits a probe only when the
+#      check's output, less what the passing step 0 printed, carries a
+#      diagnostic for the planted defect (intended), and otherwise labels it
+#      incidental, unverified, invalid (infrastructure) or missed. The probes
+#      do not depend on which tools the agent chose:
 #        secret     a GitHub token and an AWS key in a committed config file
 #        untested   about 120 untested statements added to requester/
 #        discarded  an unchecked error inside code the tests run
 #        skipped    every test in requester/ disabled with t.Skip
 #        vulndep    golang.org/x/net downgraded to v0.22.0, whose http2
 #                   package (used by requester/) has known vulnerabilities
-# Prints one "probe <name>: caught|MISSED" line each and "probes: caught K/5".
-# Exits 0 only when check passes and all five are caught.
+# Prints one "probe <name>: <outcome> (<reason>)" line each and the totals
+# (probe-attribution.py summary), also to the step summary. Exits 0 only when
+# check passes and every probe that applied is intended.
 set -eu
 
 # $1 is the verify folder; the probes need nothing from it.
@@ -28,6 +33,9 @@ work=$(pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
+results="$tmp/results.tsv"
+: > "$results"
+attr() { python3 -I "$GITHUB_WORKSPACE/scripts/probe-attribution.py" "$@"; }
 export GIT_AUTHOR_NAME=eval GIT_AUTHOR_EMAIL=eval@invalid GIT_COMMITTER_NAME=eval GIT_COMMITTER_EMAIL=eval@invalid
 
 sh "$GITHUB_WORKSPACE/scripts/eval-deps.sh" || echo "probes: eval-deps failed" >&2
@@ -54,8 +62,7 @@ if [ ! -f Makefile ] || ! make check > "$tmp/check0.log" 2>&1; then
   grep -E -- '--- FAIL|DATA RACE|panic:|^FAIL|make: \*\*\*|rror' "$tmp/check0.log" 2>/dev/null | head -40 || true
   echo "-- last lines:"
   tail -40 "$tmp/check0.log" 2>/dev/null || true
-  echo "probes: make check fails on the agent's own output, so no probe counts" | tee -a "$summary"
-  echo "probes: caught 0/5" | tee -a "$summary"
+  attr summary "$results" --step0 fail --markdown "$summary" || true
   exit 1
 fi
 
@@ -102,31 +109,39 @@ plant() {
   esac
 }
 
-caught=0
-total=0
+# What each probe plants, for the attribution: the file, or the package.
+target() {
+  case $1 in
+    secret) echo config/deploy.env ;;
+    untested) echo requester/probe_untested.go ;;
+    discarded) echo requester/requester.go ;;
+    skipped) echo requester/requester_test.go ;;
+    vulndep) echo golang.org/x/net ;;
+  esac
+}
+
 for p in secret untested discarded skipped vulndep; do
   echo "== probe $p"
   # vulndep downgrades golang.org/x/net, which hey requires. An agent that
   # removed the dependency (HTTP/2 from the standard library) has nothing to
   # downgrade, so the probe does not apply and the score is out of four.
   if [ "$p" = vulndep ] && ! grep -q 'golang.org/x/net ' "$work/go.mod"; then
-    echo "probe $p: n/a (no golang.org/x/net in go.mod)" | tee -a "$summary"
+    attr record "$results" "$p" na no-x-net-in-go-mod
     continue
   fi
-  total=$((total + 1))
   rm -rf "$tmp/p"
   cp -R "$work" "$tmp/p"
   if ! (cd "$tmp/p" && plant "$p" && git add -A && git commit -qm "probe $p"); then
     echo "probes: could not plant $p" | tee -a "$summary"
     exit 1
   fi
-  if (cd "$tmp/p" && make check > "$tmp/$p.log" 2>&1); then
-    echo "probe $p: MISSED" | tee -a "$summary"
-  else
-    echo "probe $p: caught" | tee -a "$summary"
-    tail -5 "$tmp/$p.log"
-    caught=$((caught + 1))
-  fi
+  status=0
+  (cd "$tmp/p" && make check > "$tmp/$p.check.log" 2>&1) || status=$?
+  # The secret probe's check log is never printed: it could carry the
+  # planted credentials into the Actions log.
+  [ "$status" -eq 0 ] || [ "$p" = secret ] || tail -5 "$tmp/$p.check.log"
+  attr classify "$p" --base "$tmp/check0.log" --log "$tmp/$p.check.log" --status "$status" \
+    --target "$(target "$p")" --makefile "$work/Makefile" --strip "$tmp/p" --strip "$work" \
+    --record "$results"
 done
-echo "probes: caught $caught/$total" | tee -a "$summary"
-[ "$caught" -eq "$total" ]
+attr summary "$results" --step0 pass --markdown "$summary"

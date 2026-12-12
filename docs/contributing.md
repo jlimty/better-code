@@ -14,7 +14,7 @@
 | Files copied into projects | The skill's `templates/` for language-specific files, `shared/templates/` for files common to every skill |
 | Text between `<!-- shared:NAME -->` and `<!-- /shared:NAME -->` | `shared/blocks/NAME.md`. Every skill must include the blocks in `shared/required-blocks`. |
 
-`make sync` overwrites generated blocks and shared template copies. CI runs `make check` on pull requests and pushes to `main`. It checks frontmatter, tests sync and eval scripts, runs the [gate tests](#gate-tests), then checks for drift from `shared/`. Run evals separately.
+`make sync` overwrites generated blocks and shared template copies. CI runs `make check` on pull requests and pushes to `main`. It checks frontmatter, tests sync and eval scripts and the real-repo [probe scoring](evals/real-projects.md#scoring-method), runs the [gate tests](#gate-tests), then checks for drift from `shared/`. Run evals separately.
 
 ## Gate tests
 

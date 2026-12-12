@@ -619,7 +619,7 @@ status=0
 stdout=$(EVAL_PUSH_DRY_RUN=1 sh "$here/eval-push.sh" "$r" 2>&1) || status=$?
 repo=$(printf '%s\n' "$stdout" | tail -1)
 if [ "$status" -eq 0 ] && [ -d "$repo/.git" ] \
-  && [ "$(git -C "$repo" ls-files | sort | tr '\n' ' ')" = ".github/workflows/eval-gates.yml runs/a/1/go.mod runs/manifest.json scripts/eval-deps.sh scripts/rule-coverage.sh scripts/rule_names.py scripts/skipped-tests.go " ]; then
+  && [ "$(git -C "$repo" ls-files | sort | tr '\n' ' ')" = ".github/workflows/eval-gates.yml runs/a/1/go.mod runs/manifest.json scripts/eval-deps.sh scripts/probe-attribution.py scripts/rule-coverage.sh scripts/rule_names.py scripts/skipped-tests.go " ]; then
   pass push_commit_contains_workflow
 else
   fail push_commit_contains_workflow "status $status: $stdout"
