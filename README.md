@@ -33,24 +33,31 @@ Agents already write idiomatic code and set up a reasonable repository. Each ski
 
 3. Commit or stash your work, and start a branch: the skill edits your working tree (see [Before you run it](#before-you-run-it)).
 
-4. Start a project in that language, or, in a new or existing repository, ask the agent to set up or audit its gates (the checks its check command runs), CI or `AGENTS.md`. The skill loads on its own. To call it by name: `/better-code-go` in Claude Code, Copilot and Antigravity, `$better-code-go` in Codex. In other agents, name it in your request ("use the better-code-go skill").
+4. Open the agent in the project's folder and ask for what you want. The skill loads on its own. For example:
+
+   - **New project:** "Set up a Go service for room bookings, with quality gates and CI."
+   - **Existing project, everything:** "Set up quality gates, CI and `AGENTS.md` for this repository."
+   - **Audit only, no changes:** "Audit this repository's quality gates and CI against better-code."
+
+   Asking for one part ("set up CI") gets that part only. To call it by name: `/better-code-go` in Claude Code, Copilot and Antigravity, `$better-code-go` in Codex. In other agents, name it in your request ("use the better-code-go skill").
 
 5. Read the agent's final report (see [What you get at the end](#what-you-get-at-the-end)), then do the steps it leaves to you.
 
 ### What it needs
 
-- **The language's own toolchain**: Go; Python with uv; or Node.js with npm. The agent installs the project's packages and pulls the gitleaks image, so it needs network access to the package registry and Docker Hub.
+- **The language's own toolchain**: Go; Python with uv; Node.js with npm; Rust with cargo; or a JDK for Java (the Maven wrapper fetches Maven). The agent installs the project's packages and pulls the gitleaks image, so it needs network access to the package registry and to `ghcr.io` (Go builds gitleaks from the Go module proxy instead).
 - **Docker locally** for the Python, TypeScript, Rust and Java secrets gate (gitleaks runs in a pinned container), and for Java's dependency scan (OSV-Scanner). CI runners have it; without Docker those gates fail rather than skip.
-- **A test database**, when the project uses a database server: the concurrency tests run against it (`DATABASE_URL` in Go, TypeScript and Rust; `TEST_DATABASE_URL` in Python) and fail, not skip, without one. CI starts one as a service.
-- **GitHub Actions** for the CI it writes, with Dependabot keeping tools current. A repository admin still has to set the branch ruleset that makes the checks required; the agent says so.
+- **A test database**, when the project uses a database server and requests write to it at the same time: the concurrency tests run against it (`TEST_DATABASE_URL` in Python, a database whose name ends in `_test`; `DATABASE_URL` in TypeScript and Rust) and fail, not skip, without one. CI starts one as a service.
+- **GitHub Actions** for the CI it writes in a new project (an existing project keeps its own CI system), with Dependabot keeping tools current. A repository admin still has to set the branch ruleset that makes the checks required; the agent says so.
 - **Optional, by situation:** SonarQube or SonarCloud when an organisation and token exist; Semgrep and Trivy as report-only jobs.
 - **Solid today:** Go, Python and TypeScript. Rust and Java are experimental and have run only in Claude Code (see the table below).
 
 ### Before you run it
 
-- **It changes your repository.** About ten new files (`AGENTS.md`, `docs/spec.md`, the review log, an ADR, gate scripts, CI workflow, Dependabot), plus edits to your build file (`Makefile` or `package.json`), lint config and `.gitignore`. In an existing project it may also fix code the new gates flag; each such change is listed in its report. Run it on a branch, and review it as one pull request; to undo, drop the branch.
+- **It changes your repository.** About ten new files (`AGENTS.md`, `docs/spec.md`, the review log, an ADR, gate scripts, CI workflow, Dependabot), plus edits to your build file (`Makefile` or `package.json`), lint config and `.gitignore`. In an existing project it may also fix code the new gates flag; each such change is listed in its report. Run it on a branch and review it as one pull request. The agent commits each step where it can; before you drop the branch to undo, check `git status` for anything it left uncommitted.
+- **In an existing project, it uses what is there.** Your check command, spec file, decision-record folder and CI system stay, and gain the gates; `make check`, `docs/spec.md` and GitHub Actions on this page are the defaults for a new project. The `Adoption:` list says where each part went.
 - **It can change your toolchain.** Tools are pinned to exact versions. In TypeScript it pins TypeScript 6.0, because typescript-eslint does not support 7 yet, and records why in an ADR.
-- **It takes a while.** In the real-project evals, setting up the gates took 8 to 14 minutes. The first `check` is the slow part: it installs tools, pulls the gitleaks image and runs the concurrency tests 20 times.
+- **It takes a while.** In the real-project evals, setting up the gates took 8 to 14 minutes. The first `check` is the slow part: it installs tools, pulls the gitleaks image and, where requests write shared state at the same time, runs the concurrency tests 20 times.
 - **No gate is skipped.** Without Docker or a test database, those gates fail locally. The agent says so and proves them in CI instead; it does not take them out of the check command.
 
 ### What you get at the end
@@ -60,11 +67,13 @@ The agent's final message ends with:
 - a `Gates:` list, one line per gate: `proven` (shown failing on a deliberate mistake, and passing after), `passes, not proven`, or `not run`, with the reason;
 - in an existing project, an `Adoption:` list: what failed before, where each gate starts, every change to existing code, and what you must do.
 
+It worked when every gate is `proven`, or `not run` locally and green in CI. Ask the agent to prove any gate marked `passes, not proven`, then run the check command yourself.
+
 Then it is up to you to:
 
-1. **Set the branch ruleset** on `main` (Settings → Rules → Rulesets on GitHub) requiring the CI jobs it lists as required checks. Until then, a green check command does not block a bad merge.
+1. **Set the branch ruleset** on your default branch (Settings → Rules → Rulesets on GitHub, or your CI system's equivalent) requiring the CI jobs it lists as required checks. Until then, a green check command does not block a bad merge.
 2. **Rotate any secret** it found in your git history; it is accepted only by its fingerprint, so a new one still fails.
-3. **Confirm the spec rules** it wrote in `docs/spec.md`; they decide what the tests must cover.
+3. **Confirm the spec rules** it wrote (in `docs/spec.md`, or your existing spec); they decide what the tests must cover. In an existing project, the `Adoption:` list also names the code that has no rules yet.
 
 ## Skills
 
@@ -85,7 +94,7 @@ What the marks mean:
 
 An experimental skill tells the user so when it is applied. It becomes graded once a reviewer fluent in the language runs all four test steps (see [How a skill is tested](docs/contributing.md#how-a-skill-is-tested)).
 
-Which model each result holds for, and where each fell short, is in [docs/results.md](docs/results.md#models-tested). A ✅ holds for the model tested, not for whatever model the agent picks by default.
+The model matters: in Codex the ✅ is for `gpt-6.2-sol` at medium effort (`gpt-6.1-terra` falls short), and in Copilot for `deepseek-flash` with your own key (its `auto` setting falls short). Which model each result holds for, and where each fell short, is in [docs/results.md](docs/results.md#models-tested). A ✅ holds for the model tested, not for whatever model the agent picks by default.
 
 ## What every skill adds
 
@@ -125,12 +134,14 @@ A gate is one automated check that must pass. One command (`make check`, or `npm
 | Format and lint | Swallowed or discarded errors, plus the usual lint | gofmt, golangci-lint with `errcheck`, `errorlint`, `contextcheck` | ruff format, ruff with `BLE`, `PGH`, a ban on `contextlib.suppress` | formatter, ESLint `strictTypeChecked`, `sonarjs`, error-handling rules | `cargo fmt`, clippy `-D warnings`, no `unsafe`, no panics outside tests, no ignored results | Spotless, Error Prone, NullAway, PMD (empty `catch`, dropped causes, catching `Exception`) |
 | Types | Type errors | the compiler | `mypy --strict` | `tsc` with `strict` | the compiler | `javac -Xlint:all` as errors |
 | Tests and coverage | Untested code | `go test -race`; a total floor, plus a higher one per critical package, measured from its own tests | pytest; the same two floors | Vitest; the same two floors | `cargo llvm-cov`; the same two floors | JaCoCo over unit and integration tests; the same two floors |
-| `rules` | A spec rule with no test, a test silenced by a skip, or a test naming a rule the spec lacks | a test that starts with `t.Skip` does not count | `@pytest.mark.skip` does not count | `it.skip` and `it.todo` do not count | `#[ignore]` does not count | `@Disabled` and `@Ignore` do not count |
+| `rules` | A spec rule with no test, a test silenced by a skip, or a test naming a rule the spec lacks | a test that starts with `t.Skip` does not count | `@pytest.mark.skip` does not count (`skipif` and an in-body `pytest.skip()` still do) | `it.skip` and `it.todo` do not count | `#[ignore]` does not count | `@Disabled` and `@Ignore` do not count |
 | Concurrency | Races and deadlocks | `go test -race` (data races) | concurrency tests 20 times in a row against the real store, when requests share writable state | as Python | concurrency tests 20 times in a row against the real database | as Rust |
 | Supply chain | Known-vulnerable dependencies | govulncheck | pip-audit over hash-locked dependencies | `npm audit` (runtime at moderate, all at high) and `npm audit signatures` | cargo-deny: advisories, licences, bans, sources | OSV-Scanner over a CycloneDX SBOM of the resolved tree |
 | `secrets` | Committed keys and tokens | gitleaks over git history and the working tree | the same, in a pinned container | the same | the same | the same |
 | Mutation (report-only, outside the check command) | Tests that run code without checking it | Gremlins | mutmut | StrykerJS | cargo-mutants | PIT |
 
+- **`rules`** checks test names only against prefixes the spec uses, so a test named after an unknown prefix passes it; a conditional skip still counts. Read those in review.
+- **Supply chain, existing projects:** a vulnerability with no fix yet is accepted by advisory ID with the reason. Go's govulncheck has no ignore list, so there `vuln` leaves the check command and runs report-only in CI until a fix lands; the report says so.
 - **Critical modules** are the ones where a bug costs most (billing, auth, scheduling rules). Each gets a higher coverage bar, measured from its own tests only, so other tests passing through it do not count.
 - **Mutation testing** is not in the check command and runs in CI as report-only, until you promote it to a required check once it is stable. It runs over the critical modules, and a run that tests no mutants fails.
 - 🧪 Rust and Java are experimental (see [Skills](#skills)).
