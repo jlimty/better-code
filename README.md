@@ -9,7 +9,7 @@ Agents already write idiomatic code and set up a reasonable repository. Each ski
 - CI that blocks deploys on those gates;
 - a handoff note at the end of every change that lists the high-risk lines for you to read.
 
-**Does it make a difference?** In three real open-source projects, an agent (Claude Code, Opus 5.5) set up the gates with the skill and without it. Then five bad changes were planted one at a time: a committed secret, untested code, a swallowed error, skipped tests and a vulnerable dependency. A change counts as caught when the agent's check command fails on it.
+**Does it make a difference?** In three real open-source projects, an agent (Claude Code, Opus 5.5) set up the gates with the skill and without it. Then five bad changes were planted one at a time: a committed secret, untested code, a discarded error, skipped tests and a vulnerable dependency. A change counts as caught when the agent's check command, which passed before, fails on it (whichever gate fails). A run whose own check already fails scores 0, as it would for you.
 
 | Project | Runs per arm | Caught with the skill | Caught without |
 |---|:-:|:-:|:-:|
@@ -17,7 +17,7 @@ Agents already write idiomatic code and set up a reasonable repository. Each ski
 | [grip](https://github.com/joeyespo/grip) (Python) | 3 | 15 of 15 | 7 of 15 |
 | [tweet-to-markdown](https://github.com/kbravh/tweet-to-markdown) (TypeScript) | 3 | 15 of 15 | 12 of 15 |
 
-Without the skill, the secret was caught in 3 of the 11 runs whose own check passed (all in hey); with it, in every run. Details: [docs/evals/real-projects.md](docs/evals/real-projects.md).
+Without the skill, the secret was caught in 3 of the 11 runs whose own check passed (all in hey); with it, in all 14 runs. Details: [docs/evals/real-projects.md](docs/evals/real-projects.md).
 
 - **Works in many agents.** The skills follow the open [Agent Skills](https://agentskills.io) format (`SKILL.md` with `name` and `description`), so the same folder works in Claude Code, Codex and other agents that read skills. Nothing in a skill names one agent's tools.
 - **Sits beside what you already use.** Planning, test-first, review skills, the repository's own `AGENTS.md`: a skill is meant to sit beside them.
@@ -43,7 +43,8 @@ Without the skill, the secret was caught in 3 of the 11 runs whose own check pas
 
 ### What it needs
 
-- **Docker locally** for the Python, TypeScript, Rust and Java secrets gate (gitleaks runs in a pinned container). CI runners have it; without Docker the gate fails rather than skips.
+- **Docker locally** for the Python, TypeScript, Rust and Java secrets gate (gitleaks runs in a pinned container), and for Java's dependency scan (OSV-Scanner). CI runners have it; without Docker those gates fail rather than skip.
+- **A test database**, when the project uses a database server: the concurrency tests run against it and fail, not skip, without one. CI starts one as a service.
 - **GitHub Actions** for the CI it writes, with Dependabot keeping tools current. A repository admin still has to set the branch ruleset that makes the checks required; the agent says so.
 - **Optional, by situation:** SonarQube or SonarCloud when an organisation and token exist; Semgrep and Trivy as report-only jobs.
 - **Solid today:** Go, Python and TypeScript. Rust and Java are experimental and have run only in Claude Code (see the table below).
@@ -131,14 +132,14 @@ A gate is one automated check that must pass. One command (`make check`, or `npm
 | Format and lint | Swallowed or discarded errors, plus the usual lint | gofmt, golangci-lint with `errcheck`, `errorlint`, `contextcheck` | ruff format, ruff with `BLE`, `PGH`, a ban on `contextlib.suppress` | formatter, ESLint `strictTypeChecked`, `sonarjs`, error-handling rules | `cargo fmt`, clippy `-D warnings`, no `unsafe`, no panics outside tests, no ignored results | Spotless, Error Prone, NullAway, PMD (empty `catch`, dropped causes, catching `Exception`) |
 | Types | Type errors | the compiler | `mypy --strict` | `tsc` with `strict` | the compiler | `javac -Xlint:all` as errors |
 | Tests and coverage | Untested code | `go test -race`; a total floor, plus a higher one per critical package, measured from its own tests | pytest; the same two floors | Vitest; the same two floors | `cargo llvm-cov`; the same two floors | JaCoCo over unit and integration tests; the same two floors |
-| `rules` | A spec rule with no test, or a test silenced by a skip | `t.Skip` does not count | `@pytest.mark.skip` does not count | `it.skip` and `it.todo` do not count | `#[ignore]` does not count | `@Disabled` and `@Ignore` do not count |
-| Concurrency | Races and deadlocks | the race detector | concurrency tests 20 times in a row against the real store, when requests share writable state | the same | the same | the same |
+| `rules` | A spec rule with no test, a test silenced by a skip, or a test naming a rule the spec lacks | a test that starts with `t.Skip` does not count | `@pytest.mark.skip` does not count | `it.skip` and `it.todo` do not count | `#[ignore]` does not count | `@Disabled` and `@Ignore` do not count |
+| Concurrency | Races and deadlocks | `go test -race` (data races) | concurrency tests 20 times in a row against the real store, when requests share writable state | as Python | concurrency tests 20 times in a row against the real database | as Rust |
 | Supply chain | Known-vulnerable dependencies | govulncheck | pip-audit over hash-locked dependencies | `npm audit` (runtime at moderate, all at high) and `npm audit signatures` | cargo-deny: advisories, licences, bans, sources | OSV-Scanner over a CycloneDX SBOM of the resolved tree |
 | `secrets` | Committed keys and tokens | gitleaks over git history and the working tree | the same, in a pinned container | the same | the same | the same |
-| Mutation (report-only) | Tests that run code without checking it | Gremlins | mutmut | StrykerJS | cargo-mutants | PIT |
+| Mutation (report-only, outside the check command) | Tests that run code without checking it | Gremlins | mutmut | StrykerJS | cargo-mutants | PIT |
 
 - **Critical modules** are the ones where a bug costs most (billing, auth, scheduling rules). Each gets a higher coverage bar, measured from its own tests only, so other tests passing through it do not count.
-- **Mutation testing** is not in the check command and never blocks CI. It runs over the critical modules, and a run that tests no mutants fails.
+- **Mutation testing** is not in the check command and runs in CI as report-only, until you promote it to a required check once it is stable. It runs over the critical modules, and a run that tests no mutants fails.
 - 🧪 Rust and Java are experimental (see [Skills](#skills)).
 
 ### CI/CD
