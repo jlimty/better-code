@@ -66,6 +66,7 @@ On top of `ruff format --check`, `ruff check`, `mypy --strict` and pytest with a
 - **`audit`**: pip-audit over the locked dependencies, with hashes required. It is blocking.
 - **`rules`**: every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks under a prefix it uses. Use `templates/rule_names.py`, which lists the tests pytest selects (the same `-m`, `-k` and paths as `make test`), and `templates/rule-coverage.sh`. A test that `make test` deselects or that is marked `@pytest.mark.skip` does not count.
 - **Coverage gate with critical modules**: a total minimum, plus a higher bar for the modules where a bug costs most (billing, auth, scheduling rules), each measured from that module's own tests only. Use `templates/coverage_critical.py`. Keep each critical rule in a small module of its own: a module that mixes rooms and bookings can only be measured by both sets of tests.
+- **Every gate runs**: `make check` runs each gate even after one fails and fails at the end, so a lint failure cannot hide what `audit` finds (see [references/python.md](references/python.md#makefile-targets)).
 - **Lint additions**: the ruff rules in [references/python.md](references/python.md) (`BLE`, `PGH`, a `TID251` ban on `contextlib.suppress`), merged into your `[tool.ruff.lint]`.
 - **`test-race`**, when requests can write shared state at the same time (a database, a file, an in-memory store): the concurrency tests 20 times in a row, inside `check` and as its own CI job. A tool with no concurrent writers leaves the gate out and says so in `AGENTS.md`. A race or deadlock that fails one run in five passes a single run.
 - **`mutation`** (not in `check`; report-only in CI): mutmut over the critical modules that hold logic (comparisons, arithmetic, boundaries), run under `TZ=Pacific/Kiritimati`. A run that tests zero mutants is a failure, not a score.
@@ -111,6 +112,7 @@ Run `make check` and show each new gate failing once, then restore:
 | coverage gate | raise `fail_under` above the current total; then raise a critical module's `min` above its current figure; then, where a critical entry is a package glob, set its `min` to 100 and add a file holding one untested function to that package: each must fail `make test` |
 | lint additions | `except Exception: return None` and `contextlib.suppress(OSError)` in a scratch file |
 | `test-race` | remove the lock or constraint the concurrency tests protect; `make test-race` must fail |
+| `check` runs every gate | the lint violation above: `check` fails, names `lint`, and its output still shows `audit` and the gates after it running |
 | report-only job | reason through it: a failing step still ends the job as success |
 
 If Docker is not available where you work, say so and show the `secrets` gate in CI instead. Do not remove the gate from `check`.

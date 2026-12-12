@@ -46,7 +46,14 @@ secrets: ## gitleaks over git history and the working tree (needs Docker)
 	$(GITLEAKS) git --redact -v .
 	$(GITLEAKS) dir --redact -v --config scripts/gitleaks-worktree.toml .
 
-check: lint typecheck test test-race audit secrets rules ## Every blocking gate
+# Every gate runs even when an earlier one fails, so a lint finding cannot hide
+# what audit reports; check fails when any gate failed, and names them.
+CHECK_GATES := lint typecheck test test-race audit secrets rules
+check: ## Every blocking gate
+	@failed=; for gate in $(CHECK_GATES); do \
+		$(MAKE) --no-print-directory $$gate || failed="$$failed $$gate"; \
+	done; \
+	if [ -n "$$failed" ]; then echo "check: failed:$$failed" >&2; exit 1; fi
 
 # Every spec rule needs a test whose own name carries its ID. scripts/rule_names.py
 # lists the tests pytest selects (addopts, PYTEST_ADDOPTS and PYTEST_SELECT

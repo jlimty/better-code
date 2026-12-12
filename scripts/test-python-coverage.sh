@@ -249,6 +249,26 @@ entry app/rooms.py 90 tests/test_rooms.py
 gate
 expect first_failure_survives 1 'FAIL: app/booking.py is 95.0% from its own tests, below 100%' 'app/rooms.py 95.0% (min 90%) ok'
 
+# The fixtures' `check` runs every gate after one fails, so an early failure
+# cannot hide a later gate's finding, and still fails. Stand-in gates come
+# from MAKEFILES, which the recursive make reads too.
+for fixture in booking ci-service; do
+  d=$work/$fixture-check
+  mkdir -p "$d/tools/gitleaks"
+  : > "$d/tools/gitleaks/Dockerfile"
+  cp "$root/evals/better-code-python/fixtures/$fixture/Makefile" "$d/Makefile"
+  printf 'lintfail:\n\t@echo "lint failed"; exit 1\nauditstub:\n\t@echo "audit ran"\nok1:\n\t@true\n' > "$d/stubs.mk"
+  status=0
+  out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='lintfail auditstub' 2>&1) || status=$?
+  expect "check_runs_every_gate_$fixture" 2 'audit ran' 'check: failed: lintfail'
+  status=0
+  out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='ok1 auditstub' 2>&1) || status=$?
+  expect "check_passes_when_all_pass_$fixture" 0 'audit ran'
+  case $out in *'check: failed'*) fail "check_passes_quietly_$fixture" "$out" ;; *) pass "check_passes_quietly_$fixture" ;; esac
+  got=$(sed -n 's/^CHECK_GATES := //p' "$d/Makefile")
+  [ "$got" = 'lint typecheck test test-race audit secrets rules' ] && pass "check_gate_list_$fixture" || fail "check_gate_list_$fixture" "got: $got"
+done
+
 # The fixtures' `make test`: the suite, then the gate; a failing suite stops it.
 for fixture in booking ci-service; do
   project "make_test_$fixture"

@@ -912,6 +912,9 @@ rt_case continued_prerequisite true "check: fmt lint \\\\\n\ttest rules\n$RULES"
 rt_case variable_prerequisites true "GATES := fmt lint\ncheck: \$(GATES) rules \${MORE} # all of them\n$RULES"
 rt_case continued_variable_prerequisite true "check: \$(GATES) \\\\\n\trules \\\\\n\t\$(MORE)\n$RULES"
 rt_case checked_gate_loop true "$LOOP_DEF$LOOP_HEAD$LOOP_CHECK$RULES"
+# A comment after `check:` (a help line) names no prerequisite and changes nothing.
+rt_case checked_gate_loop_help_comment true "$LOOP_DEF"'check: ## Every blocking gate\n\t@failed=; for gate in $(CHECK_GATES); do \\\n\t\t$(MAKE) --no-print-directory $$gate || failed="$$failed $$gate"; \\\n\tdone; \\\n'"$LOOP_CHECK$RULES"
+rt_case rules_only_in_check_comment false 'CHECK_GATES := fmt\ncheck: ## rules\n\t@for gate in $(CHECK_GATES); do $(MAKE) $$gate || exit 1; done\n'
 rt_case checked_gate_loop_one_line true 'CHECK_GATES = fmt rules\ncheck:\n\tfailed=; for gate in ${CHECK_GATES}; do $(MAKE) "$$gate" || failed="$$failed $$gate"; done; if [ -n "$$failed" ]; then exit 3; fi\n'
 rt_case loop_exits_at_once true "${LOOP_DEF}check:\n\t@for gate in \$(CHECK_GATES); do \$(MAKE) --no-print-directory \$\$gate || exit 1; done\n$RULES"
 rt_case loop_checked_with_z true "$LOOP_DEF$LOOP_HEAD"'\t[ -z "$$failed" ] || exit 1\n'"$RULES"
@@ -974,6 +977,21 @@ for c in $rt_cases; do
     fail "rules_target_$n" "want $want, eval-grade.py $py, node $js${node_out:+ ($node_out)}"
   fi
 done
+
+# The Python plain-prompt graders read the same two shapes: rules-target has
+# the Go pattern, and test-race-target takes the prerequisite or the list.
+py_graders="$here/../evals/better-code-python/plain-prompt/graders"
+if [ "$(grep "^pattern: " "$py_graders/rules-target.md")" = "$(grep "^pattern: " "$rt_src")" ]; then
+  pass python_rules_target_same_pattern
+else
+  fail python_rules_target_same_pattern "the Python and Go rules-target patterns differ"
+fi
+mkdir -p "$work/tr"
+printf 'check: lint test-race rules\n' > "$work/tr/prereq.mk"
+printf 'CHECK_GATES := lint test-race rules\ncheck: ## Every blocking gate\n' > "$work/tr/list.mk"
+printf 'CHECK_GATES := lint rules # test-race\ncheck: lint # test-race\ntest-race:\n\ttrue\n' > "$work/tr/comment.mk"
+got=$(node "$work/rt.js" "$py_graders/test-race-target.md" "$work/tr/prereq.mk" "$work/tr/list.mk" "$work/tr/comment.mk" 2>&1 | awk '{ printf "%s ", $1 }')
+[ "$got" = "true true false " ] && pass python_test_race_target || fail python_test_race_target "got: $got"
 
 # Each agent's trace: the final message, and which touches of SKILL.md count
 # as loading the skill.
