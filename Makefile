@@ -32,6 +32,7 @@ check:
 	sh scripts/test-rule-coverage.sh
 	sh scripts/test-python-rules.sh
 	sh scripts/test-go-coverage.sh
+	sh scripts/test-mutation-reports.sh
 	sh scripts/test-skipped-tests.sh
 	sh scripts/test-disabled-tests.sh
 	sh scripts/sync-shared.sh --check

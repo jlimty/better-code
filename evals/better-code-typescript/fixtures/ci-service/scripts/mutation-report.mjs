@@ -16,18 +16,47 @@ if (!existsSync(report)) {
 	);
 	process.exit(1);
 }
-const { files } = JSON.parse(readFileSync(report, "utf8"));
+const fail = (message) => {
+	console.error(`mutation: ${message}`);
+	process.exit(1);
+};
+let parsed;
+try {
+	parsed = JSON.parse(readFileSync(report, "utf8"));
+} catch (error) {
+	fail(`${report} is not valid JSON (${error.message})`);
+}
+const files = parsed?.files;
+if (typeof files !== "object" || files === null) fail(`${report} has no "files" object`);
+// The statuses of the mutation-testing-report schema. An unknown one means the
+// report is not what this script was written for, so it is no score.
+const known = new Set([
+	"Killed",
+	"Survived",
+	"NoCoverage",
+	"Timeout",
+	"CompileError",
+	"RuntimeError",
+	"Ignored",
+	"Pending",
+]);
 const counts = {};
 const survivors = [];
-for (const [file, { mutants }] of Object.entries(files)) {
-	for (const mutant of mutants) {
+for (const [file, entry] of Object.entries(files)) {
+	if (!Array.isArray(entry?.mutants)) fail(`${file} in ${report} has no "mutants" list`);
+	for (const mutant of entry.mutants) {
+		if (!known.has(mutant?.status)) {
+			fail(`${file}:${mutant?.location?.start?.line} has unknown status ${JSON.stringify(mutant?.status)}`);
+		}
 		counts[mutant.status] = (counts[mutant.status] ?? 0) + 1;
 		if (mutant.status === "Survived" || mutant.status === "NoCoverage") {
 			survivors.push(`${file}:${mutant.location.start.line} ${mutant.mutatorName} (${mutant.status})`);
 		}
 	}
 }
-for (const [status, n] of Object.entries(counts).sort()) console.log(`${String(n).padStart(6)} ${status}`);
+for (const [status, n] of Object.entries(counts).sort(([a], [b]) => a.localeCompare(b))) {
+	console.log(`${String(n).padStart(6)} ${status}`);
+}
 const tested = (counts.Killed ?? 0) + (counts.Survived ?? 0) + (counts.Timeout ?? 0);
 if (tested === 0) {
 	console.error("mutation: no mutant was tested; a failure, not a score");
