@@ -97,9 +97,16 @@ curl -fsSI -H "Authorization: Bearer $tok" \
 ## Makefile targets
 
 ```make
-# Leave test-race out of check, CI and the required checks when nothing can
-# write shared state at the same time (see SKILL.md).
-check: lint typecheck test test-race audit secrets rules ## Every blocking gate
+# Leave test-race out of CHECK_GATES, CI and the required checks when nothing
+# can write shared state at the same time (see SKILL.md).
+# Every gate runs even when an earlier one fails, so a lint finding cannot hide
+# what audit reports; check fails when any gate failed, and names them.
+CHECK_GATES := lint typecheck test test-race audit secrets rules
+check: ## Every blocking gate
+	@failed=; for gate in $(CHECK_GATES); do \
+		$(MAKE) --no-print-directory $$gate || failed="$$failed $$gate"; \
+	done; \
+	if [ -n "$$failed" ]; then echo "check: failed:$$failed" >&2; exit 1; fi
 
 # Selection arguments for the suite (e.g. -m "not slow"), shared by test and
 # rules, so a test the suite deselects covers no rule.
@@ -162,7 +169,9 @@ mutation: ## Mutation testing over [tool.mutmut] source_paths
 	[ -z "$$survived" ] || { echo "survived (add a test or log it as equivalent):"; echo "$$survived"; }
 ```
 
-Add `rules` to the `check` target. Why each detail is there:
+Add `rules` to `CHECK_GATES`. Why each detail is there:
+
+- `check` runs each gate through `$(MAKE)` and fails at the end, instead of listing gates as prerequisites, where make stops at the first failure. A dependency change can fail `lint` or `typecheck` and must still show what `audit` finds.
 
 - `audit` exports and runs with `--locked`: both fail when `uv.lock` is out of date with `pyproject.toml`, so the audit never reads one dependency set while the project uses another.
 - `test-race` counts its runs in the shell (`while`), not with `seq`: where `seq` is missing, a `for` over its output runs nothing and passes.

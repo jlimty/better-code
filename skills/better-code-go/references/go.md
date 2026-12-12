@@ -92,20 +92,18 @@ Show `check-blank` failing once (`_ = os.Remove("x")`); it is off by default.
 
 ## Tool pinning
 
-Every tool is built from source through the module proxy and checked against a go.sum. Small tools go in the root go.mod; tools with large dependency trees get their own module, so their dependencies stay out of the service's module graph.
+Every tool is built from source through the module proxy and checked against a go.sum. Each tool gets its own module under `tools/`, so its dependencies stay out of the service's module graph. That holds for govulncheck too, small as it is: in the root module its requirements set a floor under the service's own `golang.org/x/...` versions, and downgrading one of those downgrades the scanner with it, to a release that may no longer build. `vuln` would then fail on a compile error and never show the advisory.
 
 ```sh
-# govulncheck: a tool directive in the root module
-go get -tool golang.org/x/vuln/cmd/govulncheck@latest
-go tool govulncheck ./...
-
-# golangci-lint, gitleaks and gremlins: their own modules under tools/ (run from the repo root)
+# One module per tool under tools/ (run from the repo root)
 root=$(go list -m)
-mkdir -p tools/golangci-lint tools/gitleaks tools/gremlins
+mkdir -p tools/govulncheck tools/golangci-lint tools/gitleaks tools/gremlins
+(cd tools/govulncheck && go mod init "$root/tools/govulncheck" && go get -tool golang.org/x/vuln/cmd/govulncheck@latest)
 (cd tools/golangci-lint && go mod init "$root/tools/golangci-lint" && go get -tool github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest)
 (cd tools/gitleaks && go mod init "$root/tools/gitleaks" && go get -tool github.com/zricethezav/gitleaks/v8@latest)
 (cd tools/gremlins && go mod init "$root/tools/gremlins" && go get -tool github.com/go-gremlins/gremlins/cmd/gremlins@latest)
 go tool -modfile=tools/gitleaks/go.mod gitleaks version   # proves it builds
+go tool -modfile=tools/govulncheck/go.mod govulncheck ./...   # scans the root module, whose go.mod it leaves alone
 ```
 
 A tool module is complete when its go.mod has the `tool` line and a `require` for it and its go.sum holds every checksum the build needs: commit both. Prove each one with `go tool -modfile=tools/<name>/go.mod <tool> version` (or `--help`) without `-mod=mod`, so a missing checksum fails instead of being added; fix a gap with `go mod tidy` in the module, never a hand edit of go.sum. Where the module proxy cannot be reached, create the module with what the local module cache holds (`GOFLAGS=-mod=mod GOPROXY=off go get -tool …`); if that fails, leave the module out rather than commit a partial go.mod, and list the gate as `not run` with the command that would create it.
@@ -130,8 +128,9 @@ check:
 	if [ -n "$$failed" ]; then echo "check: failed:$$failed" >&2; exit 1; fi
 
 # Default (symbol-level) scan: it reports only vulnerabilities the code reaches.
+GOVULNCHECK := go tool -modfile=tools/govulncheck/go.mod govulncheck
 vuln:
-	go tool govulncheck ./...
+	$(GOVULNCHECK) ./...
 
 # Old profiles go first, so a failed run cannot leave the last good run's
 # numbers for the gate. The Nth CRITICAL entry writes coverage-critical-N.out.
