@@ -97,7 +97,7 @@ sh scripts/adoption-check.sh path/to/repository <starting-commit>
 | `INFO` | A fact for your diff review, such as the production files changed. |
 | `n/a` | Nothing to check, or a layout the script does not read. |
 
-It reads a Node.js project with one `package.json` and one lock file at the root. An expectations file makes it stricter for one repository: pass it with `--expect`. The script's header lists the lines such a file can hold, and [adopt-existing](../evals/better-code-typescript/adopt-existing/adoption.expect) is an example.
+It reads a Node.js project with one `package.json` and one lock file at the root. An expectations file makes it stricter for one repository: pass it with `--expect`. A line that names something the starting commit does not have, such as a mistyped script name, is an error. The script's header lists the lines such a file can hold, and [adopt-existing](../evals/better-code-typescript/adopt-existing/adoption.expect) is an example.
 
 **The handoff probe** removes a rule's ID from its tests and expects the check command to fail and name the rule.
 

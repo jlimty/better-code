@@ -9,7 +9,7 @@
 # REPO is the adopted repository, with its dependencies installed. It is never
 # changed: every run happens in a copy under TMPDIR. CHECK_COMMAND is one
 # string, run with `sh -c` in the copy (for example "pnpm run gates"). PATH is
-# the spec, relative to REPO (default docs/spec.md). N is how many rules to
+# the spec, relative to REPO and inside it (default docs/spec.md). N is how many rules to
 # probe (default 3: the first, the middle one and the last).
 #
 # THIS RUNS THE REPOSITORY'S OWN CHECK COMMAND, so it runs code an agent may
@@ -57,6 +57,16 @@ case $count in '' | *[!0-9]* | 0) die "--count takes a number above 0" ;; esac
 repo=$(cd "$1" && pwd -P)
 cmd=$2
 [ -f "$repo/$spec" ] || die "not run: no spec at $spec in $1 (use --spec)"
+# The spec's path as find prints it, so that ./docs/spec.md and docs/spec.md
+# are the same file when the probe leaves the spec alone.
+specdir=$(cd "$(dirname "$repo/$spec")" && pwd -P)
+case $specdir/ in
+  "$repo"/*) ;;
+  *) die "not run: the spec $spec is outside $1" ;;
+esac
+spec_given=$spec
+spec=${specdir#"$repo"}/$(basename "$spec")
+spec=${spec#/}
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/handoff-probe.XXXXXX")
 trap 'rm -rf "$work"' EXIT
@@ -81,7 +91,7 @@ awk '
     if (!(key in seen)) { seen[key] = 1; print key }
   }' "$repo/$spec" > "$work/ids"
 total=$(wc -l < "$work/ids" | tr -d ' ')
-[ "$total" -gt 0 ] || die "not run: $spec defines no rules"
+[ "$total" -gt 0 ] || die "not run: $spec_given defines no rules"
 
 # copy DIR: a fresh copy of the repository.
 copy() {

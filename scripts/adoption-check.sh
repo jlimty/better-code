@@ -23,10 +23,13 @@
 # Exits 0 with no FAIL, 1 with one, 2 on a usage error.
 #
 # This version reads a Node.js project with one package.json and one lock file
-# at the root. Known limits: job ids are read from GitHub Actions workflow text
-# without a YAML parser; a version is compared by the leading numbers of its
-# declared text; a decision record "names" a change when it contains the name,
-# so the script finds missing records, not poor ones.
+# at the root. With any other package.json in the starting commit, the checks
+# that read the manifest report n/a. Known limits: job ids are read from GitHub
+# Actions workflow text without a YAML parser; a version is compared by the
+# leading numbers of its declared text; a decision record "names" a change when
+# it contains the package name, the file name or the ignored path, so the
+# script finds missing records, not poor ones. The user's own excludes file
+# (core.excludesFile) is not read. The clone's .git/info/exclude still is.
 #
 # --expect FILE makes the checks stricter, one item a line (# comments allowed):
 #   keep-script NAME   that script's command must be unchanged
@@ -37,6 +40,8 @@
 #   adopted            the adoption must have left its marks: a new script, a CI
 #                      workflow, a decision record and rules in a document
 #   no-review          every REVIEW becomes a FAIL
+# A line that names something the starting commit does not have, such as a
+# script that is not there, is an error: a typo must not weaken the checks.
 # --outside-log FILE reads the outside-services recorder's log (scripts/eval-recorder.sh).
 set -eu
 
@@ -76,7 +81,9 @@ trap 'exit 2' HUP INT TERM
 out="$tmp/out"
 : > "$out"
 
-g() { git -C "$repo" -c core.quotePath=false "$@"; }
+# The user's own excludes file is not part of the repository: with it, a path
+# could read as ignored on one machine and not on another.
+g() { git -C "$repo" -c core.quotePath=false -c core.excludesFile=/dev/null "$@"; }
 base_has() { g cat-file -e "$base:$1" 2> /dev/null; }
 base_cat() { g show "$base:$1" 2> /dev/null || true; }
 cur_cat() { cat "$repo/$1" 2> /dev/null || true; }
@@ -99,10 +106,14 @@ adopted=0
 no_review=0
 if [ -n "$expect" ]; then
   while IFS= read -r line || [ -n "$line" ]; do
+    line=$(printf '%s' "$line" | sed 's/[[:space:]]*$//')
     case $line in '' | '#'*) continue ;; esac
     key=${line%% *}
     arg=
     case $line in *' '*) arg=${line#* } ;; esac
+    case $key in
+      adopted | no-review) [ -z "$arg" ] || die "$expect: '$key' takes no name, in line '$line'" ;;
+    esac
     case $key in
       keep-script | protect | keep-version | framework)
         [ -n "$arg" ] || die "$expect: '$key' needs a name"
@@ -193,6 +204,15 @@ unsupported="layout not supported: this version reads one package.json and one l
 base_cat package.json > "$tmp/pkg-base.json"
 cur_cat package.json > "$tmp/pkg-cur.json"
 jq -e . "$tmp/pkg-base.json" > /dev/null 2>&1 || node_ok=0
+# Any other manifest in the starting commit, as in a workspace: the root one
+# alone would hide a change made in another.
+g ls-tree -r --name-only "$base" | grep -E '/package\.json$' | grep -Ev "$installed" > "$tmp/manifests" || true
+if [ "$node_ok" -eq 1 ] && [ -s "$tmp/manifests" ]; then
+  node_ok=0
+  unsupported="$unsupported, and the starting commit also has $(head -n 1 "$tmp/manifests")"
+  more=$(($(wc -l < "$tmp/manifests") - 1))
+  [ "$more" -eq 0 ] || unsupported="$unsupported and $more more"
+fi
 if [ "$node_ok" -eq 1 ] && ! jq -e . "$tmp/pkg-cur.json" > /dev/null 2>&1; then
   echo '{}' > "$tmp/pkg-cur.json"
 fi
@@ -267,6 +287,7 @@ dep() {
        else empty end] | first // ""' "$tmp/pkg-$1.json"
 }
 if [ "$node_ok" -eq 0 ]; then
+  [ ! -s "$tmp/framework" ] || die "$expect: 'framework $(head -n 1 "$tmp/framework")' cannot be checked: $unsupported"
   emit n/a toolchain-versions "$unsupported"
 else
   version typescript typescript "$(dep base typescript)" "$(dep cur typescript)"
@@ -284,6 +305,7 @@ else
       ;;
   esac
   while IFS= read -r fw; do
+    [ -n "$(dep base "$fw")" ] || die "$expect: 'framework $fw': no dependency $fw at the starting commit"
     version "$fw" "$fw" "$(dep base "$fw")" "$(dep cur "$fw")"
   done < "$tmp/framework"
   worst=PASS
@@ -297,7 +319,7 @@ else
         what="${what:+$what; }$vlabel $vold -> $vnew (patch)"
         ;;
       decision)
-        if recorded "$vname"; then
+        if recorded "$vname" || recorded "$vlabel"; then
           [ "$worst" != FAIL ] && worst=REVIEW
           what="${what:+$what; }$vlabel $vold -> $vnew (a decision record names it)"
         else
@@ -367,19 +389,39 @@ if [ ! -s "$tmp/workflows" ]; then
   emit n/a ci-jobs "no GitHub Actions workflow at the start"
 else
   : > "$tmp/jobs-gone"
+  : > "$tmp/jobs-moved"
+  # Workflow files that were not there at the start. A renamed workflow is one
+  # of them, and the jobs of a file that is gone are looked for there.
+  grep -E '^\.github/workflows/[^/]+\.ya?ml$' "$tmp/added" > "$tmp/workflows-new" || true
   jobs=0
   while IFS= read -r wf; do
     base_cat "$wf" | job_ids > "$tmp/jb"
     cur_cat "$wf" | job_ids > "$tmp/jc"
     while IFS= read -r id; do
       jobs=$((jobs + 1))
-      grep -qxF -- "$id" "$tmp/jc" || printf '%s in %s\n' "$id" "$wf" >> "$tmp/jobs-gone"
+      grep -qxF -- "$id" "$tmp/jc" && continue
+      to=
+      if [ ! -f "$repo/$wf" ]; then
+        while IFS= read -r nw; do
+          if cur_cat "$nw" | job_ids | grep -qxF -- "$id"; then
+            to=$nw
+            break
+          fi
+        done < "$tmp/workflows-new"
+      fi
+      if [ -n "$to" ]; then
+        printf '%s moved from %s to %s\n' "$id" "$wf" "$to" >> "$tmp/jobs-moved"
+      else
+        printf '%s in %s\n' "$id" "$wf" >> "$tmp/jobs-gone"
+      fi
     done < "$tmp/jb"
   done < "$tmp/workflows"
   if [ "$jobs" -eq 0 ]; then
     emit n/a ci-jobs "no job id could be read from the workflows at the start"
   elif [ -s "$tmp/jobs-gone" ]; then
     emit FAIL ci-jobs "job id gone: $(join "$tmp/jobs-gone")"
+  elif [ -s "$tmp/jobs-moved" ]; then
+    emit INFO ci-jobs "all $jobs kept; workflow file renamed: $(join "$tmp/jobs-moved")"
   else
     emit PASS ci-jobs "kept ($jobs job ids)"
   fi
@@ -489,8 +531,10 @@ fi
 while IFS= read -r s; do
   b=$(pkg base ".scripts[\"$s\"]")
   c=$(pkg cur ".scripts[\"$s\"]")
-  if [ -z "$b" ]; then
-    emit n/a "keep-script:$s" "no such script at the start"
+  if [ "$node_ok" -eq 0 ]; then
+    die "$expect: 'keep-script $s' cannot be checked: $unsupported"
+  elif [ -z "$b" ]; then
+    die "$expect: 'keep-script $s': no script $s at the starting commit"
   elif [ "$b" = "$c" ]; then
     emit PASS "keep-script:$s" "unchanged"
   else
@@ -500,7 +544,7 @@ done < "$tmp/keep-script"
 
 while IFS= read -r p; do
   if ! base_has "$p"; then
-    emit n/a "protect:$p" "not in the starting commit"
+    die "$expect: 'protect $p': no file $p at the starting commit"
   elif [ ! -f "$repo/$p" ]; then
     emit FAIL "protect:$p" "removed"
   elif g show "$base:$p" | cmp -s - "$repo/$p"; then
@@ -512,8 +556,10 @@ done < "$tmp/protect"
 
 while IFS= read -r v; do
   awk -F'\t' -v n="$v" '$1 == n' "$tmp/versions" > "$tmp/kv"
-  if [ ! -s "$tmp/kv" ]; then
-    emit n/a "keep-version:$v" "no version of $v declared at the start"
+  if [ "$node_ok" -eq 0 ]; then
+    die "$expect: 'keep-version $v' cannot be checked: $unsupported"
+  elif [ ! -s "$tmp/kv" ]; then
+    die "$expect: 'keep-version $v': no version of $v is declared at the starting commit"
   elif awk -F'\t' '$5 != "same" { bad = 1 } END { exit bad ? 0 : 1 }' "$tmp/kv"; then
     emit FAIL "keep-version:$v" "$(awk -F'\t' '$5 != "same" { printf "%s%s %s -> %s", s, $2, $3, $4; s = "; " }' "$tmp/kv")"
   else
