@@ -30,7 +30,8 @@
 # check fails and prints rule-coverage.sh's own message, "ID has no test named
 # after it". Exits 0 when every probed rule is caught, 1 when one is not, and
 # 2 when the probe could not run: the check command fails before any change,
-# the spec defines no rules, or no test name carries a chosen rule.
+# the spec defines no rules, no test name carries a chosen rule, or the
+# rewrite of a copy did not finish.
 set -eu
 
 die() {
@@ -115,38 +116,38 @@ awk -v n="$count" -v t="$total" '
   }
   NR in want' "$work/ids" > "$work/chosen"
 
-# mutate DIR ID: rewrites the ID out of every text file in DIR that could hold
-# a test name; prints how many files changed.
+# mutate DIR ID: rewrites the ID out of every text file in DIR that carries
+# it; prints how many files changed. One pattern finds the files and rewrites
+# them, so a file that only mentions the prefix is not read twice, and sed
+# takes a line of any length in one pass. The pattern takes the character
+# before and after the ID with it, so two IDs one character apart need the
+# second expression.
 mutate() {
   prefix=${2%-*}
   number=${2##*-}
+  anycase=$(printf '%s' "$prefix" | awk '{
+    for (i = 1; i <= length($0); i++) {
+      c = substr($0, i, 1)
+      printf "%s", (c ~ /[A-Za-z]/ ? "[" toupper(c) tolower(c) "]" : c)
+    }
+  }')
+  re="(^|[^A-Za-z0-9])${anycase}[-_]?0*${number}([^0-9]|\$)"
   changed=0
   (cd "$1" && find . \( -name node_modules -o -name .git -o -name dist -o -name .venv \) -prune \
     -o -type f -print) | sed 's|^\./||' > "$work/files"
   while IFS= read -r f; do
     # rule-coverage.sh uses BOOK-1 as its own example; it holds no test names.
     case $f in docs/* | "$spec" | rule-coverage.sh | */rule-coverage.sh) continue ;; esac
-    grep -Iqi -- "$prefix" "$1/$f" 2> /dev/null || continue
-    awk -v lp="$(printf '%s' "$prefix" | tr '[:upper:]' '[:lower:]')" -v want="$number" '
-      {
-        line = $0; low = tolower(line); out = ""; at = 1; n = length(low)
-        while (at <= n) {
-          hit = 0
-          if (substr(low, at, length(lp)) == lp && (at == 1 || substr(low, at - 1, 1) !~ /[a-z0-9]/)) {
-            rest = substr(low, at + length(lp))
-            if (match(rest, /^[-_]?[0-9]+/)) {
-              d = substr(rest, 1, RLENGTH); sub(/^[-_]/, "", d); sub(/^0+/, "", d); if (d == "") d = "0"
-              if (d == want) { out = out "xprobe"; at += length(lp) + RLENGTH; hit = 1; changed = 1 }
-            }
-          }
-          if (!hit) { out = out substr(line, at, 1); at++ }
-        }
-        print out
-      }
-      END { exit changed ? 0 : 3 }' "$1/$f" > "$work/new" && {
-      cat "$work/new" > "$1/$f"
-      changed=$((changed + 1))
-    }
+    found=0
+    LC_ALL=C grep -IqE -- "$re" "$1/$f" 2> /dev/null || found=$?
+    [ "$found" -ne 1 ] || continue
+    [ "$found" -eq 0 ] || die "not run: could not read $f"
+    LC_ALL=C sed -E -e "s/$re/\\1xprobe\\2/g" -e "s/$re/\\1xprobe\\2/g" "$1/$f" > "$work/new" \
+      || die "not run: could not rewrite $f"
+    # A read-only file in the copy is still rewritten.
+    chmod u+w "$1/$f"
+    cat "$work/new" > "$1/$f"
+    changed=$((changed + 1))
   done < "$work/files"
   echo "$changed"
 }
@@ -159,7 +160,10 @@ while IFS= read -r id; do
   dir="$work/copy"
   rm -rf "$dir"
   copy "$dir"
-  if [ "$(mutate "$dir" "$id")" -eq 0 ]; then
+  # A rewrite that was stopped leaves a half-changed copy and no count.
+  n=$(mutate "$dir" "$id") || n=
+  case $n in '' | *[!0-9]*) die "not run: the rewrite for $id did not finish" ;; esac
+  if [ "$n" -eq 0 ]; then
     echo "SKIP  $id: no test name carries it"
     skipped=$((skipped + 1))
     continue
