@@ -1,6 +1,6 @@
 # Results by agent
 
-These results are for new projects, plus two Go cases on a fixture. They were measured in December 2026 and are not rerun on every change. They will be refreshed when the cases are next rerun.
+These results are for new projects, plus two Go cases on a fixture. They were measured in early December 2026 and are a dated record. Most of the cases behind them were removed later that month when the evaluation was cut down, so they cannot be rerun as they stand: only the TypeScript `plain-prompt` and the Go `existing-repo` cases remain.
 
 The [README marks](../README.md#skills) use each agent's first listed model and effort. Defaults may differ. ✅ means graded. ⚠️ means tested but incomplete.
 

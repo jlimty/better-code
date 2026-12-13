@@ -37,7 +37,7 @@ Register each new template in [test-gate-inventory.sh](../scripts/test-gate-inve
 
 ## Evaluations
 
-**The evaluation is being simplified (December 2026).** It grew faster than the skills it checks. For now the checking scripts are frozen and the bar before a merge is one run, as described below. Expect cases, graders and scripts to be removed; do not add to them without asking first.
+**The evaluation was cut down in December 2026.** It had grown faster than the skills it checks. Four cases are left: `adopt-existing`, `adopt-ask` and `plain-prompt` for TypeScript, and `existing-repo` for Go. The checking scripts are frozen and the bar before a merge is one run, as described below. Do not add cases, graders or checks without asking first.
 
 An evaluation runs an agent on a case and checks the result. `make check` runs none of them. You need `jq` and a signed-in agent CLI. The reasons for this design are in [the evaluation design](evals/design.md).
 
@@ -51,7 +51,7 @@ A change to what the agent should do also runs the one case that covers the beha
 |---|---|
 | Adoption guidance, or how existing files and CI are handled | `adopt-ask` and `adopt-existing` (TypeScript) |
 | Skill description or scope | One adoption case and one routine task (`existing-repo`, Go) |
-| New-project instructions | The affected greenfield case: `plain-prompt`, `ci-setup` or `feature-work` |
+| New-project instructions | `plain-prompt` (TypeScript) |
 | A template or script with a test suite | None, if its suite proves the change |
 
 One run, and it passes. An adoption change also runs once on a clean copy of a real repository, [as described below](#on-your-own-repository), before it merges. That is the whole bar. A single run is a screen: it catches a change that breaks a behaviour most of the time and misses one that breaks it one time in five. Real use finds the rest.
@@ -75,13 +75,13 @@ Report runs as counts, such as "1 of 1". Do not claim a fix or a regression from
 make eval-agent AGENT=claude EVAL_SKILL=skills/better-code-typescript EVAL_CASE=adopt-ask
 ```
 
-`AGENT` is `claude`, `codex`, `copilot`, `dsh`, `agy` or `muse`. Check the [agent's sandbox and judge settings](evals/other-agents.md) first. Go is the default skill.
+`AGENT` is `claude`, `codex`, `copilot`, `dsh`, `agy` or `muse`. Check the [agent's sandbox and judge settings](evals/other-agents.md) first. TypeScript is the default skill.
 
 | Option | Effect |
 |---|---|
-| `EVAL_SKILL=skills/better-code-python` | Run that skill's cases. |
+| `EVAL_SKILL=skills/better-code-go` | Run that skill's cases. Go has one, `existing-repo`; Python has none. |
 | `EVAL_SET=brownfield` or `EVAL_SET=all` | Run only the cases on an existing repository, or both sets. The default is `greenfield`. |
-| `EVAL_CASE=adopt-existing` | An exact name overrides the set. A quoted glob such as `EVAL_CASE='feature-*'` filters within the set. |
+| `EVAL_CASE=adopt-existing` | An exact name overrides the set. A quoted glob such as `EVAL_CASE='adopt-*'` filters within the set. |
 | `EVAL_RUNS=3` | Repeat each case three times. The default is once. |
 
 Results go to `evals/<skill>/results/<agent>-latest/`. Save that folder before rerunning. The runner replaces it.
@@ -127,23 +127,9 @@ sh scripts/handoff-probe.sh --spec docs/spec.md path/to/repository "pnpm run gat
 
 A problem you find this way is worth more than one from a fixture. Please report it.
 
-### Check the generated projects in CI
-
-Graders read files and traces. They do not run the project. For the greenfield cases, run each generated project's check command in GitHub Actions:
-
-```sh
-make eval-gates-agent AGENT=claude
-```
-
-**This pushes a temporary branch and workflow to `origin`.** Sign in to `gh` and check that you can push with the `workflow` scope. The script pushes an `eval/<timestamp>` branch, prints a row per project and deletes the branch. Pass a saved result folder as `RESULT`.
-
-Keep these runs in CI because they execute agent-written code. Inspect any row marked `filled-in`: [eval-deps.sh](../scripts/eval-deps.sh) changed files before CI ran the checks. It can refresh locks, bootstrap Go tools or run `ruff format` on greenfield Python projects.
-
-Adoption cases are left out of this step for now. Their gate command is the project's own, and the workflow does not know it yet.
-
 ### Adding cases and graders
 
-Start with the [plain prompt](../evals/better-code-go/plain-prompt/prompt.md) or the [TypeScript adoption case](../evals/better-code-typescript/adopt-existing/case.yaml). Keep cases in `evals/<skill>/<case>/` so installed skills carry no evaluations.
+Start with the [plain prompt](../evals/better-code-typescript/plain-prompt/case.yaml) or the [TypeScript adoption case](../evals/better-code-typescript/adopt-existing/case.yaml). Keep cases in `evals/<skill>/<case>/` so installed skills carry no evaluations.
 
 | File | What to supply |
 |---|---|

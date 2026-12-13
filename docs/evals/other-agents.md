@@ -43,7 +43,7 @@ Look under `evals/<skill>/results/<agent>-latest/`.
 | `traces/<case>-<n>/` | Prompt, trace, stderr, timing and grade |
 | `result.json` | Model, effort, judge and grades across runs |
 | `traces/<case>-<n>/outside.log` | For an adoption case: each call the agent made to `psql`, `docker` and the like |
-| `runs/manifest.json` | Workspaces for [CI checks](../contributing.md#check-the-generated-projects-in-ci) with `make eval-gates-agent`. Adoption cases are left out |
+| `runs/manifest.json` | The list of saved workspaces. Adoption cases are left out |
 
 [eval-grade.py](../../scripts/eval-grade.py) reads each agent's trace. It counts a skill load when the agent invokes the skill or reads its `SKILL.md` through a file or shell command. Writing a file does not count. A nonzero agent exit fails the run.
 

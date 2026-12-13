@@ -206,7 +206,7 @@ Production files changed stay an `INFO` line on the fixture. The adoption rules 
 
 The result records two verdicts for each run. `passed` counts the deterministic checks only: the adoption check and the graders that are not judged. `judged` lists the judged graders apart. Today one failed judged grader fails the run; after this change it does not. The pre-merge rule reads `passed`.
 
-`make eval-gates-agent` skips adoption cases for now. Its workflow installs with npm and runs `npm run check`, which on this fixture is the licence audit. Carrying each project's own package manager and gate command into that workflow is later work.
+The step that ran each generated project's check command in GitHub Actions (`make eval-gates-agent`) was removed in December 2026 with the cases it served.
 
 `make eval` and `make eval-full` are removed, with the staging step, the cache-seeding scripts and the scripts that only they use. They ran offline in a staged copy, which is unlike a real adoption. The cases and graders they ran stay, and `make eval-agent` runs them. This removal is the last commit of the change, so it can be split off if it tangles with the rest.
 

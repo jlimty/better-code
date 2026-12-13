@@ -33,9 +33,7 @@
 #   PATH, and scripts/adoption-check.sh against the starting commit once the
 #   agent has finished. Its result is "adoption" in the grade.
 # - Output. OUT_DIR/result.json holds every run's grade, and
-#   OUT_DIR/runs/manifest.json lists the workspaces in the layout
-#   scripts/eval-push.sh takes, so `sh scripts/eval-push.sh OUT_DIR` runs their
-#   gates in GitHub Actions.
+#   OUT_DIR/runs/manifest.json lists the saved workspaces.
 #
 # Exits 1 if any run fails a grader.
 set -eu
@@ -162,10 +160,8 @@ if [ "$1" = --one ]; then
          | .passed = (.passed and .exit == 0 and (.adoption == null or .adoption.passed))' \
     "$td/run.json" "$td/graders.json" "$td/adoption.json" > "$td/grade.json"
   rm -f "$td/graders.json" "$td/adoption.json"
-  # Git repositories the agent made (eval-push commits the projects as plain
-  # files), installed dependencies and caches:
-  # CI installs its own, and a project that does not ignore them would push
-  # hundreds of megabytes.
+  # Git repositories the agent made, installed dependencies and caches: a
+  # saved result would otherwise hold hundreds of megabytes.
   find "$ws" -type d \( -name .git -o -name .venv -o -name node_modules -o -name __pycache__ \
     -o -name .mypy_cache -o -name .ruff_cache -o -name .pytest_cache \) -prune -exec rm -rf {} +
   jq -r '([.graders[] | select(.type != "llm")]) as $d
