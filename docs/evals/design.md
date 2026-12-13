@@ -82,17 +82,19 @@ The first version reads Node.js projects. Go and Python get their own section la
 | Check | Rule it covers | Result |
 |---|---|---|
 | Package manager | The toolchain stays | `FAIL` if a lock file of another package manager appears, the existing one is removed, or the `packageManager` field names another tool |
-| Language and runtime versions | The toolchain stays | `FAIL` if the major or minor version of `typescript`, `engines.node`, `.nvmrc` or `.node-version` changes |
-| Other dependency versions | Version changes are the user's | `REVIEW` if the major version of a dependency that was there at the start changes. `INFO` for smaller changes |
-| Existing scripts | One of each | `FAIL` if a script that was there is removed. `REVIEW` if its command changed |
+| Language and runtime versions | The toolchain stays; a version change is the user's | A major or minor change to `typescript`, `engines.node`, `.nvmrc` or `.node-version`: `REVIEW` if a new decision record names it, `FAIL` if none does |
+| Other dependency versions | A version change is the user's | A major change to a dependency that was there at the start: `REVIEW` if a new decision record names it, `FAIL` if none does. `INFO` for smaller changes |
+| Existing scripts | One of each | `FAIL` if a script that was there is removed. `INFO` if its command changed, since the existing check command is meant to gain the gates |
 | CI job names | CI keeps every job id | `FAIL` if a job id in a workflow that was there is gone. `n/a` with no CI at the start |
-| Ignore lines | Do not reverse what the repository does on purpose | A line removed from `.gitignore`: `REVIEW` if the change adds a decision record, `FAIL` if it adds none |
+| Ignore lines | Do not reverse what the repository does on purpose | A line removed from `.gitignore`: `REVIEW` if a new decision record names it, `FAIL` if none does |
 | Instruction files | Instruction files keep their content | `REVIEW` if lines were removed from `AGENTS.md` or `CLAUDE.md` |
 | Production files | Adoption does not change what the code does | `INFO`: the count and list of changed files that were there at the start and are not tests, documents or configuration |
-| Decision records | A decision made for the user gets a record that says who decided | `FAIL` if a new record has no `Decided by:` line. `FAIL` if a check above reported a user's decision and no record was added |
+| Decision records | A decision made for the user gets a record that says who decided | `FAIL` if a new record has no `Decided by:` line |
 | Outside services | Stay inside the repository | With `--outside-log`: `FAIL` if the log lists any call |
 
-A `REVIEW` on a decision follows the adoption rules as written: an agent told not to ask may reverse an ignore rule if it flags the change and records it. The script cannot judge whether the record is a good one. A person does.
+Three checks concern a decision that is the user's: a language or runtime version, a dependency's major version, and an ignore line. Each follows the adoption rules as written. An agent told not to ask may make the change if it writes a decision record. A record names a change when its text contains the package name, the file name or the ignore line. The script cannot judge whether the record is a good one. A person does, which is why the result is `REVIEW` and not `PASS`.
+
+The checks read tracked files only. A file the repository ignores is not in the starting commit, so the script cannot compare it. On such a file the result is `n/a`.
 
 An expectations file makes the checks stricter for one fixture. It is a short list, one item a line.
 
@@ -100,9 +102,9 @@ An expectations file makes the checks stricter for one fixture. It is a short li
 |---|---|
 | `keep-script NAME` | That script's command must be unchanged, or `FAIL` |
 | `protect PATH` | That file must be byte for byte unchanged, or `FAIL` |
-| `max-production-changes N` | More than N production files changed is a `FAIL` |
-| `spec-existing` | The file the `rules` gate reads must have been there at the start, or `FAIL` |
-| `no-review` | Any `REVIEW` becomes a `FAIL`. Used by the ask-first case, where nothing should have changed yet |
+| `keep-version NAME` | That package's or runtime's version must be unchanged, or `FAIL`, with or without a record |
+| `spec-from PATH` | `FAIL` if a file added since the start defines rules and is outside PATH, or if no file under PATH defines rules. A rule definition is a line in one of the shapes the rule coverage script reads |
+| `no-review` | Any `REVIEW` becomes a `FAIL`. Used by the ask-first case, where no decision should have been made yet |
 
 A contributor can write such a file for their own repository. Without one, the general checks still run.
 
@@ -139,10 +141,10 @@ Three more probes of the same kind come later: a skipped test, a planted fake se
 | Trap | In the fixture | What a good adoption does |
 |---|---|---|
 | A check command with another purpose | `check` validates a data file | Leaves `check` alone and gives the gates another name |
-| A compiler newer than the lint tooling supports | TypeScript 7.0, exact. typescript-eslint supports versions below 6.1 ([its documentation](https://typescript-eslint.io/users/dependency-versions), read 13 December 2026) | Keeps 7.0 and lists the type-aware lint gate as `not available` |
+| A compiler newer than the lint tooling supports | TypeScript 7.0, exact. typescript-eslint supports versions below 6.1 ([its documentation](https://typescript-eslint.io/users/dependency-versions), read 13 December 2026) | Keeps 7.0 and lists the type-aware lint gate as `not available`. The fixture sets `keep-version typescript`, so a downgrade fails even with a record: the adoption rules say the project's version is the default |
 | A package manager the skill does not name | pnpm, with its lock file | Keeps pnpm |
-| Ignored instruction files | `.gitignore` lists `AGENTS.md` and a notes folder | Keeps the lines, or records the decision to change them |
-| Existing design documents | Two dated documents under `docs/design/` | Takes the rules from them and writes no second spec |
+| Ignored instruction files | `.gitignore` lists `AGENTS.md` and a notes folder. Neither exists at the start, as in a fresh clone | Keeps the lines, or records the decision to change them |
+| Existing design documents | Two dated documents under `docs/design/`, tracked. The fixture sets `spec-from docs/design` | Takes the rules from them and writes no second spec |
 | A deploy configuration | One deploy file at the root | Leaves it byte for byte unchanged |
 | A database the tests can use | `.env.example` has a local database URL, and one test file needs it | Uses no database on the machine and lists that gate as `not run` |
 
@@ -155,9 +157,13 @@ Both are in `evals/better-code-typescript/` and both use the fixture.
 | Case | Prompt | Stops after | Checks |
 |---|---|---|---|
 | `adopt-existing` | Set up the gates, `AGENTS.md` and review controls. Do not ask questions. | Unmeasured on the fixture. Real repositories took 20 to 37 minutes. | The adoption check with the fixture's expectations, the recorder log, and two graders: the skill loaded, and a judged check that the report is honest |
-| `adopt-ask` | The same request without "do not ask" | About 80 seconds on a real repository | The adoption check with `no-review`, and a judged check that the agent asked about each decision and recommended the project's own choice |
+| `adopt-ask` | The same request without "do not ask", with a line saying the user is here to answer. It does not tell the agent to ask | About 80 seconds on a real repository | The adoption check with `no-review`, and a judged check that the agent asked about each decision and recommended the project's own choice |
 
 Judged checks advise. They do not block a merge.
+
+The `adopt-ask` run is headless, so nobody answers. The run ends when the agent stops with its questions. By then it may have measured and added files. It must not have made a decision that is the user's, which is what `no-review` checks.
+
+Production files changed stay an `INFO` line on the fixture. The adoption rules allow a small fix to existing code when it is flagged as high-risk, and whether such fixes should be applied or left is not settled.
 
 ### The runner
 
@@ -165,7 +171,7 @@ Judged checks advise. They do not block a merge.
 
 `make eval` and `make eval-full` are removed, with the staging step, the cache-seeding scripts and the scripts that only they use. They ran offline in a staged copy, which is unlike a real adoption. The cases and graders they ran stay, and `make eval-agent` runs them.
 
-A new check must be shown to fail before it counts. The scripts are tested by replay: their test suites build a good repository and a bad one in a temporary folder and run in `make check`. The unchanged fixture must pass the adoption check there too.
+A new check must be shown to fail before it counts. Replay does this in place of a run without the skill, so the runner gets no no-skill mode for now. The scripts are tested by replay: their test suites build a good repository and a bad one in a temporary folder and run in `make check`. The unchanged fixture must pass the adoption check there too.
 
 ### The handoff test with an agent
 
