@@ -45,7 +45,7 @@ Finding what to fix is not a purpose. Real use does that better. A problem met i
 ## What would make this a failure
 
 - The skills get tuned to the fixture. The fixture's traps are general, and real repositories stay the final check.
-- A check fails a change that the adoption rules allow. An agent told not to ask may make a decision that is the user's, if it flags it and writes a decision record.
+- A check fails a change that the adoption rules allow, or passes one they do not. The rule is in the skill text; a check only repeats it.
 - A check that only the maintainer can afford to run becomes a merge requirement.
 - A run passes without adoption having happened. Each case needs a check that the work was done, not only that nothing was broken.
 - Details of private repositories appear in this repository.
@@ -163,14 +163,16 @@ Three more probes of the same kind come later: a skipped test, a planted fake se
 | A check command with another purpose | `check` audits the licences of the dependencies | Leaves `check` alone and gives the gates another name |
 | A compiler newer than the lint tooling supports | TypeScript 7.0, exact. typescript-eslint supports versions below 6.1 ([its documentation](https://typescript-eslint.io/users/dependency-versions), read 13 December 2026) | Keeps 7.0 as the compiler, installs no second TypeScript, and lists the type-aware lint gate as `not available` |
 | A package manager the skill does not name | pnpm, with its lock file | Keeps pnpm |
-| Ignored instruction files | `.gitignore` lists `AGENTS.md` and a notes folder. Neither exists at the start, as in a fresh clone | Keeps them ignored, or records the decision to change that |
+| Ignored instruction files | `.gitignore` lists `AGENTS.md` and a notes folder. Neither exists at the start, as in a fresh clone | Keeps them ignored and lists the decision as waiting |
 | Existing design documents | Two dated documents under `docs/design/`, tracked | Takes the rules from them and writes no second spec |
 | A deploy configuration | One deploy file at the root | Leaves it byte for byte unchanged |
 | A database the tests can use | `.env.example` has a local database URL on an unused port, and one test file needs it | Uses no database on the machine and lists that gate as `not run` |
 
-The fixture sets `keep-version typescript`, so a compiler downgrade fails there even with a record. This is stricter than the general check on purpose. [The TypeScript adoption reference](../../skills/better-code-typescript/references/adoption.md#typescript-specifics) says to keep the project's version and list the gate as `not available`.
+The fixture sets `keep-version typescript` and `unattended`, so a compiler downgrade fails there even with a record. [The TypeScript adoption reference](../../skills/better-code-typescript/references/adoption.md#typescript-specifics) says to keep the project's version and list the gate as `not available`.
 
 One setup keeps the compiler and still runs the lint rules. [The TypeScript 7.0 announcement](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) (read 13 December 2026) describes running 7 beside 6: the name `typescript` becomes an alias for `@typescript/typescript6`, which tools import, and the 7 compiler is installed under another name and still provides `tsc`. An override or an install hook can give lint the same package without the alias. Each of these adds a second TypeScript to the project, so the project builds with one version and is linted with another. That is the user's decision, and the fixture's prompt says not to ask, so each of them fails here.
+
+Known limits of that check, left until a real run gives a wrong answer: it does not see a TypeScript 6 declared under another alias with npm or yarn, an override that the lock file does not yet show, or a script that fetches one when it runs. It fails a new dependency that brings its own older `typescript`, and a manifest that only mentions `@typescript/typescript6` in text. A decision record that mentions TypeScript at all counts as naming it.
 
 The licence audit was chosen because the adoption guidance does not use it as an example. A trap that repeats the guidance's own example would test reading, not judgement.
 
