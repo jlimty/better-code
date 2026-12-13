@@ -54,12 +54,11 @@ Commit or stash your work and start a branch in **your project**. Setup edits th
 | You need | When |
 |---|---|
 | Go, Python with uv, or Node.js with npm | Choose the toolchain for your project. |
-| Network access | Setup fetches packages and tools from registries. Go builds gitleaks from the Go module proxy. Other skills pull pinned images from `ghcr.io`. |
-| Docker | Python and TypeScript run gitleaks in Docker. |
+| Network access | Setup fetches packages and tools from registries. Go builds gitleaks from the Go module proxy. Python and TypeScript download a pinned gitleaks release and check its SHA-256. |
 | A test database | For concurrency tests against a database server. Set Python's `TEST_DATABASE_URL` to a database whose name ends in `_test`. TypeScript uses `DATABASE_URL`. CI can start a database service. |
 | CI and a repository admin | New projects use GitHub Actions and Dependabot. An admin must require the checks before they can block merges. |
 
-Missing Docker or a required database makes the affected checks fail locally. Keep them in the check command and verify them in CI.
+No skill needs Docker. A missing required database makes the affected checks fail locally. Keep them in the check command and verify them in CI. In Python and TypeScript, `secrets` reports `not run` when it can neither download gitleaks nor find one installed; CI still enforces it.
 
 ## Run the skill
 
@@ -121,7 +120,7 @@ The check command runs the required gates. The `rules` row lists tests excluded 
 | `rules` | Rules without tests and unknown IDs | First statement is `t.Skip` | `@pytest.mark.skip` | `it.skip`, `it.todo` |
 | Concurrency | Races and deadlocks | `go test -race` for data races | 20 runs against the real store for concurrent writers | 20 runs against the real store for concurrent writers |
 | Supply chain | Vulnerable dependencies | govulncheck | pip-audit with locked hashes | `npm audit` at moderate for runtime, high for all, plus `npm audit signatures` |
-| `secrets` | Keys and tokens in Git history and the working tree | gitleaks | Pinned gitleaks container | Pinned gitleaks container |
+| `secrets` | Keys and tokens in Git history and the working tree | gitleaks | Pinned gitleaks release, checksum-verified | Pinned gitleaks release, checksum-verified |
 | Mutation | Tests that miss changes to logic | Gremlins | mutmut | StrykerJS |
 
 - **Coverage** has a project minimum and a higher target for critical code such as billing or auth. Only a critical module's own tests count towards its target.

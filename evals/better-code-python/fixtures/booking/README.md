@@ -61,7 +61,7 @@ Without Docker, point `DATABASE_URL` and `TEST_DATABASE_URL` at any PostgreSQL
 | `test` | pytest against a real PostgreSQL; 90% total branch coverage; `booking.py` and `schemas.py` at 100% from their own tests only |
 | `test-race` | the concurrency tests 20 times in a row |
 | `audit` | `pip-audit` over the locked dependencies, hashes required |
-| `secrets` | gitleaks (image pinned by digest) over git history and the working tree; needs Docker and fails without it |
+| `secrets` | gitleaks (release pinned by SHA-256 in `tools/gitleaks/checksums.txt`) over git history and the working tree; needs no Docker |
 | `rules` | every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks |
 | `image` (CI only) | the Dockerfile builds and the container answers `/healthz` |
 | `mutation` (report-only) | mutmut over the critical modules; the baseline is in the review log |
@@ -75,8 +75,7 @@ image runs is not decided yet; run `alembic upgrade head` from the image as the
 release step, then start it with `DATABASE_URL` set.
 
 Dependabot (`.github/dependabot.yml`) proposes weekly updates for Python
-packages, GitHub Actions, and the pinned images (gitleaks, Python, uv,
-PostgreSQL).
+packages, GitHub Actions, and the pinned images (Python, uv, PostgreSQL).
 
 Repository settings to turn on once (they cannot live in the repo):
 

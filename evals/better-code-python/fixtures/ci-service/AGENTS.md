@@ -19,8 +19,8 @@ trusted. `CLAUDE.md` only imports this file.
 
 Tests and `make mutation` need PostgreSQL: `make db-up`, or set
 `TEST_DATABASE_URL` to a database whose name ends in `_test` (the tests create
-it if missing and empty its tables). `make secrets` needs Docker. A gate whose
-tool is missing fails; never make it skip.
+it if missing and empty its tables). `make secrets` downloads the pinned gitleaks release itself and needs no
+Docker. A gate whose tool is missing fails; never make it skip.
 
 All tools run through `uv run`. Add dependencies with `uv add` / `uv add --dev`,
 never by editing `uv.lock`. The uv version is pinned in the places that change

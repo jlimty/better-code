@@ -28,13 +28,14 @@
 | `test-go-coverage.sh` | Go `coverage-gate.sh` (floors, new-code baseline) and both fixtures' `make test` and `make check` | Go, `probe-attribution.py` | stand-in gates for `make check` |
 | `test-skipped-tests.sh` | Go `skipped-tests.go` | Go | none |
 | `test-typescript-coverage.sh` | TypeScript `coverage-critical.mjs` | Node | Vitest |
-| `test-typescript-gates.sh` | TypeScript `rules.sh`, `secrets.sh`, `audit-signatures.sh` | Node, Git, `rule-coverage.sh` | Vitest listing, Docker, `npm audit signatures` |
+| `test-typescript-gates.sh` | TypeScript `rules.sh`, `audit-signatures.sh` | Node, Git, `rule-coverage.sh` | Vitest listing, `npm audit signatures` |
+| `test-secrets.sh` | TypeScript and Python `secrets.sh` and the pinned `gitleaks-checksums.txt` | Git, tar, SHA-256 | `curl`, gitleaks, Docker (must not be called) |
 | `test-mutation-reports.sh` | TypeScript `mutation-report.mjs` | Node | Stryker |
 | `test-gate-inventory.sh` | every template | none | none |
 
 A double stands in for a heavyweight tool where the test concerns how the wrapper handles that tool's output and exit status. It checks the arguments the wrapper must pass and writes the tool's native report format. The header of each suite says what its doubles simulate. The doubles prove how wrappers read results, not that the real tools still produce them. Check the latter with `make eval-gates`.
 
-`test-gate-inventory.sh` fails on a template that is neither a wrapper with a suite in `make check` nor a listed asset (documentation, a Dockerfile, a lint or scanner configuration). When you add a template, add its suite to `make check` and list it there.
+`test-gate-inventory.sh` fails on a template that is neither a wrapper with a suite in `make check` nor a listed asset (documentation, a pinned checksums file, a lint or scanner configuration). When you add a template, add its suite to `make check` and list it there.
 
 Prerequisites are `make`, Git, Go, Node.js, `jq` and [uv](https://docs.astral.sh/uv/) 0.11.32. The Python suites install the locked pytest, pytest-cov and coverage from `scripts/gate-tests/uv.lock` into their temporary directory. They need network access on the first run and the uv cache after that. CI installs uv with the pinned `astral-sh/setup-uv` step in `.github/workflows/check.yml`. Locally, install the same version, for example with `uv self update 0.11.32`. After changing `scripts/gate-tests/pyproject.toml`, run `uv lock --project scripts/gate-tests`.
 

@@ -85,13 +85,11 @@ Pin uv itself in two places, the same version:
 required-version = "==0.11.32"   # an example: pin the version `uv --version` prints
 ```
 
-and the same `version:` on `astral-sh/setup-uv` in every CI job. gitleaks is not a Python package: it runs as a container pinned by digest (`templates/gitleaks.Dockerfile` → `tools/gitleaks/Dockerfile`). To read the current digest without Docker:
+and the same `version:` on `astral-sh/setup-uv` in every CI job. gitleaks is not a Python package: `scripts/secrets.sh` downloads the release pinned in `tools/gitleaks/checksums.txt` (from `templates/gitleaks-checksums.txt`), checks its SHA-256 and keeps the binary in the user cache folder. It needs no Docker. The file is the release's own `gitleaks_X.Y.Z_checksums.txt`. To move to a newer release, read the [gitleaks releases](https://github.com/gitleaks/gitleaks/releases) for the current version and replace the file:
 
 ```sh
-tok=$(curl -fsS "https://ghcr.io/token?scope=repository:gitleaks/gitleaks:pull" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
-curl -fsSI -H "Authorization: Bearer $tok" \
-  -H 'Accept: application/vnd.oci.image.index.v1+json' \
-  https://ghcr.io/v2/gitleaks/gitleaks/manifests/v8.30.1 | grep -i docker-content-digest
+curl -fsSL -o tools/gitleaks/checksums.txt \
+  https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_checksums.txt
 ```
 
 ## Makefile targets
@@ -131,21 +129,11 @@ audit: ## pip-audit over the locked dependencies, hashes required
 	uv export --locked --format requirements-txt --no-emit-project --quiet > "$$req" && \
 	uv run --locked pip-audit --strict --require-hashes --disable-pip --progress-spinner off -r "$$req"
 
-# gitleaks as a container pinned by digest. Run from the repository root on
-# `.`, so the worktree allowlist sees relative paths. Needs Docker: without it
-# the target fails, which is the point (a missing tool is not a pass).
-GITLEAKS_IMAGE := $(shell sed -n 's/^FROM //p' tools/gitleaks/Dockerfile)
-# In a linked git worktree, .git is a file that points at the main checkout's
-# .git directory, outside this folder: mount that directory at its own path
-# too, or the history scan cannot read the repository. In an ordinary checkout
-# it is ./.git and the extra mount changes nothing.
-GIT_COMMON = $(shell git rev-parse --path-format=absolute --git-common-dir 2> /dev/null)
-GITLEAKS = docker run --rm --user "$$(id -u):$$(id -g)" -v "$$PWD:/repo:ro" -v "$(GIT_COMMON):$(GIT_COMMON):ro" -w /repo $(GITLEAKS_IMAGE)
-secrets: ## gitleaks over git history and the working tree (needs Docker)
-	@[ -n "$(GITLEAKS_IMAGE)" ] || { echo "secrets: no FROM line in tools/gitleaks/Dockerfile" >&2; exit 1; }
-	@[ -d "$(GIT_COMMON)" ] || { echo "secrets: not a git repository, or git is older than 2.31" >&2; exit 1; }
-	$(GITLEAKS) git --redact -v .
-	$(GITLEAKS) dir --redact -v --config scripts/gitleaks-worktree.toml .
+# gitleaks, the release pinned in tools/gitleaks/checksums.txt, downloaded and
+# checksum-verified by scripts/secrets.sh. No Docker. Run from the repository
+# root, so the worktree allowlist sees relative paths.
+secrets: ## gitleaks over git history and the working tree
+	@sh scripts/secrets.sh
 
 # Every spec rule needs a test whose own name carries its ID. The listing goes
 # to a temporary file, and its status is checked before the names are read.

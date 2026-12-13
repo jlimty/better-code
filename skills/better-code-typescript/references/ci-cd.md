@@ -73,8 +73,8 @@ Every gate job has the same setup; only the script changes. Jobs that need a dat
         with:
           fetch-depth: 0            # the whole history, which gitleaks scans
           persist-credentials: false
-      # gitleaks runs as the image pinned by digest in tools/gitleaks/Dockerfile:
-      # no release download, and the digest is the checksum. No npm ci needed.
+      # scripts/secrets.sh downloads the gitleaks release pinned in
+      # tools/gitleaks/checksums.txt and checks its SHA-256. No Docker, no npm ci.
       - run: npm run secrets
 ```
 
@@ -170,9 +170,6 @@ updates:
       # Remove this once typescript-eslint supports 7; see docs/adr.
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
-  - package-ecosystem: docker
-    directory: /tools/gitleaks     # the pinned gitleaks digest
-    schedule: { interval: weekly }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }

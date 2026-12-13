@@ -46,7 +46,7 @@ The rules live in `AGENTS.md`, which most agents read directly. A new repository
 | **High-risk changes** | Agents flag these for the human to read line by line before commit: money or numeric arithmetic (overflow, rounding), time and time zones, concurrency, SQL and transactions, auth and input validation, CI gates and deploy settings, new dependencies, any departure from the spec. |
 | **AI review log** | Every AI mistake found goes in `docs/ai-review-log.md`: what went wrong, what caught it, the fix, and a guardrail decision. Prefer the strongest guardrail that fits: a lint rule, then a test, then an AGENTS.md rule, or "none" with a reason. |
 | **Handoff** | Every change ends with a final message (and a pull request description, when there is one) that has two labelled parts, even when one is empty. `High-risk:` each high-risk part of the change as a file with a line range, or a named function, constraint or migration, so the reviewer can open it without searching; `none` when the change touched nothing on the list. `Review log:` what was added to `docs/ai-review-log.md` (the mistake and the guardrail decision), or "no mistake of mine to log". |
-| **Decisions** | `README.md` is the primary documentation, updated in the same change. A decision whose reasoning must survive goes in `docs/adr/NNNN-title.md` (context, decision, consequences). |
+| **Decisions** | `README.md` is the primary documentation, updated in the same change. A decision whose reasoning must survive goes in `docs/adr/NNNN-title.md` (context, decision, consequences). A record can change: when a decision is revisited, amend its record or add one that supersedes it, in the same change. |
 <!-- /shared:agents-md-sections -->
 
 | Section | What it must say |
@@ -58,7 +58,7 @@ The rules live in `AGENTS.md`, which most agents read directly. A new repository
 
 On top of `ruff format --check`, `ruff check`, `mypy --strict` and pytest with a coverage floor:
 
-- **`secrets`**: gitleaks over git history *and* the working tree, so a secret is caught before it is committed. It runs the official gitleaks container image, pinned by digest in `tools/gitleaks/Dockerfile`. **The check command needs Docker locally**; CI runners have it. Without Docker the gate fails; it never skips.
+- **`secrets`**: gitleaks over git history *and* the working tree, so a secret is caught before it is committed. It runs the gitleaks release pinned in `tools/gitleaks/checksums.txt`, through `scripts/secrets.sh`, which downloads the binary once, checks its SHA-256 against that file and keeps it in the user cache folder. **It needs no Docker and nothing installed.** A download that does not match its checksum fails. If the release cannot be fetched, the script uses a `gitleaks` already on PATH and says so; with neither, it prints `secrets: not run` and does not fail locally, and fails in CI.
 <!-- shared:secrets-fixtures -->
 <!-- generated from shared/blocks/secrets-fixtures.md: edit it there, then run scripts/sync-shared.sh -->
 - **Test values for secret settings** must not look like real secrets. gitleaks flags a key-like name (`API_KEY`, `token`, `secret`) set to a long random-looking literal, such as 16 mixed hex digits, in tests as well, so `secrets` fails in CI even where you could not run it. Use a low-entropy value such as `"kkkkkkkkkkkkkkkk"`, and do not allowlist test files: a real key pasted into a test must still fail.
@@ -82,8 +82,8 @@ Details, commands and tool pinning: [references/python.md](references/python.md)
 - Job ids are the required check names: keep them stable and do not add `name:` to those jobs.
 - **Deploy only after every required check passes on `main`.**
 <!-- /shared:ci-rules -->
-- Tools are pinned and checksum-verified through the package manager: ruff, mypy, pytest, pip-audit and mutmut are dev dependencies in `uv.lock` (sha256 per file), installed with `uv sync --locked`. uv itself is pinned (`required-version` in `pyproject.toml`, `version:` on `astral-sh/setup-uv`). gitleaks is pinned by image digest. No release downloads.
-- Dependabot covers `uv`, `github-actions`, and `docker` for `/tools/gitleaks` (plus any Dockerfile or compose file of your own).
+- Tools are pinned and checksum-verified through the package manager: ruff, mypy, pytest, pip-audit and mutmut are dev dependencies in `uv.lock` (sha256 per file), installed with `uv sync --locked`. uv itself is pinned (`required-version` in `pyproject.toml`, `version:` on `astral-sh/setup-uv`). gitleaks is pinned by release and SHA-256 in `tools/gitleaks/checksums.txt`, the one release download, and the script verifies it.
+- Dependabot covers `uv` and `github-actions` (plus `docker` for any Dockerfile or compose file of your own). Dependabot does not update `tools/gitleaks/checksums.txt`: replace it with the new release's checksums file by hand (gitleaks now gets security patches only).
 - Optional, by situation: SonarQube/SonarCloud when an organisation and token exist; Semgrep, report-only, for security patterns and custom rules from AGENTS.md (no account needed); Trivy with an SBOM, report-only, when licences or a supply-chain inventory matter (pip-audit stays the blocking vulnerability gate); browser tests, report-only until stable, when there is a UI.
 
 Snippets for the jobs, the report-only mutation job and deploy gating: [references/ci-cd.md](references/ci-cd.md).
@@ -98,7 +98,8 @@ Snippets for the jobs, the report-only mutation job and deploy gating: [referenc
 | `scripts/rule-coverage.sh` | `templates/rule-coverage.sh` |
 | `scripts/rule_names.py` | `templates/rule_names.py` |
 | `scripts/gitleaks-worktree.toml` | `templates/gitleaks-worktree.toml` (keep its allowlist in step with `.gitignore`) |
-| `tools/gitleaks/Dockerfile` | `templates/gitleaks.Dockerfile` |
+| `scripts/secrets.sh` | `templates/secrets.sh` |
+| `tools/gitleaks/checksums.txt` | `templates/gitleaks-checksums.txt` |
 
 ## Verify before reporting done
 
@@ -106,7 +107,7 @@ Run `make check` and show each new gate failing once, then restore:
 
 | Gate | Deliberate violation |
 |---|---|
-| `secrets` | a fake token in a common token format in an untracked file such as `.env.example` (delete it afterwards); and `make secrets` with Docker stopped or absent must fail, not pass |
+| `secrets` | a fake token in a common token format in an untracked file such as `.env.example` (delete it afterwards); then change one digit of this platform's line in `tools/gitleaks/checksums.txt` and run it with an empty cache (`GITLEAKS_CACHE=$(mktemp -d)`): it must fail on the checksum, not fall back (restore the file afterwards) |
 | `rules` | add a rule to `docs/spec.md` with no test; then a test whose name carries a number the spec lacks under a prefix it uses (`BOOK-99` when the spec has `BOOK-1`; an unknown prefix is not checked); then break the listing (a test file that does not collect); then mark a rule's only test `@pytest.mark.skip`; then deselect it through the suite's own selection (`-k "not book1"` in `PYTEST_SELECT` or addopts): each must fail `rules`. A rule ID only in a class or file name around the test must fail too |
 | `audit` | a scratch requirements file holding `jinja2==3.1.2`, audited with `uv run pip-audit --strict --no-deps --disable-pip --progress-spinner off -r <file>` (the gate's command without `--require-hashes`, which a bare pin fails for the wrong reason): it must report the advisory. Then make `uv.lock` stale (add a dependency to `pyproject.toml` without locking): `make audit` must fail |
 | coverage gate | raise `fail_under` above the current total; then raise a critical module's `min` above its current figure; then, where a critical entry is a package glob, set its `min` to 100 and add a file holding one untested function to that package: each must fail `make test` |
@@ -115,7 +116,7 @@ Run `make check` and show each new gate failing once, then restore:
 | `check` runs every gate | the lint violation above: `check` fails, names `lint`, and its output still shows `audit` and the gates after it running |
 | report-only job | reason through it: a failing step still ends the job as success |
 
-If Docker is not available where you work, say so and show the `secrets` gate in CI instead. Do not remove the gate from `check`.
+If `secrets` prints `not run` (no network and no gitleaks installed), list it as `not run` and show it in CI. Do not remove the gate from `check`.
 
 <!-- shared:verify-report -->
 <!-- generated from shared/blocks/verify-report.md: edit it there, then run scripts/sync-shared.sh -->
@@ -123,7 +124,8 @@ Report what you ran and what each printed. Then give a `Gates:` list with one li
 
 - `proven`: you showed it failing on a deliberate violation, and say which;
 - `passes, not proven`: it ran clean but you never showed it failing;
-- `not run`: it could not run here, and say why.
+- `not run`: it could not run here, and say why;
+- `not available`: an existing repository's versions cannot run it, so it was left out; say what would make it available and what goes unchecked.
 
 Leave no gate off the list, so the reviewer can see exactly what still needs checking.
 <!-- /shared:verify-report -->

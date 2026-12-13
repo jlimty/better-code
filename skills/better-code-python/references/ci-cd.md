@@ -44,8 +44,8 @@ Every gate job has the same setup; only the `make` target changes. Jobs that nee
         with:
           fetch-depth: 0            # the whole history, which gitleaks scans
           persist-credentials: false
-      # gitleaks runs as the image pinned by digest in tools/gitleaks/Dockerfile:
-      # no release download, and the digest is the checksum.
+      # scripts/secrets.sh downloads the gitleaks release pinned in
+      # tools/gitleaks/checksums.txt and checks its SHA-256. No Docker.
       - run: make secrets
 ```
 
@@ -133,9 +133,6 @@ version: 2
 updates:
   - package-ecosystem: uv
     directory: /
-    schedule: { interval: weekly }
-  - package-ecosystem: docker
-    directory: /tools/gitleaks     # the pinned gitleaks digest
     schedule: { interval: weekly }
   - package-ecosystem: github-actions
     directory: /

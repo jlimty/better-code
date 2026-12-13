@@ -13,7 +13,7 @@ Set the repository up the way you normally would: npm and `package-lock.json`, `
 
 Two choices are made for you, because the alternatives remove a gate:
 
-- **TypeScript 6.0, not 7.** typescript-eslint supports TypeScript `<6.1` only, and only from 8.58.0 (8.57 and older stop at `<6.0`), and its type-aware rules are the error-handling gate below. Pin `typescript` exactly to 6.0.x and `typescript-eslint` to 8.58.0 or later, record the choice in an ADR, and move to 7 when typescript-eslint supports it.
+- **TypeScript 6.0, not 7.** typescript-eslint supports TypeScript `<6.1` only, and only from 8.58.0 (8.57 and older stop at `<6.0`), and its type-aware rules are the error-handling gate below. Pin `typescript` exactly to 6.0.x and `typescript-eslint` to 8.58.0 or later, record the choice in an ADR, and move to 7 when typescript-eslint supports it. An existing repository on another version keeps it ([references/adoption.md](references/adoption.md#typescript-specifics)).
 - **ESLint with typescript-eslint for lint.** Biome has no type-aware rules for these cases: on the same error-handling probe it flagged 2 of 10 shapes, typescript-eslint plus this skill's rules flag all 10. Use any formatter you like.
 
 <!-- shared:scope -->
@@ -51,7 +51,7 @@ The rules live in `AGENTS.md`, which most agents read directly. A new repository
 | **High-risk changes** | Agents flag these for the human to read line by line before commit: money or numeric arithmetic (overflow, rounding), time and time zones, concurrency, SQL and transactions, auth and input validation, CI gates and deploy settings, new dependencies, any departure from the spec. |
 | **AI review log** | Every AI mistake found goes in `docs/ai-review-log.md`: what went wrong, what caught it, the fix, and a guardrail decision. Prefer the strongest guardrail that fits: a lint rule, then a test, then an AGENTS.md rule, or "none" with a reason. |
 | **Handoff** | Every change ends with a final message (and a pull request description, when there is one) that has two labelled parts, even when one is empty. `High-risk:` each high-risk part of the change as a file with a line range, or a named function, constraint or migration, so the reviewer can open it without searching; `none` when the change touched nothing on the list. `Review log:` what was added to `docs/ai-review-log.md` (the mistake and the guardrail decision), or "no mistake of mine to log". |
-| **Decisions** | `README.md` is the primary documentation, updated in the same change. A decision whose reasoning must survive goes in `docs/adr/NNNN-title.md` (context, decision, consequences). |
+| **Decisions** | `README.md` is the primary documentation, updated in the same change. A decision whose reasoning must survive goes in `docs/adr/NNNN-title.md` (context, decision, consequences). A record can change: when a decision is revisited, amend its record or add one that supersedes it, in the same change. |
 <!-- /shared:agents-md-sections -->
 
 | Section | What it must say |
@@ -66,7 +66,7 @@ In TypeScript test names the rule ID goes in the test title: `it("BOOK-3: reject
 On top of your formatter check, `tsc --noEmit` with `strict`, and Vitest with a coverage floor:
 
 - **`lint`**: ESLint with typescript-eslint `strictTypeChecked`, `eslint-plugin-sonarjs` `recommended` and the error-handling and coverage-ignore rules in `templates/eslint.config.mjs`. Copy the template; add to it, never remove from it.
-- **`secrets`**: gitleaks over git history *and* the working tree, so a secret is caught before it is committed. It runs the official gitleaks container image, pinned by digest in `tools/gitleaks/Dockerfile`, through `scripts/secrets.sh`. **The check command needs Docker locally**; CI runners have it. Without Docker the gate fails; it never skips.
+- **`secrets`**: gitleaks over git history *and* the working tree, so a secret is caught before it is committed. It runs the gitleaks release pinned in `tools/gitleaks/checksums.txt`, through `scripts/secrets.sh`, which downloads the binary once, checks its SHA-256 against that file and keeps it in the user cache folder. **It needs no Docker and nothing installed.** A download that does not match its checksum fails. If the release cannot be fetched, the script uses a `gitleaks` already on PATH and says so; with neither, it prints `secrets: not run` and does not fail locally, and fails in CI.
 <!-- shared:secrets-fixtures -->
 <!-- generated from shared/blocks/secrets-fixtures.md: edit it there, then run scripts/sync-shared.sh -->
 - **Test values for secret settings** must not look like real secrets. gitleaks flags a key-like name (`API_KEY`, `token`, `secret`) set to a long random-looking literal, such as 16 mixed hex digits, in tests as well, so `secrets` fails in CI even where you could not run it. Use a low-entropy value such as `"kkkkkkkkkkkkkkkk"`, and do not allowlist test files: a real key pasted into a test must still fail.
@@ -88,8 +88,8 @@ Scripts, configs and tool pinning: [references/typescript.md](references/typescr
 - Job ids are the required check names: keep them stable and do not add `name:` to those jobs.
 - **Deploy only after every required check passes on `main`.**
 <!-- /shared:ci-rules -->
-- Tools are pinned and checksum-verified through the package manager: TypeScript, ESLint, typescript-eslint, eslint-plugin-sonarjs, Vitest and Stryker are exact-version dev dependencies in `package-lock.json` (sha512 `integrity` per package), installed with `npm ci`. Node is pinned in `.nvmrc` and CI reads it (`node-version-file`). `.npmrc` sets `ignore-scripts=true`. gitleaks is pinned by image digest. No release downloads.
-- Dependabot covers `npm` (with TypeScript majors ignored until typescript-eslint supports them), `github-actions`, and `docker` for `/tools/gitleaks` (plus any Dockerfile or compose file of your own).
+- Tools are pinned and checksum-verified through the package manager: TypeScript, ESLint, typescript-eslint, eslint-plugin-sonarjs, Vitest and Stryker are exact-version dev dependencies in `package-lock.json` (sha512 `integrity` per package), installed with `npm ci`. Node is pinned in `.nvmrc` and CI reads it (`node-version-file`). `.npmrc` sets `ignore-scripts=true`. gitleaks is pinned by release and SHA-256 in `tools/gitleaks/checksums.txt`, the one release download, and the script verifies it.
+- Dependabot covers `npm` (with TypeScript majors ignored until typescript-eslint supports them) and `github-actions` (plus `docker` for any Dockerfile or compose file of your own). Dependabot does not update `tools/gitleaks/checksums.txt`: replace it with the new release's checksums file by hand (gitleaks now gets security patches only).
 - Optional, by situation: SonarQube/SonarCloud when an organisation and token exist; Semgrep, report-only, for security patterns and custom rules from AGENTS.md (no account needed); Trivy with an SBOM, report-only, when licences or a supply-chain inventory matter (`npm audit` stays the blocking vulnerability gate); browser tests, report-only until stable, when there is a UI.
 
 Snippets for the jobs, the report-only mutation job and deploy gating: [references/ci-cd.md](references/ci-cd.md).
@@ -108,7 +108,7 @@ Snippets for the jobs, the report-only mutation job and deploy gating: [referenc
 | `scripts/rule-coverage.sh` | `templates/rule-coverage.sh` |
 | `scripts/rules.sh` | `templates/rules.sh` |
 | `scripts/gitleaks-worktree.toml` | `templates/gitleaks-worktree.toml` (keep its allowlist in step with `.gitignore`) |
-| `tools/gitleaks/Dockerfile` | `templates/gitleaks.Dockerfile` |
+| `tools/gitleaks/checksums.txt` | `templates/gitleaks-checksums.txt` |
 
 ## Verify before reporting done
 
@@ -116,7 +116,7 @@ Run `npm run check` and show each new gate failing once, then restore:
 
 | Gate | Deliberate violation |
 |---|---|
-| `secrets` | a fake token in a common token format in an untracked file such as `.env.example` (delete it afterwards); and `npm run secrets` with Docker stopped or absent must fail, not pass |
+| `secrets` | a fake token in a common token format in an untracked file such as `.env.example` (delete it afterwards); then change one digit of this platform's line in `tools/gitleaks/checksums.txt` and run it with an empty cache (`GITLEAKS_CACHE=$(mktemp -d)`): it must fail on the checksum, not fall back (restore the file afterwards) |
 | `rules` | add a rule to `docs/spec.md` with no test; then a test whose name carries a number the spec lacks under a prefix it uses (`BOOK-99` when the spec has `BOOK-1`; an unknown prefix is not checked); then break the listing (a test file that does not compile); then make a rule's only test `it.skip` or `it.todo`: each must fail `npm run rules`. A rule ID only in a `describe` title around the test must fail too |
 | `audit` | `npm audit` in a scratch folder whose `package.json` holds `"lodash": "4.17.20"` (`npm install --package-lock-only --ignore-scripts` first) |
 | coverage gate | raise a critical module's `min` above its current figure |
@@ -124,7 +124,7 @@ Run `npm run check` and show each new gate failing once, then restore:
 | `test:race` | remove the lock or constraint the concurrency tests protect; `npm run test:race` must fail. Where the store is a database, run it once with the database unreachable too: it must fail, not pass on a stand-in |
 | report-only job | reason through it: a failing step still ends the job as success |
 
-If Docker or the database is not available where you work, say so and show those gates in CI instead. Do not remove them from `check`.
+If the database is not available where you work, say so and show `test:race` in CI instead. If `secrets` prints `not run` (no network and no gitleaks installed), list it as `not run` and show it in CI. Do not remove either from `check`.
 
 <!-- shared:verify-report -->
 <!-- generated from shared/blocks/verify-report.md: edit it there, then run scripts/sync-shared.sh -->
@@ -132,7 +132,8 @@ Report what you ran and what each printed. Then give a `Gates:` list with one li
 
 - `proven`: you showed it failing on a deliberate violation, and say which;
 - `passes, not proven`: it ran clean but you never showed it failing;
-- `not run`: it could not run here, and say why.
+- `not run`: it could not run here, and say why;
+- `not available`: an existing repository's versions cannot run it, so it was left out; say what would make it available and what goes unchecked.
 
 Leave no gate off the list, so the reviewer can see exactly what still needs checking.
 <!-- /shared:verify-report -->

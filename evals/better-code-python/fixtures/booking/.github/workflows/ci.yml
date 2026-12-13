@@ -104,8 +104,8 @@ jobs:
         with:
           fetch-depth: 0 # the whole history, which gitleaks scans
           persist-credentials: false
-      # gitleaks runs as the image pinned by digest in tools/gitleaks/Dockerfile:
-      # no release download, and the digest is the checksum.
+      # scripts/secrets.sh downloads the gitleaks release pinned in
+      # tools/gitleaks/checksums.txt and checks its SHA-256. No Docker.
       - run: make secrets
 
   rules:

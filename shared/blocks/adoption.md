@@ -10,10 +10,23 @@ The contract is the same as in a new repository. What changes is where each gate
 
 ### Keep what is there
 
-- **One of each.** The existing check command stays the entry point and gains the gates. An existing spec or requirements document gains the rule IDs, and the `rules` gate reads that file. Decision records go where the repository already keeps them, in its format.
+- **One of each.** The existing check command stays the entry point and gains the gates. Where a command with that name already does something else (it validates data, say, or needs output that is not committed), leave it as it is: give the gates another name, such as `gates`, use that name in CI, and name it in AGENTS.md as the command to run before saying a change is done. An existing spec or requirements document gains the rule IDs, and the `rules` gate reads that file. Decision records go where the repository already keeps them, in its format.
 - **CI stays in the system the repository uses.** Apply the same rules there (one job per gate, required against report-only, deploy after every required check); do not add a GitHub Actions workflow beside another CI system. Keep the id of every existing job: a branch ruleset may require it by name, and a renamed job drops out of the required checks without any error.
 - **Instruction files keep their content.** Add the sections they lack. Where an existing rule contradicts one of these, the existing rule stays and you report the conflict.
 - **Stricter stays.** Where the repository already does what a contract item asks in another way that is as strict, keep its way. Where its version is weaker (an unpinned tool, one coverage figure with no critical bar), bring it up to the contract and say what changed.
+- **The toolchain stays.** The package manager and the language, runtime and framework versions are the project's. Where this skill names one (a package manager, a pinned language version), that is its choice for a new repository, not a requirement here: use the project's and adapt the commands. A gate the project's versions cannot run is left out. List it under `Gates:` as `not available`, with what would make it available and what goes unchecked without it.
+- **Stay inside the repository.** Do not use a database server, a container runtime or any other service on the machine unless the user has said you may. A gate that needs one is built to run in CI and listed as `not run` here.
+
+### Decisions that are the user's
+
+Some changes are not yours to make silently:
+
+- a language, runtime, framework or package manager version, beyond a patch release that fixes an advisory;
+- reversing something the repository does on purpose (a path it ignores, a rule its instruction files state);
+- which document is the spec, where there are several, or where the one in use is not committed;
+- accepting an advisory instead of fixing it.
+
+When the user is there to answer, ask before each one. Whether you ask or decide, the default is the project's own choice: recommend keeping its version and what it does on purpose, and give the change as the alternative, with what it costs and what goes unchecked without it. A gate this skill would like is not a reason to recommend a different version. When they have told you not to ask, or nobody is there, decide, make the change, list it under `High-risk:` and write a decision record for it. The record says what you chose and why, that you chose it during adoption without the user being asked, and when to look at it again. A small mechanical change (a lint fix of a few lines, a renamed test) needs the `High-risk:` entry only.
 
 ### Where each gate starts
 
@@ -45,5 +58,6 @@ After the `Gates:` list, add an `Adoption:` list:
 - what failed before you started;
 - for each gate, what it found and where it starts (the coverage figures set against the default bars, the number of findings accepted or left);
 - every change to existing code;
+- each decision you made for the user, with its decision record;
 - what the user must do: secrets to rotate, rules to confirm, the branch ruleset to set;
 - the parts of the code that have no rules yet.
