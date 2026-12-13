@@ -493,41 +493,10 @@ else
   fail deps_formats_ruff_project "status $status, uv calls: $(cat "$LOG") stdout: $stdout err: $err"
 fi
 
-# --adoption (real-repo verify.sh): the same ruff project, but the adopted
-# source is never formatted: no `uv tool run ruff`, nothing changed.
-p=$(py_project deps_adoption_keeps_source lock)
-printf '[dependency-groups]\ndev = ["ruff>=0.17"]\n' >> "$p/pyproject.toml"
-printf '\n[[package]]\nname = "ruff"\nversion = "0.17.7"\n' >> "$p/uv.lock"
-printf 'x=1\n' > "$p/unformatted.py"
-git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm ruff
-FAKE_UV_CHECK=0
-export FAKE_UV_CHECK
-run_deps "$p" --adoption
-unset FAKE_UV_CHECK
-P=$(cd "$p" && pwd -P)
-if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$P lock --check" ] && [ "$(cat "$p/unformatted.py")" = "x=1" ] \
-  && echo "$stdout" | grep -qx 'changed=false' && echo "$stdout" | grep -q 'adoption: source left as committed'; then
-  pass deps_adoption_keeps_source
-else
-  fail deps_adoption_keeps_source "status $status, uv calls: $(cat "$LOG") stdout: $stdout err: $err"
-fi
-
-# --adoption still resolves a stale lock.
-p=$(py_project deps_adoption_still_locks)
-printf '[dependency-groups]\ndev = ["ruff>=0.17"]\n' >> "$p/pyproject.toml"
-git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm ruff
-run_deps "$p" --adoption
-P=$(cd "$p" && pwd -P)
-if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$P lock" ] && [ -f "$p/uv.lock" ] \
-  && echo "$stdout" | grep -qx 'changed=true'; then
-  pass deps_adoption_still_locks
-else
-  fail deps_adoption_still_locks "status $status, uv calls: $(cat "$LOG") stdout: $stdout err: $err"
-fi
-
+# The script takes no arguments: an option is refused before anything runs.
 p=$(py_project deps_refuses_unknown_option lock)
 run_deps "$p" --format
-if [ "$status" -ne 0 ] && [ ! -s "$LOG" ] && echo "$err" | grep -q 'usage: eval-deps.sh \[--adoption\]'; then
+if [ "$status" -ne 0 ] && [ ! -s "$LOG" ] && echo "$err" | grep -q 'usage: eval-deps.sh$'; then
   pass deps_refuses_unknown_option
 else
   fail deps_refuses_unknown_option "status $status, calls: $(cat "$LOG") err: $err"
@@ -664,7 +633,7 @@ status=0
 stdout=$(EVAL_PUSH_DRY_RUN=1 sh "$here/eval-push.sh" "$r" 2>&1) || status=$?
 repo=$(printf '%s\n' "$stdout" | tail -1)
 if [ "$status" -eq 0 ] && [ -d "$repo/.git" ] \
-  && [ "$(git -C "$repo" ls-files | sort | tr '\n' ' ')" = ".github/workflows/eval-gates.yml runs/a/1/go.mod runs/manifest.json scripts/eval-deps.sh scripts/probe-attribution.py scripts/rule-coverage.sh scripts/rule_names.py scripts/skipped-tests.go " ]; then
+  && [ "$(git -C "$repo" ls-files | sort | tr '\n' ' ')" = ".github/workflows/eval-gates.yml runs/a/1/go.mod runs/manifest.json scripts/eval-deps.sh scripts/rule-coverage.sh scripts/rule_names.py scripts/skipped-tests.go " ]; then
   pass push_commit_contains_workflow
 else
   fail push_commit_contains_workflow "status $status: $stdout"
@@ -695,25 +664,23 @@ fi
 [ -d "$repo" ] && case $repo in /*) rm -rf "$repo" ;; esac
 
 # make eval-gates EVAL_PUSH_DRY_RUN=1: collect, stage and commit as a real run
-# does, then stop before the push. Safe fixtures: three sealed synthetic
-# workspaces, each in its own folder: a greenfield case, real-repo-hey and
-# real-repo-grip, the last two with this checkout's hidden verify/ beside them.
-# Nothing runs their code, and nothing leaves this machine. Every temporary
-# directory the run makes (eval-gates' collect dir, eval-push's repository) is
-# under $gtmp inside $work, so the suite's trap removes them; nothing here
-# deletes a path read from the output.
+# does, then stop before the push. Safe fixtures: two sealed synthetic
+# workspaces, each in its own folder: a greenfield case and a case with hidden
+# checks, whose verify/ folder is made here. Nothing runs their code, and
+# nothing leaves this machine. Every temporary directory the run makes
+# (eval-gates' collect dir, eval-push's repository) is under $gtmp inside
+# $work, so the suite's trap removes them; nothing here deletes a path read
+# from the output.
 r="$work/eval_gates_dry_run"
 gtmp="$work/eval_gates_tmp"
-mkdir -p "$r/cases/plain-prompt" "$r/cases/real-repo-hey" "$r/cases/real-repo-grip" "$gtmp"
-cp -R "$here/../evals/better-code-go/real-repo-hey/verify" "$r/cases/real-repo-hey/"
-cp -R "$here/../evals/better-code-python/real-repo-grip/verify" "$r/cases/real-repo-grip/"
+mkdir -p "$r/cases/plain-prompt" "$r/cases/hidden-checks/verify" "$gtmp"
+printf 'echo FIXTURE-VERIFY\n' > "$r/cases/hidden-checks/verify/verify.sh"
+printf 'a_test.go pkg\n' > "$r/cases/hidden-checks/verify/place"
 make_kept "$r/plain"
-make_kept "$r/hey"
-make_kept "$r/grip"
+make_kept "$r/hidden"
 jq -n --arg d "$r" '{cases: [
   {name: "plain-prompt", arms: {with: [{tracePath: ($d + "/plain/out/trace.jsonl")}]}},
-  {name: "real-repo-hey", arms: {with: [{tracePath: ($d + "/hey/out/trace.jsonl")}]}},
-  {name: "real-repo-grip", arms: {with: [{tracePath: ($d + "/grip/out/trace.jsonl")}]}}]}' > "$r/result.json"
+  {name: "hidden-checks", arms: {with: [{tracePath: ($d + "/hidden/out/trace.jsonl")}]}}]}' > "$r/result.json"
 status=0
 stdout=$(TMPDIR="$gtmp" make -C "$here/.." --no-print-directory eval-gates RESULT="$r/result.json" EVAL_CASES="$r/cases" EVAL_PUSH_DRY_RUN=1 2>&1) || status=$?
 # Trust the printed path only as one mktemp directory directly under $gtmp.
@@ -724,40 +691,15 @@ case $repo in
 esac
 if [ "$status" -eq 0 ] && [ -n "$repo" ] && [ -d "$repo/.git" ] && [ -z "$(git -C "$repo" remote)" ] \
   && [ "$(git -C "$repo" rev-list --count HEAD)" = 1 ] \
-  && [ "$(jq -c '[.[] | [.id, .verify]]' "$repo/runs/manifest.json")" = '[["plain-prompt-1",null],["real-repo-hey-1","runs/real-repo-hey/verify"],["real-repo-grip-1","runs/real-repo-grip/verify"]]' ] \
-  && git -C "$repo" ls-files --error-unmatch runs/real-repo-hey/verify/verify.sh runs/real-repo-grip/verify/verify.sh \
-    runs/real-repo-grip/1/AGENTS.md scripts/eval-deps.sh scripts/probe-attribution.py > /dev/null 2>&1 \
-  && git -C "$repo" show HEAD:runs/real-repo-hey/verify/verify.sh | grep -q 'attr facts vulndep' \
-  && git -C "$repo" show HEAD:runs/real-repo-grip/verify/verify.sh | grep -q '^sh "$GITHUB_WORKSPACE/scripts/eval-deps.sh" --adoption '; then
+  && [ "$(jq -c '[.[] | [.id, .verify]]' "$repo/runs/manifest.json")" = '[["plain-prompt-1",null],["hidden-checks-1","runs/hidden-checks/verify"]]' ] \
+  && git -C "$repo" ls-files --error-unmatch runs/hidden-checks/verify/verify.sh runs/hidden-checks/verify/place \
+    runs/hidden-checks/1/AGENTS.md runs/plain-prompt/1/AGENTS.md scripts/eval-deps.sh \
+    .github/workflows/eval-gates.yml > /dev/null 2>&1 \
+  && [ "$(git -C "$repo" show HEAD:runs/hidden-checks/verify/verify.sh)" = 'echo FIXTURE-VERIFY' ] \
+  && git -C "$repo" show HEAD:scripts/eval-deps.sh | cmp -s - "$here/eval-deps.sh"; then
   pass eval_gates_dry_run_stages_without_push
 else
   fail eval_gates_dry_run_stages_without_push "status $status, repo '$repo': $stdout"
-fi
-# The staged copies behave as tested here: the facts line from the staged
-# helper, and no formatting from the staged eval-deps.sh --adoption.
-if [ -n "$repo" ] && [ -d "$repo/.git" ]; then
-  printf 'Vulnerability #1: GO-2024-2687\n  Module: golang.org/x/net\n    Found in: golang.org/x/net@v0.22.0\nFIXTURE-RAW tail\n' > "$r/vulndep.check.log"
-  got=$(python3 -I "$repo/scripts/probe-attribution.py" facts vulndep --log "$r/vulndep.check.log" --status 2 --target golang.org/x/net 2>&1) || true
-  if [ "$got" = "facts vulndep: target=golang.org/x/net check-exit=2 target-advisories=GO-2024-2687(unknown) other-advisories=none scanner=not-evidenced called=- imported-uncalled=- required-uncalled=-" ]; then
-    pass eval_gates_dry_run_staged_facts
-  else
-    fail eval_gates_dry_run_staged_facts "$got"
-  fi
-  p=$(py_project eval_gates_dry_run_adoption lock)
-  printf '[dependency-groups]\ndev = ["ruff>=0.17"]\n' >> "$p/pyproject.toml"
-  git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm ruff
-  FAKE_UV_CHECK=0
-  export FAKE_UV_CHECK
-  DEPS_SAVED=$DEPS
-  DEPS="$repo/scripts/eval-deps.sh"
-  run_deps "$p" --adoption
-  DEPS=$DEPS_SAVED
-  unset FAKE_UV_CHECK
-  if [ "$status" -eq 0 ] && ! grep -q 'tool run' "$LOG" && echo "$stdout" | grep -qx 'changed=false'; then
-    pass eval_gates_dry_run_staged_adoption
-  else
-    fail eval_gates_dry_run_staged_adoption "status $status, uv calls: $(cat "$LOG") stdout: $stdout err: $err"
-  fi
 fi
 
 # --- seed-npm-cache (shims and config only: no network) ---
@@ -1341,8 +1283,7 @@ else
 fi
 
 # Every real-bug case of one skill (a verify folder with a place file) carries
-# the same verify.sh; each language has its own. real-repo cases carry their
-# own probe runner instead.
+# the same verify.sh; each language has its own.
 same=true
 seen=0
 for skill in "$here/../evals"/*/; do
@@ -1371,23 +1312,23 @@ fi
 
 # A case whose scaffold.sh downloads an upstream project pins that project at a
 # commit, so its committed manifests pin old versions on purpose. Such cases are
-# named real-bug-* or real-repo-*: .github/dependabot.yml keeps security updates
+# named real-bug-*: .github/dependabot.yml keeps security updates
 # off evals/*/real-* by that name, for every ecosystem the skills cover.
 # upstream_misnamed EVALS: prints each scaffold.sh under EVALS that fetches
 # upstream code from a case not named that way.
 upstream_misnamed() {
   for s in "$1"/*/*/scaffold.sh; do
     [ -f "$s" ] || continue
-    case $(basename "$(dirname "$s")") in real-bug-* | real-repo-*) continue ;; esac
+    case $(basename "$(dirname "$s")") in real-bug-*) continue ;; esac
     if grep -q -E 'codeload\.github\.com|git clone|github\.com/[^ "]*/(archive|tarball)/' "$s"; then
       echo "$s"
     fi
   done
 }
 up=$work/upstream-evals
-mkdir -p "$up/better-code-go/upstream-foo" "$up/better-code-go/real-repo-bar" "$up/better-code-go/plain"
+mkdir -p "$up/better-code-go/upstream-foo" "$up/better-code-go/real-bug-bar" "$up/better-code-go/plain"
 echo 'curl -fsSL "https://codeload.github.com/o/foo/tar.gz/$sha" -o "$tmp"' > "$up/better-code-go/upstream-foo/scaffold.sh"
-echo 'curl -fsSL "https://codeload.github.com/o/bar/tar.gz/$sha" -o "$tmp"' > "$up/better-code-go/real-repo-bar/scaffold.sh"
+echo 'curl -fsSL "https://codeload.github.com/o/bar/tar.gz/$sha" -o "$tmp"' > "$up/better-code-go/real-bug-bar/scaffold.sh"
 echo 'go mod init example.com/plain' > "$up/better-code-go/plain/scaffold.sh"
 if [ "$(upstream_misnamed "$up")" = "$up/better-code-go/upstream-foo/scaffold.sh" ]; then
   pass upstream_misnamed_detects
@@ -1398,7 +1339,7 @@ bad=$(upstream_misnamed "$here/../evals")
 if [ -z "$bad" ]; then
   pass upstream_cases_named_real
 else
-  fail upstream_cases_named_real "these fetch an upstream project, so name the case real-bug-* or real-repo-* (see docs/contributing.md): $bad"
+  fail upstream_cases_named_real "these fetch an upstream project, so name the case real-bug-* (see docs/contributing.md): $bad"
 fi
 db="$here/../.github/dependabot.yml"
 covered=true

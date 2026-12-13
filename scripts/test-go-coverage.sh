@@ -367,7 +367,6 @@ files_profile coverage.out 'old.go 5 5' 'requester/probe_untested.go 0 121'
 run_base 'internal/x:30'
 expect new_file_untested 1 'FAIL: example.com/m/requester/probe_untested.go is new code and its coverage is 0 of 121 statements = 0.0%, below the 80% minimum for new code'
 expect_absent new_file_untested 'old.go'
-printf '%s\n' "$out" > "$work/untested.log"
 
 adopted new_file_at_minimum 'example.com/m/old.go 5 10'
 files_profile coverage.out 'old.go 5 5' 'new.go 8 2'
@@ -401,13 +400,6 @@ adopted both_reported 'example.com/m/old.go 5 10'
 files_profile coverage.out 'old.go 5 5' 'new.go 0 10'
 run_base 'internal/x:30' 50
 expect both_reported 1 'FAIL: example.com/m/new.go is new code' 'FAIL: total coverage is below 50%'
-
-# The untested probe's scoring (scripts/probe-attribution.py) credits the
-# new-code line to the planted file.
-status=0
-out=$(: > "$work/empty.log" && python3 -I "$root/scripts/probe-attribution.py" classify untested \
-  --base "$work/empty.log" --log "$work/untested.log" --status 1 --target requester/probe_untested.go 2>&1) || status=$?
-expect probe_attribution_credits_new_file 0 'intended coverage-shortfall'
 
 adopted write_baseline 'exempt example.com/m/gen.go generated' 'example.com/m/old.go 5 10'
 files_profile coverage.out 'old.go 8 2' 'new.go 9 1' 'gen.go 0 50'

@@ -37,7 +37,7 @@ jobs:
     needs: list
     name: gates (${{ matrix.id }})
     runs-on: ubuntu-latest
-    # A verify folder can run make check several times (real-repo probes).
+    # A verify folder runs a real project's whole test suite, some of it twice.
     timeout-minutes: ${{ matrix.verify && 45 || 20 }}
     strategy:
       fail-fast: false
