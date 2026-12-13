@@ -243,13 +243,7 @@ A change to agent behaviour also runs the one case that covers the behaviour at 
 | New-project instructions | The affected greenfield case |
 | A template or script with a test suite | None, if its suite proves the change |
 
-The bars are fixed before the runs start. Model, effort and judge are the same for every run that is compared.
-
-- **No regression:** one run, and every deterministic check passes. This is a screen. It catches a change that breaks a behaviour most of the time, and it will miss one that breaks it one time in five.
-- **After a failed run:** two more runs of the change and three of `main`. The change is blocked if it fails more often than `main`. If both fail equally, the failure is not the change's, and it is reported as a problem on `main`.
-- **A fix:** the check fails on `main` at least twice in three runs and passes three times in three after the change.
-
-Report every comparison as counts, such as "0 of 3 before, 3 of 3 after". With three runs a side, a difference of one run shows nothing either way. Say so and do not claim a fix or a regression from it.
+The bar is one run that passes every deterministic check, plus one run on a real repository for an adoption change. It is a screen: it will miss a change that breaks a behaviour one time in five, and real use finds that. There are no comparisons against `main`. [The contributing guide](../contributing.md#before-merging) has the rule.
 
 ## The published marks
 
