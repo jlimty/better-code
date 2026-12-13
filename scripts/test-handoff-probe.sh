@@ -107,6 +107,62 @@ mkadopted custom-spec docs/design/a.md
 probe --spec docs/design/a.md
 if [ "$status" -eq 0 ]; then pass custom-spec; else fail custom-spec "exit $status; $out; $err"; fi
 
+# A spec path written with ./ or .. is the same file. The spec is left alone
+# in the copy, or the rule would leave the spec with its test and the check
+# would pass.
+mkadopted spec-dot-path spec.md
+before=$(tree "$d")
+probe --spec ./spec.md
+if [ "$status" -eq 0 ] && printf '%s\n' "$out" | grep -q '^handoff-probe: 3 of 3 rules caught$'; then
+  pass spec-dot-path
+else
+  fail spec-dot-path "exit $status; $out; $err"
+fi
+probe --spec tests/../spec.md
+if [ "$status" -eq 0 ] && printf '%s\n' "$out" | grep -q '^handoff-probe: 3 of 3 rules caught$' \
+  && [ "$(tree "$d")" = "$before" ]; then
+  pass spec-dotdot-path
+else
+  fail spec-dotdot-path "exit $status; $out; $err"
+fi
+
+mkadopted spec-outside
+printf '# Spec\n\n- **BOOK-1** End after start.\n' > "$work/outside-spec.md"
+probe --spec ../outside-spec.md
+if [ "$status" -eq 2 ] && printf '%s' "$err" | grep -q 'outside'; then pass spec-outside; else fail spec-outside "exit $status; $out; $err"; fi
+
+# mkrules NAME N: an adopted repository with rules BOOK-1 to BOOK-N.
+mkrules() {
+  mkadopted "$1"
+  printf '# Spec\n\n' > "$d/docs/spec.md"
+  : > "$d/tests/names.txt"
+  i=1
+  while [ "$i" -le "$2" ]; do
+    printf -- '- **BOOK-%s** Rule %s.\n' "$i" "$i" >> "$d/docs/spec.md"
+    printf 'BOOK-%s rule\n' "$i" >> "$d/tests/names.txt"
+    i=$((i + 1))
+  done
+}
+# chose: the rules the last probe passed, on one line.
+chose() { printf '%s\n' "$out" | sed -n 's/^PASS  //p' | paste -sd' ' -; }
+
+# With more rules than probes: evenly spaced, the first and the last included.
+mkrules choice-7 7
+probe
+if [ "$status" -eq 0 ] && [ "$(chose)" = "BOOK-1 BOOK-4 BOOK-7" ]; then pass choice-7; else fail choice-7 "exit $status; $out; $err"; fi
+probe --count 2
+if [ "$status" -eq 0 ] && [ "$(chose)" = "BOOK-1 BOOK-7" ]; then pass choice-count-2; else fail choice-count-2 "exit $status; $out; $err"; fi
+probe --count 1
+if [ "$status" -eq 0 ] && [ "$(chose)" = "BOOK-1" ]; then pass choice-count-1; else fail choice-count-1 "exit $status; $out; $err"; fi
+probe --count 5
+if [ "$status" -eq 0 ] && [ "$(chose)" = "BOOK-1 BOOK-3 BOOK-4 BOOK-6 BOOK-7" ]; then pass choice-count-5; else fail choice-count-5 "exit $status; $out; $err"; fi
+
+mkrules choice-4 4
+probe
+if [ "$status" -eq 0 ] && [ "$(chose)" = "BOOK-1 BOOK-3 BOOK-4" ]; then pass choice-4; else fail choice-4 "exit $status; $out; $err"; fi
+probe --count 9
+if [ "$status" -eq 0 ] && [ "$(chose)" = "BOOK-1 BOOK-2 BOOK-3 BOOK-4" ]; then pass choice-more-than-rules; else fail choice-more-than-rules "exit $status; $out; $err"; fi
+
 mkadopted no-spec
 rm "$d/docs/spec.md"
 probe

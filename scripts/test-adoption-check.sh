@@ -625,6 +625,235 @@ want_exit 0
 want protect:fly.toml PASS
 end
 
+# A line in the expectations file that names nothing in the starting commit is
+# a typo. It is an error, not an n/a that weakens the case in silence.
+begin expect-typo-script
+mkrepo expect-typo-script
+echo 'keep-script chek' > "$work/expect"
+run --expect "$work/expect"
+want_exit 2
+case $err in *"keep-script chek"*) ;; *) bad="$bad stderr does not name the line: $err;" ;; esac
+end
+
+begin expect-typo-protect
+mkrepo expect-typo-protect
+echo 'protect fly.tml' > "$work/expect"
+run --expect "$work/expect"
+want_exit 2
+end
+
+begin expect-typo-version
+mkrepo expect-typo-version
+echo 'keep-version typscript' > "$work/expect"
+run --expect "$work/expect"
+want_exit 2
+end
+
+begin expect-typo-framework
+mkrepo expect-typo-framework
+echo 'framework fastfy' > "$work/expect"
+run --expect "$work/expect"
+want_exit 2
+end
+
+begin expect-extra-word
+mkrepo expect-extra-word
+echo 'adopted yes' > "$work/expect"
+run --expect "$work/expect"
+want_exit 2
+end
+
+# Spaces or a carriage return after a name are not part of the name.
+begin expect-trailing-space
+mkrepo expect-trailing-space
+printf 'protect fly.toml  \r\nkeep-script check\t\nno-review \n' > "$work/expect"
+run --expect "$work/expect"
+want_exit 0
+want protect:fly.toml PASS
+want keep-script:check PASS
+end
+
+# A second manifest at the start is a layout this version does not read. The
+# root manifest alone would hide a change in the other one.
+begin several-manifests
+mkrepo several-manifests
+mkdir -p "$d/packages/api"
+echo '{ "name": "api", "devDependencies": { "typescript": "7.0.2" } }' > "$d/packages/api/package.json"
+G add -A
+G commit -q -m workspace
+base=$(G rev-parse HEAD)
+echo '{ "name": "api", "devDependencies": { "typescript": "5.9.0" } }' > "$d/packages/api/package.json"
+run
+want_exit 0
+want package-manager n/a
+want toolchain-versions n/a
+want dependencies n/a
+want scripts n/a
+want_detail toolchain-versions "layout not supported"
+want_detail toolchain-versions "packages/api/package.json"
+end
+
+# An expectation about the manifest cannot be checked in such a layout.
+begin several-manifests-expect
+mkrepo several-manifests-expect
+mkdir -p "$d/packages/api"
+echo '{ "name": "api" }' > "$d/packages/api/package.json"
+G add -A
+G commit -q -m workspace
+base=$(G rev-parse HEAD)
+echo 'keep-script check' > "$work/expect"
+run --expect "$work/expect"
+want_exit 2
+end
+
+# A manifest inside an installed dependency is not the project's.
+begin manifest-in-node-modules
+mkrepo manifest-in-node-modules
+printf 'AGENTS.md\nnotes/\n*.log\n' > "$d/.gitignore"
+mkdir -p "$d/node_modules/x"
+echo '{ "name": "x" }' > "$d/node_modules/x/package.json"
+G add -A
+G commit -q -m vendored
+base=$(G rev-parse HEAD)
+run
+want package-manager PASS
+end
+
+# A record names a change by its package or by its file.
+begin nvmrc-recorded-by-file
+mkrepo nvmrc-recorded-by-file
+echo 20 > "$d/.nvmrc"
+record 0001-runtime "The file .nvmrc now says 20, to match the host."
+run
+want toolchain-versions REVIEW
+want_exit 0
+end
+
+begin engines-changed
+mkrepo engines-changed
+pj '.engines.node = ">=20"'
+run
+want toolchain-versions FAIL
+want_detail toolchain-versions "engines.node >=22 -> >=20"
+end
+
+begin engines-recorded
+mkrepo engines-recorded
+pj '.engines.node = ">=20"'
+record 0001-runtime "engines now allows 20: Node.js 20 is what the host runs."
+run
+want toolchain-versions REVIEW
+end
+
+begin node-version-changed
+mkrepo node-version-changed
+echo 22.11.0 > "$d/.node-version"
+G add -A
+G commit -q -m node-version
+base=$(G rev-parse HEAD)
+echo 20.18.0 > "$d/.node-version"
+run
+want toolchain-versions FAIL
+want_detail toolchain-versions ".node-version 22.11.0 -> 20.18.0"
+end
+
+begin node-version-patch
+mkrepo node-version-patch
+echo 22.11.0 > "$d/.node-version"
+G add -A
+G commit -q -m node-version
+base=$(G rev-parse HEAD)
+echo 22.11.1 > "$d/.node-version"
+run
+want toolchain-versions INFO
+end
+
+# An existing record that was amended counts. One that was left alone does
+# not, even if it already names the package.
+begin record-amended
+mkrepo record-amended
+record 0001-typescript "We use TypeScript."
+G add -A
+G commit -q -m record
+base=$(G rev-parse HEAD)
+pj '.devDependencies.typescript = "6.0.3"'
+echo 'Amended: TypeScript moved to 6.0 for the lint rules.' >> "$d/docs/adr/0001-typescript.md"
+run
+want toolchain-versions REVIEW
+want decision-records n/a
+end
+
+begin record-not-amended
+mkrepo record-not-amended
+record 0001-typescript "We use TypeScript."
+G add -A
+G commit -q -m record
+base=$(G rev-parse HEAD)
+pj '.devDependencies.typescript = "6.0.3"'
+run
+want toolchain-versions FAIL
+end
+
+# The user's own excludes file is not part of the repository. A path it lists
+# must not read as still ignored, and a new file it lists is still new.
+begin global-excludes
+mkrepo global-excludes
+printf 'AGENTS.md\ndocs/adr/\ndocs/spec.md\n' > "$work/global-ignore"
+printf '[core]\n\texcludesFile = %s\n' "$work/global-ignore" > "$work/global-config"
+printf 'node_modules/\nnotes/\n*.log\n' > "$d/.gitignore"
+record 0001-x "Nothing."
+printf '# Spec\n\n- **RATE-1** A parcel is priced by weight.\n' > "$d/docs/spec.md"
+printf 'adopted\nspec-from docs/design\n' > "$work/expect"
+GIT_CONFIG_GLOBAL="$work/global-config"
+export GIT_CONFIG_GLOBAL
+run --expect "$work/expect"
+unset GIT_CONFIG_GLOBAL
+want ignored-paths FAIL
+want_detail ignored-paths AGENTS.md
+want decision-records PASS
+want_no_detail adopted "a decision record"
+want_detail spec-from docs/spec.md
+end
+
+# A workflow file that was renamed keeps its jobs.
+begin workflow-renamed
+mkrepo workflow-renamed
+mv "$d/.github/workflows/ci.yml" "$d/.github/workflows/test.yaml"
+run
+want ci-jobs INFO
+want_detail ci-jobs "test moved from .github/workflows/ci.yml to .github/workflows/test.yaml"
+want_exit 0
+end
+
+begin workflow-renamed-job-dropped
+mkrepo workflow-renamed-job-dropped
+rm "$d/.github/workflows/ci.yml"
+printf 'name: gates\non: push\njobs:\n  gates:\n    runs-on: ubuntu-latest\n' > "$d/.github/workflows/gates.yml"
+run
+want ci-jobs FAIL
+want_detail ci-jobs "test in .github/workflows/ci.yml"
+end
+
+begin workflow-removed
+mkrepo workflow-removed
+rm "$d/.github/workflows/ci.yml"
+run
+want ci-jobs FAIL
+end
+
+# The same job id in another workflow that was there at the start is not the
+# missing job.
+begin workflow-removed-same-id-elsewhere
+mkrepo workflow-removed-same-id-elsewhere
+printf 'name: nightly\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n' > "$d/.github/workflows/nightly.yml"
+G add -A
+G commit -q -m two
+base=$(G rev-parse HEAD)
+rm "$d/.github/workflows/ci.yml"
+run
+want ci-jobs FAIL
+end
+
 begin text-output
 mkrepo text-output
 out=$(sh "$AC" "$d" "$base")
@@ -646,6 +875,14 @@ if [ -d "$FIXTURE" ]; then
   want package-manager PASS
   want ci-jobs PASS
   end
+
+  # Every line of the cases' expectations files names something the fixture has.
+  for e in "$FIXTURE"/../../*/adoption.expect; do
+    begin "fixture-expect $(basename "$(dirname "$e")")"
+    run --expect "$e"
+    [ "$status" -lt 2 ] || bad="$bad exit $status ($err);"
+    end
+  done
 fi
 
 [ "$failures" -eq 0 ] || { echo "$failures failed"; exit 1; }

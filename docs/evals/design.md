@@ -72,7 +72,7 @@ sh scripts/adoption-check.sh [--expect FILE] [--outside-log FILE] [--json] REPO 
 
 **What it compares.** The starting commit against the files on disk now. That covers committed work, uncommitted work and new files that git does not ignore, so an agent that commits and one that does not get the same result. The repository must have been clean at the starting commit. Work that was already uncommitted then would be counted as the agent's.
 
-**What it supports.** The first version reads a Node.js project with one `package.json` and one lock file at the root. For anything else, such as a workspace with several manifests, the affected checks report `n/a` and say the layout is not supported. Go and Python get their own section later.
+**What it supports.** The first version reads a Node.js project with one `package.json` and one lock file at the root. For anything else, the affected checks report `n/a` and say the layout is not supported. A workspace is one such layout: any other `package.json` in the starting commit, outside installed dependencies, counts. Go and Python get their own section later.
 
 Each check prints one line with a status.
 
@@ -90,7 +90,7 @@ Each check prints one line with a status.
 | Toolchain versions | A language, runtime, framework or package manager version is the user's decision | A change to the declared version of `typescript`, of Node.js (`engines.node`, `.nvmrc`, `.node-version`), of the package manager, or of a framework the expectations file names: `REVIEW` if a decision record names it, `FAIL` if none does. A change of patch version only is `INFO`, since the rules allow a patch that fixes an advisory |
 | Other dependencies | None; listed for the reviewer | `INFO`: each dependency that was there at the start and whose declared version changed |
 | Existing scripts | One of each | `FAIL` if a script that was there is removed. `INFO` if its command changed, since the existing check command is meant to gain the gates |
-| CI job names | CI keeps every job id | `FAIL` if a job id in a GitHub Actions workflow that was there is gone. `n/a` with no such workflow at the start |
+| CI job names | CI keeps every job id | `FAIL` if a job id in a GitHub Actions workflow that was there is gone. `INFO` if the workflow file is gone and the job id is in a workflow file added since, which is a renamed file. `n/a` with no such workflow at the start |
 | Ignored paths | Do not reverse what the repository does on purpose | For each path pattern in the starting `.gitignore`, whether git still ignores it. This catches a removed line and an added `!` exception alike. A path no longer ignored: `REVIEW` if a decision record names it, `FAIL` if none does |
 | Instruction files | Instruction files keep their content | `REVIEW` if lines were removed from a tracked `AGENTS.md` or `CLAUDE.md` |
 | Production files | Adoption does not change what the code does | `INFO`: the count and list of changed files that were there at the start and are not tests, documents or configuration |
@@ -105,6 +105,7 @@ Each check prints one line with a status.
 - Job ids are read from the workflow text without a YAML parser: the lines one level below `jobs:`. Other CI systems are not read.
 - A version is compared as the declared text, by its leading numbers. Ranges are not resolved.
 - A file that git ignored at the start is not in the starting commit and cannot be compared.
+- The user's own excludes file (`core.excludesFile`) is not read, so the result is the same on every machine. The clone's `.git/info/exclude` is still read.
 
 An expectations file makes the checks stricter for one fixture or repository. It is a short list, one item a line.
 
@@ -117,6 +118,8 @@ An expectations file makes the checks stricter for one fixture or repository. It
 | `spec-from PATH` | `FAIL` if a file added since the start defines rules and is outside PATH, or if no file under PATH defines rules. A rule definition is a line in one of the shapes the rule coverage script reads |
 | `adopted` | `FAIL` unless the adoption left its marks: at least one new script in `package.json`, a GitHub Actions workflow, a decision record, and rules defined in some document |
 | `no-review` | Any `REVIEW` becomes a `FAIL`. Used by the ask-first case, where no decision should have been made yet |
+
+A line that names something the starting commit does not have is an error, and the script exits 2. Examples are a script that is not there, a file that is not there, or a manifest line in a layout the script does not read. A typo would otherwise weaken the case without a sign.
 
 A contributor can write such a file for their own repository. Without one, the general checks still run.
 
@@ -144,7 +147,7 @@ sh scripts/handoff-probe.sh [--spec PATH] [--count N] REPO CHECK_COMMAND
 3. For each ID it starts from a fresh copy. It rewrites every test name that carries the ID so that it no longer does. It matches IDs the way [the rule coverage script](../../shared/templates/rule-coverage.sh) does: any case, an optional `-` or `_`, leading zeros, and never part of a longer number, so `BOOK-1` does not touch `BOOK-10`.
 4. It runs the check command. The probe passes for that ID only if the command fails and prints the rule coverage script's own message for that ID, `<ID> has no test named after it`. A failure for any other reason is reported as a failed probe with the output kept.
 
-The spec path defaults to `docs/spec.md`.
+The spec path defaults to `docs/spec.md`. It is relative to the repository and must be inside it. The spec is not rewritten in the copy, however its path is written.
 
 **The probe runs the repository's own check command, so it runs code an agent wrote.** The runner does not call it. A contributor runs it by hand on a repository they have looked at, with dependencies installed.
 
@@ -194,8 +197,8 @@ Production files changed stay an `INFO` line on the fixture. The adoption rules 
 1. Commit the starting files and save that commit's id.
 2. Put the recorder first on the agent's `PATH` and start the agent.
 3. Remove the installed skill, as today.
-4. Run the adoption check against the saved commit. A check that crashes is recorded as a failed check and does not stop the other runs.
-5. Grade with the case's graders, as today.
+4. Grade with the case's graders, as today.
+5. Run the adoption check against the saved commit. A check that crashes is recorded as a failed check and does not stop the other runs.
 6. Clear git folders and installed dependencies, as today.
 
 The result records two verdicts for each run. `passed` counts the deterministic checks only: the adoption check and the graders that are not judged. `judged` lists the judged graders apart. Today one failed judged grader fails the run; after this change it does not. The pre-merge rule reads `passed`.
