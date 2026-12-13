@@ -1,7 +1,7 @@
 #!/bin/sh
 # Tests for skills/better-code-typescript/templates/rules.sh,
-# audit-signatures.sh and check.sh (secrets.sh has its own suite,
-# test-secrets.sh). Each
+# audit-signatures.sh, check.sh and needs-env.sh (secrets.sh has its own
+# suite, test-secrets.sh). Each
 # case runs the shipped wrapper in a fresh directory and prints PASS or FAIL;
 # exits 1 if any case failed.
 #
@@ -15,7 +15,10 @@
 #     network error, in the order given. No registry is contacted.
 #   - check.sh runs with npm, pnpm, yarn and bun doubles on PATH that record
 #     each call and pass, fail or print a "not run" line by the gate's name.
-# Needs node and git; a missing one fails. Run from anywhere:
+#   - needs-env.sh runs for real, with the environment and a .env file set per
+#     case; the command it guards writes a marker file. Two cases run it under
+#     check.sh through the real npm.
+# Needs node, git and npm; a missing one fails. Run from anywhere:
 #   sh scripts/test-typescript-gates.sh
 set -eu
 
@@ -351,6 +354,131 @@ if [ "$calls" = 'bun run ok;' ]; then pass check_lock_bun; else fail check_lock_
 check unknown_agent 'deno/2.0.0' - ok
 if [ "$calls" = 'npm run ok;' ]; then pass check_unknown_agent_is_npm; else fail check_unknown_agent_is_npm "calls: $calls"; fi
 
+# --- needs-env.sh ---
+
+# needs NAME ENV-ASSIGNMENTS -- ARGUMENTS: runs needs-env.sh in a fresh folder
+# with the given VAR=value assignments (CI and DATABASE_URL start unset) and
+# ARGUMENTS. When $ENVFILE is set, its text (printf %b format) is written to
+# .env first. The command the tests pass writes "ran" to ran.txt. Sets
+# $status, $out and $ran (yes or no).
+needs() {
+  d=$work/needs-$1
+  shift
+  mkdir -p "$d/scripts"
+  cp "$T/needs-env.sh" "$d/scripts/"
+  [ -z "${ENVFILE+x}" ] || printf '%b' "$ENVFILE" > "$d/.env"
+  assigns=
+  while [ "$1" != -- ]; do assigns="$assigns $1"; shift; done
+  shift
+  status=0
+  # shellcheck disable=SC2086
+  out=$(cd "$d" && env -u CI -u DATABASE_URL $assigns sh scripts/needs-env.sh "$@" 2>&1) || status=$?
+  ran=no
+  [ ! -f "$d/ran.txt" ] || ran=yes
+}
+RUN='echo ran > ran.txt'
+
+# ran_is CASE WANT: the command ran (yes) or did not (no).
+ran_is() {
+  if [ "$ran" = "$2" ]; then pass "$1"; else fail "$1" "command ran: $ran, want $2; output: $out"; fi
+}
+
+unset ENVFILE
+needs set_in_env DATABASE_URL=postgres://localhost/app -- test:race DATABASE_URL -- sh -c "$RUN"
+expect needs_set_in_env 0
+ran_is needs_set_in_env_runs yes
+
+needs unset -- test:race DATABASE_URL -- sh -c "$RUN"
+expect needs_unset 0 'test:race: not run: DATABASE_URL is not set in the environment. CI runs this gate.'
+ran_is needs_unset_does_not_run no
+
+needs empty DATABASE_URL= -- test:race DATABASE_URL -- sh -c "$RUN"
+expect needs_empty 0 'test:race: not run'
+ran_is needs_empty_does_not_run no
+
+# In CI the gate never skips: the command runs and its failure is the gate's.
+needs ci_unset CI=true -- test:race DATABASE_URL -- sh -c "$RUN; exit 7"
+expect needs_ci_unset 7
+ran_is needs_ci_unset_runs yes
+case $out in *'not run'*) fail needs_ci_never_says_not_run "$out" ;; *) pass needs_ci_never_says_not_run ;; esac
+
+# The command's exit status and arguments pass through.
+needs status DATABASE_URL=x -- test DATABASE_URL -- sh -c 'echo "got: $1"; exit 3' sh 'two words'
+expect needs_status_and_arguments 3 'got: two words'
+
+# A value in a named env file counts; the forms dotenv files use.
+for form in 'plain|DATABASE_URL=postgres://localhost/app\n' \
+  'export|export DATABASE_URL=postgres://localhost/app\n' \
+  'quoted|DATABASE_URL="postgres://localhost/app"\n' \
+  'spaced|  DATABASE_URL = postgres://localhost/app\n' \
+  'crlf|DATABASE_URL=postgres://localhost/app\r\n' \
+  'later_line|# settings\nPORT=3000\nDATABASE_URL=postgres://localhost/app\n'; do
+  ENVFILE=${form#*|}
+  needs "file_${form%%|*}" -- test DATABASE_URL .env -- sh -c "$RUN"
+  if [ "$status" -eq 0 ] && [ "$ran" = yes ]; then pass "needs_file_${form%%|*}"; else fail "needs_file_${form%%|*}" "exit $status, ran: $ran; output: $out"; fi
+done
+
+# A file that does not set it does not count: empty, commented out, or another
+# variable whose name only contains this one.
+for form in 'empty|DATABASE_URL=\n' \
+  'empty_quotes|DATABASE_URL=""\n' \
+  'empty_single_quotes|DATABASE_URL='"''"'\n' \
+  'only_comment|DATABASE_URL= # set me\n' \
+  'commented_out|# DATABASE_URL=postgres://localhost/app\n' \
+  'longer_name|DATABASE_URL_TEST=postgres://localhost/app\n' \
+  'prefixed_name|MY_DATABASE_URL=postgres://localhost/app\n' \
+  'no_equals|DATABASE_URL postgres://localhost/app\n'; do
+  ENVFILE=${form#*|}
+  needs "nofile_${form%%|*}" -- test DATABASE_URL .env -- sh -c "$RUN"
+  if [ "$status" -eq 0 ] && [ "$ran" = no ]; then
+    case $out in
+      *'test: not run: DATABASE_URL is not set in the environment or .env. CI runs this gate.'*) pass "needs_file_${form%%|*}" ;;
+      *) fail "needs_file_${form%%|*}" "output: $out" ;;
+    esac
+  else
+    fail "needs_file_${form%%|*}" "exit $status, ran: $ran; output: $out"
+  fi
+done
+unset ENVFILE
+
+# A named file that does not exist is not an error, and a second file counts.
+needs file_missing -- test DATABASE_URL .env.local -- sh -c "$RUN"
+expect needs_file_missing 0 'not run: DATABASE_URL is not set in the environment or .env.local.'
+ran_is needs_file_missing_does_not_run no
+
+ENVFILE='DATABASE_URL=postgres://localhost/app\n'
+needs second_file -- test DATABASE_URL .env.local .env -- sh -c "$RUN"
+ran_is needs_second_file_runs yes
+unset ENVFILE
+
+# Wrong use is refused before anything runs.
+needs no_separator DATABASE_URL=x -- test DATABASE_URL sh -c "$RUN"
+expect needs_no_separator 2 'needs-env: usage'
+ran_is needs_no_separator_does_not_run no
+
+needs no_command DATABASE_URL=x -- test DATABASE_URL --
+expect needs_no_command 2 'needs-env: usage'
+
+needs bad_name -- test 'DATABASE_URL;echo' -- sh -c "$RUN"
+expect needs_bad_name 2 'is not a variable name'
+ran_is needs_bad_name_does_not_run no
+
+# check.sh lists a gate that needs-env.sh skipped.
+d=$work/needs-in-check
+mkdir -p "$d/scripts"
+cp "$T/check.sh" "$T/needs-env.sh" "$d/scripts/"
+printf '%s\n' '{"name":"x","version":"1.0.0","scripts":{"test:race":"sh scripts/needs-env.sh test:race DATABASE_URL -- false","lint":"true"}}' > "$d/package.json"
+if command -v npm > /dev/null 2>&1; then
+  status=0
+  out=$(cd "$d" && env -u CI -u DATABASE_URL npm_config_user_agent=npm/0 sh scripts/check.sh test:race lint 2>&1) || status=$?
+  expect needs_listed_by_check 0 'check: not run: test:race'
+  status=0
+  out=$(cd "$d" && env -u DATABASE_URL CI=true npm_config_user_agent=npm/0 sh scripts/check.sh test:race lint 2>&1) || status=$?
+  expect needs_fails_in_ci_through_check 1 'check: failed: test:race'
+else
+  fail needs_listed_by_check "npm not found"
+fi
+
 # The reference check script and both fixtures go through the shipped script.
 want_check='"check": "sh scripts/check.sh format:check lint typecheck test test:race audit secrets rules"'
 if grep -qF "$want_check" "$ref"; then pass reference_check_script; else fail reference_check_script "$ref lacks $want_check"; fi
@@ -360,6 +488,12 @@ for fx in booking ci-service; do
     pass "fixture_check_script_$fx"
   else
     fail "fixture_check_script_$fx" "$dir: scripts/check.sh differs from the template, or package.json lacks $want_check"
+  fi
+  if cmp -s "$T/needs-env.sh" "$dir/scripts/needs-env.sh" \
+    && [ "$(cd "$dir" && node -p 'const s = require("./package.json").scripts; [s.test, s["test:race"]].every((c) => c.startsWith("sh scripts/needs-env.sh ")) ? "guarded" : "open"')" = guarded ]; then
+    pass "fixture_needs_env_$fx"
+  else
+    fail "fixture_needs_env_$fx" "$dir: scripts/needs-env.sh differs from the template, or test and test:race do not go through it"
   fi
 done
 

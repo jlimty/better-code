@@ -33,6 +33,7 @@ skills/better-code-typescript/templates/audit-signatures.sh|scripts/test-typescr
 skills/better-code-typescript/templates/check.sh|scripts/test-typescript-gates.sh
 skills/better-code-typescript/templates/coverage-critical.mjs|scripts/test-typescript-coverage.sh
 skills/better-code-typescript/templates/mutation-report.mjs|scripts/test-mutation-reports.sh
+skills/better-code-typescript/templates/needs-env.sh|scripts/test-typescript-gates.sh
 skills/better-code-typescript/templates/rules.sh|scripts/test-typescript-gates.sh
 skills/better-code-typescript/templates/secrets.sh|scripts/test-secrets.sh'
 

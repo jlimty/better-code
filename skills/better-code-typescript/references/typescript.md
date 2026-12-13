@@ -79,7 +79,7 @@ curl -fsSL -o tools/gitleaks/checksums.txt \
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage && node scripts/coverage-critical.mjs",
-    "test:race": "[ -n \"${DATABASE_URL:-}${CI:-}\" ] || { echo 'test:race: not run: DATABASE_URL is not set. CI runs this gate.' >&2; exit 0; }; i=1; while [ $i -le 20 ]; do vitest run --coverage.enabled=false test/concurrency.test.ts || { echo \"test:race: failed on run $i\" >&2; exit 1; }; i=$((i + 1)); done",
+    "test:race": "i=1; while [ $i -le 20 ]; do vitest run --coverage.enabled=false test/concurrency.test.ts || { echo \"test:race: failed on run $i\" >&2; exit 1; }; i=$((i + 1)); done",
     "audit": "npm audit --omit=dev --audit-level=moderate && npm audit --audit-level=high && sh scripts/audit-signatures.sh",
     "secrets": "sh scripts/secrets.sh",
     "rules": "sh scripts/rules.sh",
@@ -95,13 +95,28 @@ check: not run: test:race
 check: failed: lint audit
 ```
 
-A gate is listed as not run when it exited 0 after printing a line that starts with a name and `: not run`, as `scripts/secrets.sh` prints `secrets: not run`. The name need not be the script's own, so a gate under another name (`gates:secrets`) is still listed. Use the same line for a gate that needs a service of the project's own: `test:race` above prints it when `DATABASE_URL` is not set, and fails as before when `CI` is set, so the gate is skipped on a machine without the database and enforced in CI. A gate that was not run has checked nothing: the final report lists it as `not run`.
+A gate is listed as not run when it exited 0 after printing a line that starts with a name and `: not run`, as `scripts/secrets.sh` prints `secrets: not run`. The name need not be the script's own, so a gate under another name (`gates:secrets`) is still listed. A gate that was not run has checked nothing: the final report lists it as `not run`.
 
-Three limits of that guard:
+### A gate that needs a database or another service
 
-- It reads the shell's environment. Where the tests get `DATABASE_URL` another way (a setup file that loads `.env` or `.env.local`), a machine with the database would skip the gate: make the guard read the same source the tests do, or leave it out.
-- It covers `test:race` only. Where other tests need the database too, `test` still fails without it, and `check` with it. Do not put the guard on `test`: that would skip the whole suite. Keeping the database tests in a Vitest config of their own, which the default suite excludes, is what lets `check` pass on a machine without the database; list that config in `scripts/rules.sh` as well.
-- Leave it out where the store is a file or in memory: nothing is missing there.
+Where a gate's tests need a service of the project's own (a PostgreSQL database, a local Supabase), put `scripts/needs-env.sh` (`templates/needs-env.sh`) in front of its command. It takes the gate's name, the variable that configures the service, any env files the tests load themselves, then `--` and the command:
+
+```json
+"test": "sh scripts/needs-env.sh test DATABASE_URL -- sh -c 'vitest run --coverage && node scripts/coverage-critical.mjs'",
+"test:race": "sh scripts/needs-env.sh test:race DATABASE_URL -- sh -c 'i=1; while [ $i -le 20 ]; do vitest run --coverage.enabled=false test/concurrency.test.ts || { echo \"test:race: failed on run $i\" >&2; exit 1; }; i=$((i + 1)); done'"
+```
+
+- With the variable set, the command runs and its exit status is the gate's.
+- With it unset, the gate prints `test:race: not run: DATABASE_URL is not set …` and exits 0, so `check` lists it under `check: not run:` and goes on. A machine without the database can still run every other gate.
+- With `CI` set, the command always runs. The tests fail without the database, so CI enforces the gate.
+
+Three things decide how to use it:
+
+- **Name the env files the tests load.** The script looks in the environment, and in each file named before `--` (`… DATABASE_URL .env .env.local -- …`). Where a Vitest setup file loads `.env.local` and the script is not told, a machine that has the database skips the gate. It only reads the file to see whether the variable has a value; the tests load it as before.
+- **Guard a gate only when all its tests need the service.** In a service whose whole suite talks to the database, that is `test` as well as `test:race`: without the guard `test` fails on a machine with no database, and `check` with it. Where only some tests need the service, guarding `test` would skip the rest too. Keep those tests in a Vitest config of their own, excluded from the default suite, run it as its own gate with the guard, and list that config in `scripts/rules.sh`.
+- **Leave it off where the store is a file or in memory.** Nothing is missing there, and the variable would never be set, so the gate would never run.
+
+It tells "not configured" from "configured". A variable that points at a database that is down still runs the command, which fails.
 
 `format:check` is whatever formatter the project uses (`prettier --check .`, `biome format .`). The audit is split on purpose. Production dependencies fail at `moderate`. The whole tree, including build and test tools that run in CI with the repository checked out, fails at `high`: Stryker's own dependency tree carries moderate advisories with no fix available, so `moderate` over the whole tree would fail on a fresh install. Record any `--omit` or level change in the review log.
 
