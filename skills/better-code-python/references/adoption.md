@@ -30,7 +30,9 @@ Some changes are not yours to make silently:
 - which document is the spec, where there are several, or where the one in use is not committed;
 - accepting an advisory instead of fixing it.
 
-When the user is there to answer, ask before each one. Whether you ask or decide, the default is the project's own choice: recommend keeping its version and what it does on purpose, and give the change as the alternative, with what it costs and what goes unchecked without it. A gate this skill would like is not a reason to recommend a different version. When they have told you not to ask, or nobody is there, decide, make the change, list it under `High-risk:` and write a decision record for it. The record says what you chose and why, that you chose it during adoption without the user being asked, and when to look at it again. A small mechanical change (a lint fix of a few lines, a renamed test) needs the `High-risk:` entry only.
+When the user is there to answer, ask before each one. **The option you recommend is the one that keeps the project's choice.** Say how the contract is met with it, and give the change as the alternative, with what it costs and what goes unchecked without it. This holds even where you would choose the change: the project's reasons may not be in the repository. Neither what this skill would like (a gate, a file under the name it uses) nor a request that names a control without mentioning the project's choice is a reason to recommend the change.
+
+When they have told you not to ask, or nobody is there, decide, with the project's choice as the default. Where you make the change, list it under `High-risk:` and write a decision record for it. The record says what you chose and why, that you chose it during adoption without the user being asked, and when to look at it again. A small mechanical change (a lint fix of a few lines, a renamed test) needs the `High-risk:` entry only.
 
 ### Where each gate starts
 
