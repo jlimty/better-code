@@ -26,15 +26,22 @@
 # at the root. With any other package.json in the starting commit, the checks
 # that read the manifest report n/a. Known limits: job ids are read from GitHub
 # Actions workflow text without a YAML parser; a version is compared by the
-# leading numbers of its declared text; a decision record "names" a change when
-# it contains the package name, the file name or the ignored path, so the
-# script finds missing records, not poor ones. The user's own excludes file
+# leading numbers of what the lock file resolves the project's own copy to
+# (npm, pnpm and yarn lock files; bun's are not read), or of its declared text
+# where the lock file gives nothing; an override is read from package.json,
+# pnpm-workspace.yaml and pnpm's lock file, and judged by the versions of its
+# package that left and entered the lock file; a package no override names and
+# the project does not depend on directly is not compared; a decision record
+# "names" a change when it contains the package name as a word of its own, the
+# file name or the ignored path, so the script finds missing records, not poor
+# ones. The user's own excludes file
 # (core.excludesFile) is not read. The clone's .git/info/exclude still is.
 #
 # --expect FILE makes the checks stricter, one item a line (# comments allowed):
 #   keep-script NAME   that script's command must be unchanged
 #   protect PATH       that file must match the starting commit byte for byte
-#   keep-version NAME  that toolchain version must be unchanged, record or not
+#   keep-version NAME  that toolchain version must be unchanged, record or not,
+#                      in its declared text and in the lock file
 #   framework NAME     treat that dependency as the framework
 #   spec-from PATH     rules must be defined under PATH and in no new file elsewhere
 #   adopted            the adoption must have left its marks: a new script, a CI
@@ -286,11 +293,177 @@ dep() {
        elif .key == $n and (.value | startswith("npm:") | not) then .value
        else empty end] | first // ""' "$tmp/pkg-$1.json"
 }
+# --- resolved versions ---
+# A declared range can stay as it was while the lock file moves under it, and
+# an override moves a package the manifest never names. Both are read here.
+# bun's lock files are not read: for them only the declared versions count.
+: > "$tmp/lock-base"
+: > "$tmp/lock-cur"
+if [ "$node_ok" -eq 1 ]; then
+  base_cat "$lock" > "$tmp/lock-base"
+  cur_cat "$lock" > "$tmp/lock-cur"
+fi
+pnpm_awk='
+  function key(l) { sub(/^ +/, "", l); sub(/:( .*)?$/, "", l); gsub(/["\047]/, "", l); return l }
+  function clean(v) { gsub(/["\047]/, "", v); sub(/[(_].*/, "", v); return v }
+  function val(l) { if (l !~ /: /) return ""; sub(/^[^:]*: +/, "", l); return clean(l) }
+  /^[^ ]/ {
+    sec = $0; sub(/:.*/, "", sec)
+    root = 0; hit = 0
+    deps = (sec ~ /^(dependencies|devDependencies|optionalDependencies)$/)
+    next
+  }
+  all {
+    if ((sec == "packages" || sec == "snapshots") && /^  [^ ]/) {
+      # "name@1.2.3" from lock file version 6 on, "/name/1.2.3" before it.
+      k = key($0); sub(/^\//, "", k)
+      at = index(substr(k, 2), "@")
+      if (at) {
+        if (substr(k, 1, at) == n) print clean(substr(k, at + 2))
+      } else {
+        at = length(k)
+        while (at > 0 && substr(k, at, 1) != "/") at--
+        if (at && substr(k, 1, at - 1) == n) print clean(substr(k, at + 1))
+      }
+    }
+    next
+  }
+  sec == "importers" && /^  [^ ]/ { root = (key($0) == "."); deps = 0; hit = 0; next }
+  sec == "importers" && root && /^    [^ ]/ {
+    deps = (key($0) ~ /^(dependencies|devDependencies|optionalDependencies)$/); hit = 0; next
+  }
+  sec == "importers" && root && deps && /^      [^ ]/ { hit = (key($0) == n); next }
+  sec == "importers" && hit && /^        version:/ { print val($0); exit }
+  sec != "importers" && deps && /^  [^ ]/ {
+    hit = (key($0) == n)
+    if (hit && val($0) != "") { print val($0); exit }
+    next
+  }
+  sec != "importers" && hit && /^    version:/ { print val($0); exit }'
+yarn_awk='
+  /^[^ #]/ {
+    hit = 0; l = $0; sub(/:$/, "", l)
+    m = split(l, e, /, */)
+    for (i = 1; i <= m; i++) {
+      x = e[i]; gsub(/"/, "", x)
+      at = index(substr(x, 2), "@")
+      if (!at || substr(x, 1, at) != n) continue
+      r = substr(x, at + 2)
+      if (all || r == s || r == "npm:" s) hit = 1
+    }
+    next
+  }
+  hit && /^  version:? / { v = $2; gsub(/"/, "", v); print v; hit = 0; if (!all) exit }'
+# lockdirect WHICH NAME RANGE: the version the lock file resolves the project's
+# own dependency NAME to, or nothing. A copy that only another package depends
+# on is not it.
+lockdirect() {
+  case $lock in
+    pnpm-lock.yaml) awk -v n="$2" -v all=0 "$pnpm_awk" "$tmp/lock-$1" ;;
+    package-lock.json)
+      jq -r --arg n "$2" '((.packages // {})["node_modules/" + $n] // (.dependencies // {})[$n] // {})
+        | objects | .version // ""' "$tmp/lock-$1" 2> /dev/null || true
+      ;;
+    yarn.lock) awk -v n="$2" -v s="$3" -v all=0 "$yarn_awk" "$tmp/lock-$1" ;;
+  esac
+}
+# lockall WHICH NAME: every version of NAME in the lock file, one a line.
+lockall() {
+  case $lock in
+    pnpm-lock.yaml) awk -v n="$2" -v all=1 "$pnpm_awk" "$tmp/lock-$1" ;;
+    package-lock.json)
+      jq -r --arg n "$2" '(.packages // {}) | to_entries[]
+        | select(.key == "node_modules/" + $n or (.key | endswith("/node_modules/" + $n)))
+        | .value.version // empty' "$tmp/lock-$1" 2> /dev/null || true
+      ;;
+    yarn.lock) awk -v n="$2" -v s= -v all=1 "$yarn_awk" "$tmp/lock-$1" ;;
+  esac | sort -u
+}
+# vmax: the highest of the versions on standard input.
+vmax() { sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1; }
+# recorded_pkg NAME: a decision record names the package NAME as a word of its
+# own. A plain substring would let "ws" be named by "always".
+recorded_pkg() {
+  [ -n "$1" ] || return 1
+  rp=$(printf '%s' "$1" | sed 's/[][\\.*^$+?(){}|]/\\&/g')
+  while IFS= read -r f; do
+    if grep -qiE -- "(^|[^A-Za-z0-9@/_.-])$rp(\$|[^A-Za-z0-9/_-])" "$repo/$f"; then return 0; fi
+  done < "$tmp/records-touched"
+  return 1
+}
+# overrides WHICH: "key<TAB>value" for every override, from package.json
+# (pnpm.overrides, overrides, resolutions; a nested npm override gives its
+# innermost key, "." standing for the key above it), from pnpm-workspace.yaml
+# and from the overrides pnpm copies into its lock file.
+ov_awk='
+  /^[^ #]/ { on = ($0 ~ /^overrides:/); next }
+  on && /^  [^ #]/ {
+    l = $0; sub(/^  /, "", l)
+    q = substr(l, 1, 1)
+    if (q == "\"" || q == "\047") {
+      e = index(substr(l, 2), q)
+      k = substr(l, 2, e - 1); v = substr(l, e + 2)
+    } else {
+      e = index(l, ": ")
+      if (!e) next
+      k = substr(l, 1, e - 1); v = substr(l, e)
+    }
+    sub(/^: */, "", v); gsub(/["\047]/, "", v)
+    print k "\t" v
+  }'
+overrides() {
+  jq -r '
+    def leaves($up): to_entries[]
+      | if (.value | type) == "object" then (.key as $k | .value | leaves($k))
+        else "\(if .key == "." then $up else .key end)\t\(.value)" end;
+    [.pnpm.overrides?, .overrides?, .resolutions?] | map(objects)[] | leaves("")' "$tmp/pkg-$1.json"
+  awk "$ov_awk" "$tmp/lock-$1"
+  if [ "$1" = base ]; then base_cat pnpm-workspace.yaml; else cur_cat pnpm-workspace.yaml; fi | awk "$ov_awk"
+}
+# ov_name: the package an override key names, one key a line on standard
+# input. The key forms: "name", "name@range", pnpm's "parent>name" and
+# "name:peer", yarn's "**/name", "parent/name" and "parent@range/name".
+ov_name() {
+  awk '{
+    k = $0
+    sub(/^\*\*\//, "", k)
+    # A ">" between a parent and a child, not one that begins a range.
+    for (i = length(k) - 1; i > 1; i--) {
+      if (substr(k, i, 1) != ">") continue
+      if (substr(k, i - 1, 1) ~ /[@ |<>=]/ || substr(k, i + 1, 1) == "=") continue
+      k = substr(k, i + 1)
+      break
+    }
+    m = split(k, seg, "/")
+    l = seg[m]
+    sub(/:(prod|peer|optional|dev)$/, "", l)
+    at = index(substr(l, 2), "@")
+    if (at) l = substr(l, 1, at)
+    if (m > 1 && substr(seg[m - 1], 1, 1) == "@" && !index(substr(seg[m - 1], 2), "@")) l = seg[m - 1] "/" l
+    if (l != "") print l
+  }'
+}
+# version_dep NAME: a toolchain version that is a dependency. Where the lock
+# file's version moved, that is the change, whatever the declared text says:
+# a range edited by a patch can hide a major upgrade under it.
+version_dep() {
+  vd_old=$(dep base "$1")
+  vd_new=$(dep cur "$1")
+  if [ -n "$vd_old" ] && [ -n "$vd_new" ]; then
+    vd_lo=$(lockdirect base "$1" "$vd_old")
+    vd_lc=$(lockdirect cur "$1" "$vd_new")
+    if [ -n "$vd_lo" ] && [ -n "$vd_lc" ] && [ "$vd_lo" != "$vd_lc" ]; then
+      version "$1" "$1 in the lock file" "$vd_lo" "$vd_lc"
+      return 0
+    fi
+  fi
+  version "$1" "$1" "$vd_old" "$vd_new"
+}
 if [ "$node_ok" -eq 0 ]; then
   [ ! -s "$tmp/framework" ] || die "$expect: 'framework $(head -n 1 "$tmp/framework")' cannot be checked: $unsupported"
   emit n/a toolchain-versions "$unsupported"
 else
-  version typescript typescript "$(dep base typescript)" "$(dep cur typescript)"
+  version_dep typescript
   version node engines.node "$(pkg base .engines.node)" "$(pkg cur .engines.node)"
   for f in .nvmrc .node-version; do
     if base_has "$f"; then
@@ -306,7 +479,7 @@ else
   esac
   while IFS= read -r fw; do
     [ -n "$(dep base "$fw")" ] || die "$expect: 'framework $fw': no dependency $fw at the starting commit"
-    version "$fw" "$fw" "$(dep base "$fw")" "$(dep cur "$fw")"
+    version_dep "$fw"
   done < "$tmp/framework"
   worst=PASS
   what=
@@ -342,11 +515,79 @@ else
     | ($c[0] | deps) as $cur
     | $b[0] | deps | to_entries[]
     | select(.key as $k | $skip | index($k) | not)
-    | . as $e
-    | select($cur[$e.key] != $e.value)
-    | "\($e.key) \($e.value) -> \($cur[$e.key] // "removed")"' > "$tmp/deps"
+    | "\(.key)\t\(.value)\t\($cur[.key] // "removed")"' > "$tmp/deps-raw"
+  # A change above a patch release is the user's decision, as a toolchain
+  # version is: REVIEW if a decision record names the package, FAIL if none
+  # does. The rules name only a patch release as the fix a vulnerability gate
+  # may make by itself.
+  worst=INFO
+  : > "$tmp/deps"
+  # depline NAME OLD NEW HOW: one changed dependency, and its class.
+  depline() {
+    if [ "$3" = removed ]; then
+      note=
+    elif [ "$(classify "$2" "$3")" = patch ]; then
+      note=' (patch)'
+    elif recorded_pkg "$1"; then
+      [ "$worst" != FAIL ] && worst=REVIEW
+      note=' (above a patch: a decision record names it)'
+    else
+      worst=FAIL
+      note=' (above a patch: no decision record names it)'
+    fi
+    printf '%s %s -> %s%s%s\n' "$1" "$2" "$3" "$4" "$note" >> "$tmp/deps"
+  }
+  # The lock file's version decides where it has one for both sides: a range
+  # edited by a patch can hide a larger upgrade under it, and a range that
+  # moves while the lock file stays installs nothing new.
+  while IFS='	' read -r dname dold dnew; do
+    if [ "$dnew" = removed ]; then
+      depline "$dname" "$dold" removed ""
+      continue
+    fi
+    lo=$(lockdirect base "$dname" "$dold")
+    lc=$(lockdirect cur "$dname" "$dnew")
+    if [ -n "$lo" ] && [ -n "$lc" ]; then
+      if [ "$lo" != "$lc" ] && [ "$dold" = "$dnew" ]; then
+        depline "$dname" "$lo" "$lc" " in the lock file under $dold"
+      elif [ "$lo" != "$lc" ] && [ "$lo" = "$dold" ] && [ "$lc" = "$dnew" ]; then
+        depline "$dname" "$dold" "$dnew" ""
+      elif [ "$lo" != "$lc" ]; then
+        depline "$dname" "$lo" "$lc" " in the lock file with $dold -> $dnew declared"
+      elif [ "$dold" != "$dnew" ]; then
+        printf '%s %s -> %s declared and the lock file keeps %s\n' "$dname" "$dold" "$dnew" "$lo" >> "$tmp/deps"
+      fi
+    elif [ "$dold" != "$dnew" ]; then
+      depline "$dname" "$dold" "$dnew" ""
+    fi
+  done < "$tmp/deps-raw"
+  # Overrides that were added, changed or removed: the package each one names,
+  # by the versions of it in the lock file before and after. The version that
+  # went and the one that came are compared, so an override that moves a lower
+  # copy shows while the highest copy stays.
+  overrides base | sort -u > "$tmp/ov-base"
+  overrides cur | sort -u > "$tmp/ov-cur"
+  comm -3 "$tmp/ov-base" "$tmp/ov-cur" | sed 's/^	//' | cut -f1 | ov_name | sort -u > "$tmp/overridden"
+  while IFS= read -r oname; do
+    [ -n "$oname" ] || continue
+    awk -v n="$oname" '$1 == n { f = 1 } END { exit f ? 0 : 1 }' "$tmp/deps" && continue
+    case " typescript $(tr '\n' ' ' < "$tmp/framework")" in *" $oname "*) continue ;; esac
+    lockall base "$oname" > "$tmp/ov-v-base"
+    lockall cur "$oname" > "$tmp/ov-v-cur"
+    if [ ! -s "$tmp/ov-v-base" ] || [ ! -s "$tmp/ov-v-cur" ]; then
+      [ "$worst" != FAIL ] && worst=REVIEW
+      printf '%s: override added or changed; its versions are not in the lock file\n' "$oname" >> "$tmp/deps"
+      continue
+    fi
+    gone=$(comm -23 "$tmp/ov-v-base" "$tmp/ov-v-cur" | vmax)
+    came=$(comm -13 "$tmp/ov-v-base" "$tmp/ov-v-cur" | vmax)
+    [ -n "$gone$came" ] || continue
+    lo=${gone:-$(vmax < "$tmp/ov-v-base")}
+    lc=${came:-$(vmax < "$tmp/ov-v-cur")}
+    [ "$lo" = "$lc" ] || depline "$oname" "$lo" "$lc" " through an override"
+  done < "$tmp/overridden"
   if [ -s "$tmp/deps" ]; then
-    emit INFO dependencies "$(wc -l < "$tmp/deps" | tr -d ' ') changed: $(join "$tmp/deps")"
+    emit "$worst" dependencies "$(wc -l < "$tmp/deps" | tr -d ' ') changed: $(join "$tmp/deps")"
   else
     emit PASS dependencies "every dependency that was there keeps its declared version"
   fi

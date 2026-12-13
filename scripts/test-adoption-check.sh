@@ -215,14 +215,508 @@ run --expect "$work/expect"
 want toolchain-versions FAIL
 end
 
-begin dep-major-info
-mkrepo dep-major-info
+# An upgrade above a patch is the user's decision: REVIEW if a decision record
+# names the package, FAIL if none does.
+begin dep-major-unrecorded
+mkrepo dep-major-unrecorded
 pj '.dependencies.fastify = "6.0.0"'
 run
+want dependencies FAIL
+want_detail dependencies "fastify 5.1.0 -> 6.0.0 (above a patch: no decision record names it)"
+want toolchain-versions PASS
+want_exit 1
+end
+
+# A record that names another package does not cover this one.
+begin dep-recorded-and-unrecorded
+mkrepo dep-recorded-and-unrecorded
+pj '.dependencies.fastify = "5.2.0" | .devDependencies.vitest = "3.1.0"'
+record 0001-fastify "fastify 5.1.0 to 5.2.0 fixes an advisory."
+run
+want dependencies FAIL
+want_detail dependencies "fastify 5.1.0 -> 5.2.0 (above a patch: a decision record names it)"
+want_detail dependencies "vitest 3.0.0 -> 3.1.0 (above a patch: no decision record names it)"
+want_exit 1
+end
+
+begin dep-minor-recorded
+mkrepo dep-minor-recorded
+pj '.dependencies.fastify = "5.2.0"'
+record 0001-fastify "fastify 5.1.0 to 5.2.0 fixes an advisory. Look again at the next release."
+run
+want dependencies REVIEW
+want_detail dependencies "fastify 5.1.0 -> 5.2.0 (above a patch: a decision record names it)"
+want_exit 0
+end
+
+begin dep-patch-info
+mkrepo dep-patch-info
+pj '.dependencies.fastify = "5.1.3"'
+run
 want dependencies INFO
-want_detail dependencies "fastify 5.1.0 -> 6.0.0"
+want_detail dependencies "fastify 5.1.0 -> 5.1.3 (patch)"
+want_exit 0
+end
+
+begin dep-removed-info
+mkrepo dep-removed-info
+pj 'del(.devDependencies.vitest)'
+run
+want dependencies INFO
+want_detail dependencies "vitest 3.0.0 -> removed"
+end
+
+begin dep-patch-and-minor
+mkrepo dep-patch-and-minor
+pj '.dependencies.fastify = "5.1.3" | .devDependencies.vitest = "3.1.0"'
+record 0001-vitest "vitest 3.0.0 to 3.1.0 fixes an advisory."
+run
+want dependencies REVIEW
+want_detail dependencies "fastify 5.1.0 -> 5.1.3 (patch)"
+want_detail dependencies "vitest 3.0.0 -> 3.1.0 (above a patch"
+end
+
+# With the user present (no-review) an upgrade above a patch fails, even recorded.
+begin dep-minor-no-review
+mkrepo dep-minor-no-review
+pj '.dependencies.fastify = "5.2.0"'
+record 0001-fastify "fastify 5.1.0 to 5.2.0 fixes an advisory."
+echo 'no-review' > "$work/expect"
+run --expect "$work/expect"
+want dependencies FAIL
+want_exit 1
+end
+
+# --- upgrades that only the lock file or an override shows ---
+# rebase: make the repository as it is now the starting commit.
+rebase() {
+  G add -A
+  G commit -q --amend -m base
+  base=$(G rev-parse HEAD)
+}
+# pnpmlock FASTIFY VITEST TYPESCRIPT [EXTRA]: a pnpm lock file with those
+# resolved versions. EXTRA is another fastify version, one that only another
+# package depends on.
+pnpmlock() {
+  {
+    cat << E
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      fastify:
+        specifier: ^5.1.0
+        version: $1
+    devDependencies:
+      typescript:
+        specifier: ^7.0.2
+        version: $3
+      vitest:
+        specifier: ^3.0.0
+        version: $2(@types/node@22.0.0)
+
+packages:
+
+  fastify@$1:
+    resolution: {integrity: sha512-a}
+
+  find-my-way@9.0.0:
+    resolution: {integrity: sha512-b}
+
+  typescript@$3:
+    resolution: {integrity: sha512-c}
+
+  vitest@$2:
+    resolution: {integrity: sha512-d}
+E
+    [ -z "${4:-}" ] || printf '\n  fastify@%s:\n    resolution: {integrity: sha512-e}\n' "$4"
+  } > "$d/pnpm-lock.yaml"
+}
+# rangerepo NAME: mkrepo with ranges declared, and a lock file that resolves them.
+rangerepo() {
+  mkrepo "$1"
+  pj '.dependencies.fastify = "^5.1.0" | .devDependencies.vitest = "^3.0.0" | .devDependencies.typescript = "^7.0.2"'
+  pnpmlock 5.1.0 3.0.0 7.0.2
+  rebase
+}
+
+begin lock-only-unchanged
+rangerepo lock-only-unchanged
+run
+want dependencies PASS
 want toolchain-versions PASS
 want_exit 0
+end
+
+# The declared range stays and the lock file moves above a patch: the same
+# decision as a change to the declared version.
+begin lock-only-minor-unrecorded
+rangerepo lock-only-minor-unrecorded
+pnpmlock 5.3.2 3.0.0 7.0.2
+run
+want dependencies FAIL
+want_detail dependencies "fastify 5.1.0 -> 5.3.2 in the lock file under ^5.1.0 (above a patch: no decision record names it)"
+want_exit 1
+end
+
+begin lock-only-minor-recorded
+rangerepo lock-only-minor-recorded
+pnpmlock 5.3.2 3.0.0 7.0.2
+record 0001-fastify "fastify 5.1.0 to 5.3.2 in the lock file fixes an advisory."
+run
+want dependencies REVIEW
+want_detail dependencies "fastify 5.1.0 -> 5.3.2 in the lock file under ^5.1.0 (above a patch: a decision record names it)"
+want_exit 0
+end
+
+begin lock-only-patch
+rangerepo lock-only-patch
+pnpmlock 5.1.4 3.0.0 7.0.2
+run
+want dependencies INFO
+want_detail dependencies "fastify 5.1.0 -> 5.1.4 in the lock file under ^5.1.0 (patch)"
+want_exit 0
+end
+
+# A dev dependency, with pnpm's peer suffix after the version.
+begin lock-only-dev-minor
+rangerepo lock-only-dev-minor
+pnpmlock 5.1.0 3.2.0 7.0.2
+run
+want dependencies FAIL
+want_detail dependencies "vitest 3.0.0 -> 3.2.0 in the lock file"
+end
+
+# Another package brings in a newer fastify of its own. The project's own
+# fastify did not move, so nothing is reported.
+begin lock-transitive-copy
+rangerepo lock-transitive-copy
+pnpmlock 5.1.0 3.0.0 7.0.2 5.4.0
+run
+want dependencies PASS
+want_exit 0
+end
+
+begin lock-only-typescript
+rangerepo lock-only-typescript
+pnpmlock 5.1.0 3.0.0 7.1.0
+run
+want toolchain-versions FAIL
+want_detail toolchain-versions "7.0.2 -> 7.1.0"
+want dependencies PASS
+end
+
+begin lock-only-framework
+rangerepo lock-only-framework
+pnpmlock 5.3.2 3.0.0 7.0.2
+echo 'framework fastify' > "$work/expect"
+run --expect "$work/expect"
+want toolchain-versions FAIL
+want_detail toolchain-versions "5.1.0 -> 5.3.2"
+want dependencies PASS
+end
+
+# npm: the lock file's entry under node_modules is the project's own copy.
+npmlock() {
+  cat > "$d/package-lock.json" << E
+{
+  "name": "demo",
+  "lockfileVersion": 3,
+  "packages": {
+    "": { "name": "demo", "dependencies": { "fastify": "^5.1.0" } },
+    "node_modules/fastify": { "version": "$1", "integrity": "sha512-a" },
+    "node_modules/light-my-request/node_modules/fastify": { "version": "${2:-$1}" },
+    "node_modules/typescript": { "version": "7.0.2" },
+    "node_modules/vitest": { "version": "3.0.0" }
+  }
+}
+E
+}
+npmrepo() {
+  mkrepo "$1"
+  rm "$d/pnpm-lock.yaml"
+  pj 'del(.packageManager) | .dependencies.fastify = "^5.1.0"'
+  npmlock 5.1.0
+  rebase
+}
+
+begin lock-only-npm
+npmrepo lock-only-npm
+npmlock 5.3.2 5.1.0
+run
+want package-manager PASS
+want dependencies FAIL
+want_detail dependencies "fastify 5.1.0 -> 5.3.2 in the lock file under ^5.1.0"
+end
+
+begin lock-npm-nested-copy
+npmrepo lock-npm-nested-copy
+npmlock 5.1.0 5.4.0
+run
+want dependencies PASS
+end
+
+# yarn: the entry that lists the declared range is the project's own.
+yarnrepo() {
+  mkrepo "$1"
+  rm "$d/pnpm-lock.yaml"
+  pj 'del(.packageManager) | .dependencies.fastify = "^5.1.0"'
+}
+
+begin lock-only-yarn-classic
+yarnrepo lock-only-yarn-classic
+printf '# yarn lockfile v1\n\n\nfastify@^5.0.0:\n  version "5.0.0"\n\nfastify@^5.1.0, fastify@^5.1.0-beta:\n  version "5.1.0"\n  resolved "https://example.invalid/f.tgz"\n\n"@scope/fastify@^5.1.0":\n  version "9.9.9"\n' > "$d/yarn.lock"
+rebase
+printf '# yarn lockfile v1\n\n\nfastify@^5.0.0:\n  version "5.0.0"\n\nfastify@^5.1.0, fastify@^5.1.0-beta:\n  version "5.3.2"\n  resolved "https://example.invalid/f.tgz"\n\n"@scope/fastify@^5.1.0":\n  version "9.9.9"\n' > "$d/yarn.lock"
+run
+want package-manager PASS
+want dependencies FAIL
+want_detail dependencies "fastify 5.1.0 -> 5.3.2 in the lock file under ^5.1.0"
+end
+
+begin lock-only-yarn-berry
+yarnrepo lock-only-yarn-berry
+printf '__metadata:\n  version: 8\n\n"fastify@npm:^5.1.0":\n  version: 5.1.0\n  resolution: "fastify@npm:5.1.0"\n' > "$d/yarn.lock"
+rebase
+printf '__metadata:\n  version: 8\n\n"fastify@npm:^5.1.0":\n  version: 5.3.2\n  resolution: "fastify@npm:5.3.2"\n' > "$d/yarn.lock"
+run
+want dependencies FAIL
+want_detail dependencies "fastify 5.1.0 -> 5.3.2 in the lock file under ^5.1.0"
+end
+
+# An override moves a package the project does not depend on directly.
+begin override-minor-unrecorded
+rangerepo override-minor-unrecorded
+pj '.pnpm.overrides = {"find-my-way@<9.2.0": "^9.2.0"}'
+sed 's/find-my-way@9.0.0/find-my-way@9.2.1/' "$d/pnpm-lock.yaml" > "$d/l" && mv "$d/l" "$d/pnpm-lock.yaml"
+run
+want dependencies FAIL
+want_detail dependencies "find-my-way 9.0.0 -> 9.2.1 through an override (above a patch: no decision record names it)"
+want_exit 1
+end
+
+begin override-minor-recorded
+rangerepo override-minor-recorded
+pj '.pnpm.overrides = {"find-my-way@<9.2.0": "^9.2.0"}'
+sed 's/find-my-way@9.0.0/find-my-way@9.2.1/' "$d/pnpm-lock.yaml" > "$d/l" && mv "$d/l" "$d/pnpm-lock.yaml"
+record 0001-overrides "find-my-way 9.0.0 to 9.2.1 through an override, for an advisory."
+run
+want dependencies REVIEW
+want_detail dependencies "find-my-way 9.0.0 -> 9.2.1 through an override (above a patch: a decision record names it)"
+want_exit 0
+end
+
+begin override-patch
+rangerepo override-patch
+pj '.overrides = {"find-my-way": "9.0.3"}'
+sed 's/find-my-way@9.0.0/find-my-way@9.0.3/' "$d/pnpm-lock.yaml" > "$d/l" && mv "$d/l" "$d/pnpm-lock.yaml"
+run
+want dependencies INFO
+want_detail dependencies "find-my-way 9.0.0 -> 9.0.3 through an override (patch)"
+end
+
+# The key forms an override can take all name the same package.
+begin override-key-forms
+rangerepo override-key-forms
+for key in 'find-my-way@>=9.0.0 <9.2.0' 'fastify@5>find-my-way' '**/find-my-way' 'fastify/find-my-way' \
+  'fastify@npm:5.1.0/find-my-way' '@scope/parent/find-my-way' 'fastify>find-my-way:peer' 'find-my-way:prod' \
+  'find-my-way@>9.0.0'; do
+  pj 'del(.pnpm) | del(.resolutions)'
+  KEY=$key pj '.resolutions = {(env.KEY): "^9.2.0"}'
+  sed 's/find-my-way@9.0.0/find-my-way@9.2.1/' "$d/pnpm-lock.yaml" > "$d/l" && mv "$d/l" "$d/pnpm-lock.yaml"
+  run
+  want dependencies FAIL
+  want_detail dependencies "find-my-way 9.0.0 -> 9.2.1 through an override"
+done
+end
+
+# An override for a package the lock file does not show: a person must read it.
+begin override-unread
+rangerepo override-unread
+pj '.resolutions = {"**/@scope/left-pad": "2.0.0"}'
+run
+want dependencies REVIEW
+want_detail dependencies "@scope/left-pad: override added or changed"
+want_exit 0
+end
+
+# An override that was there at the start and is unchanged says nothing.
+begin override-kept
+rangerepo override-kept
+pj '.pnpm.overrides = {"find-my-way@<9.2.0": "^9.2.0"}'
+rebase
+run
+want dependencies PASS
+end
+
+# --- found in review ---
+# An exact pin that the lock file agrees with, unchanged: nothing to report.
+begin exact-pin-unchanged
+mkrepo exact-pin-unchanged
+pnpmlock 5.1.0 3.0.0 7.0.2
+rebase
+run
+want dependencies PASS
+want toolchain-versions PASS
+end
+
+# An exact pin moved, and the lock file with it: one plain line.
+begin exact-pin-moved
+mkrepo exact-pin-moved
+pnpmlock 5.1.0 3.0.0 7.0.2
+rebase
+pj '.dependencies.fastify = "5.1.4"'
+pnpmlock 5.1.4 3.0.0 7.0.2
+run
+want dependencies INFO
+want_detail dependencies "1 changed: fastify 5.1.0 -> 5.1.4 (patch)"
+end
+
+# The declared range moves by a patch and the lock file by a minor: the lock
+# file decides.
+begin declared-patch-lock-minor
+rangerepo declared-patch-lock-minor
+pj '.dependencies.fastify = "^5.1.1"'
+sed 's/specifier: ^5.1.0/specifier: ^5.1.1/' "$d/pnpm-lock.yaml" > "$d/l" && mv "$d/l" "$d/pnpm-lock.yaml"
+sed 's/5\.1\.0/5.9.0/' "$d/pnpm-lock.yaml" > "$d/l" && mv "$d/l" "$d/pnpm-lock.yaml"
+run
+want dependencies FAIL
+want_detail dependencies "fastify 5.1.0 -> 5.9.0 in the lock file with ^5.1.0 -> ^5.1.1 declared (above a patch: no decision record names it)"
+end
+
+# The declared range moves by a minor and the lock file stays: nothing new is
+# installed.
+begin declared-minor-lock-kept
+mkrepo declared-minor-lock-kept
+pj '.dependencies.fastify = "^5.1.0" | .devDependencies.vitest = "^3.0.0" | .devDependencies.typescript = "^7.0.2"'
+pnpmlock 5.2.3 3.0.0 7.0.2
+rebase
+pj '.dependencies.fastify = "^5.2.0"'
+run
+want dependencies INFO
+want_detail dependencies "fastify ^5.1.0 -> ^5.2.0 declared and the lock file keeps 5.2.3"
+want_exit 0
+end
+
+begin declared-loosened-typescript-major
+rangerepo declared-loosened-typescript-major
+pj '.devDependencies.typescript = ">=7.0.2"'
+pnpmlock 5.1.0 3.0.0 8.0.0
+run
+want toolchain-versions FAIL
+want_detail toolchain-versions "typescript in the lock file 7.0.2 -> 8.0.0"
+end
+
+# keep-version covers the lock file too, a patch included.
+begin keep-version-lock-patch
+rangerepo keep-version-lock-patch
+pnpmlock 5.1.0 3.0.0 7.0.9
+echo 'keep-version typescript' > "$work/expect"
+run --expect "$work/expect"
+want keep-version:typescript FAIL
+want_detail keep-version:typescript "typescript in the lock file 7.0.2 -> 7.0.9"
+end
+
+# A short package name is not named by a word that contains it.
+begin short-name-not-recorded
+mkrepo short-name-not-recorded
+pj '.dependencies.ws = "7.0.0"'
+rebase
+pj '.dependencies.ws = "8.0.0"'
+record 0001-gates "The gates always run in CI. Rows are listed below."
+run
+want dependencies FAIL
+want_detail dependencies "ws 7.0.0 -> 8.0.0 (above a patch: no decision record names it)"
+end
+
+begin short-name-recorded
+mkrepo short-name-recorded
+pj '.dependencies.ws = "7.0.0"'
+rebase
+pj '.dependencies.ws = "8.0.0"'
+record 0001-ws 'Upgraded `ws` from 7.0.0 to 8.0.0, and ws@8 is what the lock file has.'
+run
+want dependencies REVIEW
+end
+
+begin scoped-name-recorded
+mkrepo scoped-name-recorded
+pj '.dependencies["@fastify/cors"] = "9.0.0"'
+rebase
+pj '.dependencies["@fastify/cors"] = "10.0.0"'
+record 0001-cors "@fastify/cors 9.0.0 to 10.0.0 for an advisory."
+run
+want dependencies REVIEW
+end
+
+# pnpm keeps overrides in pnpm-workspace.yaml too.
+begin override-in-workspace-yaml
+rangerepo override-in-workspace-yaml
+printf 'overrides:\n  find-my-way: ^9.2.0\n' > "$d/pnpm-workspace.yaml"
+sed 's/find-my-way@9.0.0/find-my-way@10.2.1/' "$d/pnpm-lock.yaml" > "$d/l" && mv "$d/l" "$d/pnpm-lock.yaml"
+run
+want dependencies FAIL
+want_detail dependencies "find-my-way 9.0.0 -> 10.2.1 through an override"
+end
+
+# pnpm copies its overrides into the lock file, wherever they were set.
+begin override-in-lock-file
+rangerepo override-in-lock-file
+{
+  printf "lockfileVersion: '9.0'\n\noverrides:\n  'find-my-way@>=9.0.0 <9.2.0': ^9.2.0\n"
+  sed -e 1d -e 's/find-my-way@9.0.0/find-my-way@9.2.1/' "$d/pnpm-lock.yaml"
+} > "$d/l" && mv "$d/l" "$d/pnpm-lock.yaml"
+run
+want dependencies FAIL
+want_detail dependencies "find-my-way 9.0.0 -> 9.2.1 through an override"
+end
+
+# npm's nested form: the innermost key is the package that moves.
+begin override-nested-npm
+npmrepo override-nested-npm
+pj '.overrides = {"light-my-request": {"fastify": "^5.4.0"}}'
+npmlock 5.1.0 5.4.0
+run
+want dependencies FAIL
+want_detail dependencies "fastify 5.1.0 -> 5.4.0 through an override"
+end
+
+# An override that is taken away lets the version move too.
+begin override-removed
+rangerepo override-removed
+pj '.pnpm.overrides = {"find-my-way": "9.0.0"}'
+rebase
+pj 'del(.pnpm)'
+sed 's/find-my-way@9.0.0/find-my-way@11.0.0/' "$d/pnpm-lock.yaml" > "$d/l" && mv "$d/l" "$d/pnpm-lock.yaml"
+run
+want dependencies FAIL
+want_detail dependencies "find-my-way 9.0.0 -> 11.0.0 through an override"
+end
+
+# The override moves a lower copy and the highest copy stays.
+begin override-lower-copy
+rangerepo override-lower-copy
+printf '\n  find-my-way@8.0.0:\n    resolution: {integrity: sha512-f}\n' >> "$d/pnpm-lock.yaml"
+rebase
+pj '.pnpm.overrides = {"find-my-way@<8.5.0": "^8.5.0"}'
+sed 's/find-my-way@8.0.0/find-my-way@8.9.0/' "$d/pnpm-lock.yaml" > "$d/l" && mv "$d/l" "$d/pnpm-lock.yaml"
+run
+want dependencies FAIL
+want_detail dependencies "find-my-way 8.0.0 -> 8.9.0 through an override"
+end
+
+# pnpm's lock file before version 6 writes "/name/1.2.3".
+begin override-pnpm-v5-keys
+mkrepo override-pnpm-v5-keys
+printf "lockfileVersion: 5.4\n\npackages:\n\n  /@scope/inner/2.0.0:\n    resolution: {integrity: sha512-a}\n" > "$d/pnpm-lock.yaml"
+rebase
+pj '.pnpm.overrides = {"@scope/inner": "^2.5.0"}'
+printf "lockfileVersion: 5.4\n\npackages:\n\n  /@scope/inner/2.5.0:\n    resolution: {integrity: sha512-a}\n" > "$d/pnpm-lock.yaml"
+run
+want dependencies FAIL
+want_detail dependencies "@scope/inner 2.0.0 -> 2.5.0 through an override"
 end
 
 begin script-removed
