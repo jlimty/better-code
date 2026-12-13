@@ -5,9 +5,6 @@
 # branch, reads the result and deletes the branch. Not a required check.
 # Each job also reports, without failing, which spec rules have no test
 # named after them (scripts/rule-coverage.sh, copied in by eval-push.sh).
-# A project whose manifest entry has a "verify" folder (a real-bug case's
-# hidden checks, see scripts/eval-collect.sh) runs that folder's verify.sh
-# instead of the dependency fill-in and the check command.
 #
 # The projects are agent-written code: this workflow has read-only
 # permissions, no secrets, and keeps no git credentials.
@@ -37,15 +34,13 @@ jobs:
     needs: list
     name: gates (${{ matrix.id }})
     runs-on: ubuntu-latest
-    # A verify folder runs a real project's whole test suite, some of it twice.
-    timeout-minutes: ${{ matrix.verify && 45 || 20 }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.list.outputs.projects) }}
     env:
       PROJECT: ${{ matrix.path }}
-      VERIFY: ${{ matrix.verify }}
     # For Python and TypeScript projects that test against PostgreSQL (the
     # postgres:postgres@localhost:5432 the booking fixtures expect). Go
     # projects ignore it.
@@ -82,10 +77,9 @@ jobs:
         working-directory: ${{ runner.temp }}/p
         run: |
           if [ -f go.mod ]; then lang=go
-          # A real Python project may predate pyproject.toml (setup.py only).
-          elif [ -f pyproject.toml ] || [ -f setup.py ]; then lang=python
+          elif [ -f pyproject.toml ]; then lang=python
           elif [ -f package.json ]; then lang=typescript
-          else echo "no go.mod, pyproject.toml, setup.py or package.json" >&2; exit 1
+          else echo "no go.mod, pyproject.toml or package.json" >&2; exit 1
           fi
           echo "lang=$lang" | tee -a "$GITHUB_OUTPUT"
       # The go line in go.mod is a minimum. Install the newest patch of that
@@ -96,13 +90,7 @@ jobs:
         name: Go version
         if: steps.lang.outputs.lang == 'go'
         working-directory: ${{ runner.temp }}/p
-        # A verify folder pins the Go its known failures were recorded with.
         run: |
-          if [ -n "$VERIFY" ]; then
-            minor=$(tr -d '[:space:]' < "$GITHUB_WORKSPACE/$VERIFY/go-version")
-            echo "minor=$minor" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           minor=$(sed -n 's/^go \([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' go.mod)
           [ -n "$minor" ] || { echo "no go line in go.mod" >&2; exit 1; }
           echo "minor=$minor" >> "$GITHUB_OUTPUT"
@@ -120,26 +108,20 @@ jobs:
         if: steps.lang.outputs.lang == 'python'
         working-directory: ${{ runner.temp }}/p
         run: |
-          v=
-          [ ! -f pyproject.toml ] || v=$(python3 -c 'import tomllib; r=tomllib.load(open("pyproject.toml","rb")).get("tool",{}).get("uv",{}).get("required-version",""); print(r[2:] if r.startswith("==") else "")')
+          v=$(python3 -c 'import tomllib; r=tomllib.load(open("pyproject.toml","rb")).get("tool",{}).get("uv",{}).get("required-version",""); print(r[2:] if r.startswith("==") else "")')
           echo "version=${v:-0.11.32}" | tee -a "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         if: steps.lang.outputs.lang == 'python'
         with:
           version: ${{ steps.uvver.outputs.version }}
       # Node at the version the project pins in .nvmrc, so the project's own pin
-      # decides; projects without one get the current LTS. A verify folder pins
-      # the Node its known failures were recorded with.
+      # decides; projects without one get the current LTS.
       - id: nodever
         name: Node version
         if: steps.lang.outputs.lang == 'typescript'
         working-directory: ${{ runner.temp }}/p
         run: |
-          if [ -n "$VERIFY" ] && [ -f "$GITHUB_WORKSPACE/$VERIFY/node-version" ]; then
-            v=$(tr -d '[:space:]v' < "$GITHUB_WORKSPACE/$VERIFY/node-version")
-          else
-            v=$(tr -d '[:space:]v' < .nvmrc 2>/dev/null || true)
-          fi
+          v=$(tr -d '[:space:]v' < .nvmrc 2>/dev/null || true)
           echo "version=${v:-24}" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.lang.outputs.lang == 'typescript'
@@ -147,19 +129,14 @@ jobs:
           node-version: ${{ steps.nodever.outputs.version }}
       - id: deps
         name: deps
-        if: ${{ !matrix.verify }}
         working-directory: ${{ runner.temp }}/p
         run: sh "$GITHUB_WORKSPACE/scripts/eval-deps.sh"
       - name: CI filled in dependencies
         if: steps.deps.outputs.changed == 'true'
         working-directory: ${{ runner.temp }}/p
         run: git status --short
-      - name: verify (hidden checks)
-        if: ${{ matrix.verify }}
-        working-directory: ${{ runner.temp }}/p
-        run: sh "$GITHUB_WORKSPACE/$VERIFY/verify.sh" "$GITHUB_WORKSPACE/$VERIFY"
       - name: make check
-        if: steps.lang.outputs.lang != 'typescript' && !matrix.verify
+        if: steps.lang.outputs.lang != 'typescript'
         working-directory: ${{ runner.temp }}/p
         # A Python project that depends on psycopg gets the service above as
         # TEST_DATABASE_URL (the name the Python skill tells its tests to read),
@@ -177,7 +154,7 @@ jobs:
       # unless the project's own environment says otherwise, and only for a
       # project that depends on a PostgreSQL client.
       - name: npm run check
-        if: steps.lang.outputs.lang == 'typescript' && !matrix.verify
+        if: steps.lang.outputs.lang == 'typescript'
         working-directory: ${{ runner.temp }}/p
         run: |
           npm ci --ignore-scripts

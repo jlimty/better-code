@@ -1,3 +1,0 @@
-# darkreader's `npm test` (package.json), run through npx so file arguments
-# and --json reach Jest.
-npx jest --config=tests/jest.config.js
