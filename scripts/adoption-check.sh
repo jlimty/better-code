@@ -119,12 +119,16 @@ if [ -n "$expect" ]; then
   done < "$expect"
 fi
 
+# Folders an install leaves behind. They are not the adoption's work, even in
+# a repository that does not ignore them.
+installed='(^|/)(node_modules|\.pnpm-store)/'
+
 # --- what changed ---
 # "S<tab>path": A added, M modified, D deleted, against the starting commit.
 # New files git does not ignore count as added.
 {
   g diff --no-renames --name-status "$base" --
-  g ls-files --others --exclude-standard | sed 's/^/A	/'
+  g ls-files --others --exclude-standard | grep -Ev "$installed" | sed 's/^/A	/'
 } | sort -u > "$tmp/changed"
 cut -f2- "$tmp/changed" > "$tmp/changed-paths"
 awk -F'\t' '$1 == "A"' "$tmp/changed" | cut -f2- > "$tmp/added"
@@ -134,7 +138,7 @@ awk -F'\t' '$1 == "A"' "$tmp/changed" | cut -f2- > "$tmp/added"
 # touched: new, or changed since.
 : > "$tmp/records-new"
 : > "$tmp/records-touched"
-(cd "$repo" && find . \( -name node_modules -o -name .git \) -prune -o -type f -name '*.md' -print) \
+(cd "$repo" && find . \( -name node_modules -o -name .pnpm-store -o -name .git \) -prune -o -type f -name '*.md' -print) \
   | sed 's|^\./||' | grep -E '(^|/)(adr|adrs|decisions|decision-records)/' > "$tmp/records-all" || true
 while IFS= read -r f; do
   if ! base_has "$f"; then
@@ -499,7 +503,7 @@ while IFS= read -r v; do
 done < "$tmp/keep-version"
 
 # Markdown git tracks or does not ignore, that is on disk.
-{ g ls-files; g ls-files --others --exclude-standard; } | grep '\.md$' | sort -u > "$tmp/md" || true
+{ g ls-files; g ls-files --others --exclude-standard; } | grep '\.md$' | grep -Ev "$installed" | sort -u > "$tmp/md" || true
 : > "$tmp/rule-files"
 while IFS= read -r f; do
   [ -f "$repo/$f" ] || continue

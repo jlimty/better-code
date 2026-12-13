@@ -487,6 +487,20 @@ want_exit 0
 want package-manager n/a
 end
 
+# A package store or dependency folder the install left in the repository is
+# not the adoption's work, even where the project does not ignore it.
+begin install-folders-ignored
+mkrepo install-folders-ignored
+mkdir -p "$d/.pnpm-store/v11/files" "$d/vendor/node_modules/x"
+printf -- '- **RATE-1** a rule in a package readme\n' > "$d/.pnpm-store/v11/files/README.md"
+printf -- '- **RATE-2** another\n' > "$d/vendor/node_modules/x/README.md"
+printf 'spec-from docs/design\nadopted\n' > "$work/expect"
+run --expect "$work/expect"
+want spec-from FAIL
+want_detail spec-from "no file under docs/design defines rules"
+want_detail adopted "rules defined in a document"
+end
+
 begin bad-base
 mkrepo bad-base
 base=deadbeef
