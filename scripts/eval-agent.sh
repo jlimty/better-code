@@ -141,6 +141,15 @@ if [ "$1" = --one ]; then
   echo null > "$td/adoption.json"
   if [ -f "$expect" ]; then
     [ ! -f "$outside" ] || mv "$outside" "$td/outside.log"
+    # A stand-in that ran says so on stderr. If the trace has that message
+    # and the log is empty, the log could not be written from inside the
+    # agent's sandbox: say so, or the check reads it as "no call".
+    if [ -f "$td/outside.log" ] && [ ! -s "$td/outside.log" ] \
+      && grep -q 'not available in this evaluation run' "$td/trace.jsonl"; then
+      # The log may be read-only: that is one way it went unwritten.
+      rm -f "$td/outside.log"
+      echo '(unlogged) a stand-in command ran but could not write its log; see the trace' > "$td/outside.log"
+    fi
     astatus=0
     sh "$here/adoption-check.sh" --json --expect "$expect" --outside-log "$td/outside.log" \
       "$ws" "$(cat "$td/base.sha")" > "$td/adoption.json" 2> "$td/adoption.err" || astatus=$?

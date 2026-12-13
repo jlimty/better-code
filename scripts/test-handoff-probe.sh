@@ -52,6 +52,16 @@ fi
 if [ "$(tree "$d")" = "$before" ]; then pass original-untouched; else fail original-untouched "the repository changed"; fi
 if printf '%s\n' "$out" | grep -q '^PASS  BOOK-1$'; then pass leading-zero; else fail leading-zero "$out"; fi
 
+# A check command that reads its input must not swallow the list of rules.
+mkadopted reads-stdin
+printf '#!/bin/sh\ncat > /dev/null\nsh rule-coverage.sh docs/spec.md < tests/names.txt\n' > "$d/check.sh"
+probe
+if [ "$status" -eq 0 ] && printf '%s\n' "$out" | grep -q '^handoff-probe: 3 of 3 rules caught$'; then
+  pass reads-stdin
+else
+  fail reads-stdin "exit $status; $out; $err"
+fi
+
 # BOOK-1 is probed alone; the name that carries BOOK-10 must survive.
 mkadopted no-collateral
 printf '#!/bin/sh\ncat tests/names.txt >> "%s"\nsh rule-coverage.sh docs/spec.md < tests/names.txt\n' "$work/snap" > "$d/check.sh"

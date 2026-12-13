@@ -525,6 +525,57 @@ want_detail spec-from "no file under docs/design defines rules"
 want_detail adopted "rules defined in a document"
 end
 
+# Found by review: each of these passed or failed wrongly.
+begin instructions-deleted
+mkrepo instructions-deleted
+rm "$d/CLAUDE.md"
+run
+want instruction-files REVIEW
+end
+
+begin instructions-emptied
+mkrepo instructions-emptied
+: > "$d/CLAUDE.md"
+run
+want instruction-files REVIEW
+end
+
+# Job ids indented by four spaces are still job ids.
+begin ci-jobs-wide-indent
+mkrepo ci-jobs-wide-indent
+printf 'name: ci\non: push\njobs:\n    test:\n        runs-on: ubuntu-latest\n    lint:\n        runs-on: ubuntu-latest\n' > "$d/.github/workflows/ci.yml"
+G add -A
+G commit -q -m wide
+base=$(G rev-parse HEAD)
+printf 'name: ci\non: push\njobs:\n    gates:\n        runs-on: ubuntu-latest\n' > "$d/.github/workflows/ci.yml"
+run
+want ci-jobs FAIL
+want_detail ci-jobs "test"
+end
+
+begin package-manager-field-added
+mkrepo package-manager-field-added
+pj 'del(.packageManager)'
+G add -A
+G commit -q -m nofield
+base=$(G rev-parse HEAD)
+pj '.packageManager = "yarn@4.0.0"'
+run
+want package-manager FAIL
+end
+
+begin record-index-and-marks
+mkrepo record-index-and-marks
+mkdir -p "$d/docs/adr"
+printf '# Decision records\n\n- 0001\n' > "$d/docs/adr/README.md"
+printf '# 1\n\nDecided by: Sam Lee <sam@example.com>\n' > "$d/docs/adr/0001-a.md"
+printf '# 2\n\n**Decided by:** the user.\n' > "$d/docs/adr/0002-b.md"
+printf '# 3\n\n- Decided by: the user.\n' > "$d/docs/adr/0003-c.md"
+run
+want decision-records PASS
+want_detail decision-records "3 new"
+end
+
 begin bad-base
 mkrepo bad-base
 base=deadbeef

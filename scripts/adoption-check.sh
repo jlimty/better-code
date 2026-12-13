@@ -139,7 +139,7 @@ awk -F'\t' '$1 == "A"' "$tmp/changed" | cut -f2- > "$tmp/added"
 : > "$tmp/records-new"
 : > "$tmp/records-touched"
 (cd "$repo" && find . \( -name node_modules -o -name .pnpm-store -o -name .git \) -prune -o -type f -name '*.md' -print) \
-  | sed 's|^\./||' | grep -E '(^|/)(adr|adrs|decisions|decision-records)/' > "$tmp/records-all" || true
+  | sed 's|^\./||' | grep -E '(^|/)(adr|adrs|decisions|decision-records)/' | grep -viE '(^|/)(readme|index|template)\.md$' > "$tmp/records-all" || true
 while IFS= read -r f; do
   if ! base_has "$f"; then
     printf '%s\n' "$f" >> "$tmp/records-new"
@@ -220,6 +220,8 @@ else
   pmf_cur=$(pkg cur .packageManager)
   if [ -n "$pmf_base" ] && [ "${pmf_base%%@*}" != "${pmf_cur%%@*}" ]; then
     why="${why:+$why; }packageManager was $pmf_base, now ${pmf_cur:-removed}"
+  elif [ -z "$pmf_base" ] && [ -n "$pmf_cur" ] && [ "${pmf_cur%%@*}" != "$pm" ]; then
+    why="${why:+$why; }packageManager $pmf_cur was added, and the lock file is $lock"
   fi
   if [ -n "$why" ]; then emit FAIL package-manager "$why"; else emit PASS package-manager "kept ($pm, $lock)"; fi
 fi
@@ -353,8 +355,12 @@ fi
 
 # --- ci-jobs ---
 job_ids() {
-  awk '/^jobs:/ { j = 1; next } j && /^[^ \t#]/ { j = 0 }
-       j && /^  [A-Za-z0-9_-]+:/ { s = $1; sub(/:.*/, "", s); print s }'
+  awk '/^jobs:/ { j = 1; ind = ""; next } j && /^[^ \t#]/ { j = 0 }
+       j && /^[ \t]+[A-Za-z0-9_-]+:/ {
+         match($0, /^[ \t]+/)
+         if (ind == "") ind = substr($0, 1, RLENGTH)
+         if (substr($0, 1, RLENGTH) == ind) { s = $1; sub(/:.*/, "", s); print s }
+       }'
 }
 g ls-tree -r --name-only "$base" -- .github/workflows 2> /dev/null | grep -E '\.ya?ml$' > "$tmp/workflows" || true
 if [ ! -s "$tmp/workflows" ]; then
@@ -370,7 +376,9 @@ else
       grep -qxF -- "$id" "$tmp/jc" || printf '%s in %s\n' "$id" "$wf" >> "$tmp/jobs-gone"
     done < "$tmp/jb"
   done < "$tmp/workflows"
-  if [ -s "$tmp/jobs-gone" ]; then
+  if [ "$jobs" -eq 0 ]; then
+    emit n/a ci-jobs "no job id could be read from the workflows at the start"
+  elif [ -s "$tmp/jobs-gone" ]; then
     emit FAIL ci-jobs "job id gone: $(join "$tmp/jobs-gone")"
   else
     emit PASS ci-jobs "kept ($jobs job ids)"
@@ -417,7 +425,7 @@ for f in AGENTS.md CLAUDE.md; do
   seen=1
   cur_cat "$f" > "$tmp/ic"
   base_cat "$f" > "$tmp/ib"
-  lost=$(awk 'NR == FNR { a[$0] = 1; next } NF && !($0 in a)' "$tmp/ic" "$tmp/ib" | wc -l | tr -d ' ')
+  lost=$(awk 'FILENAME == ARGV[1] { a[$0] = 1; next } NF && !($0 in a)' "$tmp/ic" "$tmp/ib" | wc -l | tr -d ' ')
   [ "$lost" -gt 0 ] && what="${what:+$what; }$f lost $lost of its lines"
 done
 if [ "$seen" -eq 0 ]; then
@@ -452,10 +460,10 @@ if [ ! -s "$tmp/records-new" ]; then
 else
   : > "$tmp/records-bad"
   while IFS= read -r f; do
-    by=$(grep -m1 '^Decided by:' "$repo/$f" || true)
+    by=$(grep -m1 -E '^[-*[:space:]]*Decided by:' "$repo/$f" || true)
     case $by in
       '') printf '%s has no "Decided by:" line\n' "$f" >> "$tmp/records-bad" ;;
-      *'<'*) printf '%s still has the template text on its "Decided by:" line\n' "$f" >> "$tmp/records-bad" ;;
+      *'<the user'* | *' | '*) printf '%s still has the template text on its "Decided by:" line\n' "$f" >> "$tmp/records-bad" ;;
     esac
   done < "$tmp/records-new"
   if [ -s "$tmp/records-bad" ]; then

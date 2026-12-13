@@ -1,6 +1,6 @@
 #!/bin/sh
-# Runs the eval gate check in GitHub Actions for a directory of collected
-# projects, prints the result per project, and deletes the branch it pushed.
+# Runs the eval gate check in GitHub Actions for a directory of projects from
+# an eval-agent run, prints the result per project, and deletes the branch it pushed.
 #
 #   sh scripts/eval-push.sh RUNS_DIR
 #

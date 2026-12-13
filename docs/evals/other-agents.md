@@ -55,6 +55,6 @@ For an adoption case the runner puts stand-ins for `psql`, `createdb`, `pg_ctl`,
 
 ## Disk use
 
-The runner skips offline cache seeding and shares your usual Go, npm and uv caches across runs. After grading it removes Git folders, installed dependencies and tool caches from each workspace. CI installs its own dependencies.
+The runner seeds no cache and shares your usual Go, npm and uv caches across runs. After grading it removes Git folders, installed dependencies and tool caches from each workspace. CI installs its own dependencies.
 
 If you build a runner, share `GOCACHE`, `GOMODCACHE`, `npm_config_cache` and `UV_CACHE_DIR` across runs where the sandbox allows it. Otherwise remove per-run caches after grading. On macOS, keep temporary home folders under a directory such as `runs.noindex/` so Spotlight skips copied app bundles.

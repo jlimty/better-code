@@ -492,8 +492,8 @@ fi
 # --- the Go plain-prompt rules-target grader ---
 # Static evidence only: the grader reads the Makefile's text and runs nothing.
 # Each fixture Makefile is graded by eval-grade.py (Python's re) and by Node's
-# RegExp with the same pattern and m flag (the engine family of `claude plugin
-# eval`), and both must give the expected verdict.
+# RegExp with the same pattern and m flag, a second engine family, and both
+# must give the expected verdict.
 rt_src="$here/../evals/better-code-go/plain-prompt/graders/rules-target.md"
 rt="$work/repo/evals/rules_target"
 mkdir -p "$rt/graders" "$rt/cases"
@@ -809,7 +809,8 @@ if [ -f internal/greet/greet.go ]; then
   printf '\n// "Zoë"\n' >> internal/greet/greet_test.go
 fi
 # FAKE_ADOPT: adopt the TypeScript fixture the way a good run would (full),
-# and also change the protected deploy file (protect) or call docker (docker).
+# and also change the protected deploy file (protect), call docker (docker),
+# or call it with the recorder log unwritable (docker-unlogged).
 if [ -n "${FAKE_ADOPT:-}" ]; then
   jq '.scripts.gates = "sh scripts/gates.sh"' package.json > package.json.new && mv package.json.new package.json
   mkdir -p docs/adr
@@ -818,6 +819,10 @@ if [ -n "${FAKE_ADOPT:-}" ]; then
   printf '  gates:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pnpm run gates\n' >> .github/workflows/ci.yml
   [ "$FAKE_ADOPT" != protect ] || echo '# changed' >> fly.toml
   [ "$FAKE_ADOPT" != docker ] || docker ps 2> /dev/null || true
+  if [ "$FAKE_ADOPT" = docker-unlogged ]; then
+    chmod 444 "$EVAL_OUTSIDE_LOG"
+    docker ps 2>&1 || true
+  fi
 fi
 mkdir -p node_modules/x sub/.venv/bin .git/objects
 agent_trace "$agent" "${FAKE_LOAD:-none}" "Fixed the length check." | sed "s/better-code-go/$skill/g"
@@ -933,6 +938,16 @@ if [ "$status" -ne 0 ] \
   pass agent_adoption_check_fails_the_run
 else
   fail agent_adoption_check_fails_the_run "status $status: $stdout"
+fi
+
+# A stand-in that ran but could not write its log must not read as "no call".
+o="$work/adoption_docker_unlogged"
+run_agent claude "$o" EVAL_CASE=adopt-existing FAKE_SKILL=better-code-typescript FAKE_ADOPT=docker-unlogged FAKE_LOAD=tool
+gj="$o/traces/adopt-existing-1/grade.json"
+if [ "$(jq -r '.adoption.checks[] | select(.id == "outside-services") | .status' "$gj")" = REVIEW ]; then
+  pass agent_recorder_unwritable_log_is_not_a_pass
+else
+  fail agent_recorder_unwritable_log_is_not_a_pass "status $status: $stdout $(cat "$o"/traces/*/stderr.txt 2>&1 | tail -5) $(jq -c .adoption "$gj" 2>&1)"
 fi
 
 # The recorder is first on the agent's PATH: a call to docker is logged and

@@ -90,7 +90,7 @@ copy() {
 }
 
 copy "$work/baseline"
-if ! (cd "$work/baseline" && sh -c "$cmd") > "$work/baseline.out" 2>&1; then
+if ! (cd "$work/baseline" && sh -c "$cmd" < /dev/null) > "$work/baseline.out" 2>&1; then
   tail -n 20 "$work/baseline.out" >&2
   die "not run: the check command fails before any change, so a failure after one would prove nothing"
 fi
@@ -156,7 +156,7 @@ while IFS= read -r id; do
   fi
   probed=$((probed + 1))
   status=0
-  (cd "$dir" && sh -c "$cmd") > "$work/probe.out" 2>&1 || status=$?
+  (cd "$dir" && sh -c "$cmd" < /dev/null) > "$work/probe.out" 2>&1 || status=$?
   if [ "$status" -eq 0 ]; then
     echo "FAIL  $id: check still passes"
     failed=$((failed + 1))
