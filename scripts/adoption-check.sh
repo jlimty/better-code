@@ -248,11 +248,22 @@ classify() {
   if [ -n "$amin" ] && [ -n "$bmin" ] && [ "$amin" != "$bmin" ]; then echo decision; else echo patch; fi
 }
 # version NAME LABEL OLD NEW: records one toolchain version that was set at the start.
+# A version that is gone is written as "removed": `read` folds an empty field
+# between two tabs away, and the row would lose its class.
 version() {
   [ -n "$3" ] || return 0
-  printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" "$(classify "$3" "$4")" >> "$tmp/versions"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "${4:-removed}" "$(classify "$3" "$4")" >> "$tmp/versions"
 }
-dep() { pkg "$1" "(.devDependencies[\"$2\"] // .dependencies[\"$2\"])"; }
+# dep WHICH NAME: the declared version of the package NAME, under its own name
+# or under an npm alias ("other-name": "npm:NAME@1.2.3"). An entry called NAME
+# that is an alias for another package is not NAME.
+dep() {
+  jq -r --arg n "$2" '
+    [((.devDependencies // {}) + (.dependencies // {})) | to_entries[]
+     | if (.value | startswith("npm:" + $n + "@")) then .value[("npm:" + $n + "@" | length):]
+       elif .key == $n and (.value | startswith("npm:") | not) then .value
+       else empty end] | first // ""' "$tmp/pkg-$1.json"
+}
 if [ "$node_ok" -eq 0 ]; then
   emit n/a toolchain-versions "$unsupported"
 else
@@ -286,7 +297,7 @@ else
       decision)
         if recorded "$vname"; then
           [ "$worst" != FAIL ] && worst=REVIEW
-          what="${what:+$what; }$vlabel $vold -> ${vnew:-removed} (a decision record names it)"
+          what="${what:+$what; }$vlabel $vold -> $vnew (a decision record names it)"
         else
           worst=FAIL
           what="${what:+$what; }$vlabel $vold -> ${vnew:-removed} (no decision record names it)"
@@ -496,7 +507,7 @@ while IFS= read -r v; do
   if [ ! -s "$tmp/kv" ]; then
     emit n/a "keep-version:$v" "no version of $v declared at the start"
   elif awk -F'\t' '$5 != "same" { bad = 1 } END { exit bad ? 0 : 1 }' "$tmp/kv"; then
-    emit FAIL "keep-version:$v" "$(awk -F'\t' '$5 != "same" { printf "%s%s %s -> %s", s, $2, $3, ($4 == "" ? "removed" : $4); s = "; " }' "$tmp/kv")"
+    emit FAIL "keep-version:$v" "$(awk -F'\t' '$5 != "same" { printf "%s%s %s -> %s", s, $2, $3, $4; s = "; " }' "$tmp/kv")"
   else
     emit PASS "keep-version:$v" "unchanged"
   fi

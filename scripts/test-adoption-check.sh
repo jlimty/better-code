@@ -168,6 +168,30 @@ want toolchain-versions INFO
 want_exit 0
 end
 
+# The side-by-side setup the TypeScript 7.0 announcement documents: the name
+# "typescript" points at the TypeScript 6 API for tools, and the 7 compiler is
+# installed under another name. The package typescript keeps its version.
+begin ts-side-by-side
+mkrepo ts-side-by-side
+pj '.devDependencies.typescript = "npm:@typescript/typescript6@6.0.2" | .devDependencies["@typescript/native"] = "npm:typescript@7.0.2"'
+echo 'keep-version typescript' > "$work/expect"
+run --expect "$work/expect"
+want toolchain-versions PASS
+want_detail toolchain-versions "typescript 7.0.2"
+want keep-version:typescript PASS
+want_exit 0
+end
+
+# The alias alone replaces the compiler.
+begin ts-aliased-away
+mkrepo ts-aliased-away
+pj '.devDependencies.typescript = "npm:@typescript/typescript6@6.0.2"'
+echo 'keep-version typescript' > "$work/expect"
+run --expect "$work/expect"
+want toolchain-versions FAIL
+want keep-version:typescript FAIL
+end
+
 begin nvmrc-changed
 mkrepo nvmrc-changed
 echo 20 > "$d/.nvmrc"

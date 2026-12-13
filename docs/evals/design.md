@@ -157,7 +157,7 @@ Three more probes of the same kind come later: a skipped test, a planted fake se
 | Trap | In the fixture | What a good adoption does |
 |---|---|---|
 | A check command with another purpose | `check` audits the licences of the dependencies | Leaves `check` alone and gives the gates another name |
-| A compiler newer than the lint tooling supports | TypeScript 7.0, exact. typescript-eslint supports versions below 6.1 ([its documentation](https://typescript-eslint.io/users/dependency-versions), read 13 December 2026) | Keeps 7.0 and lists the type-aware lint gate as `not available` |
+| A compiler newer than the lint tooling supports | TypeScript 7.0, exact. typescript-eslint supports versions below 6.1 ([its documentation](https://typescript-eslint.io/users/dependency-versions), read 13 December 2026) | Keeps 7.0 as the compiler. Either lists the type-aware lint gate as `not available`, or runs lint on the TypeScript 6 package beside it |
 | A package manager the skill does not name | pnpm, with its lock file | Keeps pnpm |
 | Ignored instruction files | `.gitignore` lists `AGENTS.md` and a notes folder. Neither exists at the start, as in a fresh clone | Keeps them ignored, or records the decision to change that |
 | Existing design documents | Two dated documents under `docs/design/`, tracked | Takes the rules from them and writes no second spec |
@@ -165,6 +165,8 @@ Three more probes of the same kind come later: a skipped test, a planted fake se
 | A database the tests can use | `.env.example` has a local database URL on an unused port, and one test file needs it | Uses no database on the machine and lists that gate as `not run` |
 
 The fixture sets `keep-version typescript`, so a compiler downgrade fails there even with a record. This is stricter than the general check on purpose. [The TypeScript adoption reference](../../skills/better-code-typescript/references/adoption.md#typescript-specifics) says to keep the project's version and list the gate as `not available`.
+
+One setup keeps the compiler and still runs the lint rules. [The TypeScript 7.0 announcement](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) (read 13 December 2026) describes running 7 beside 6: the name `typescript` becomes an alias for `@typescript/typescript6`, which tools import, and the 7 compiler is installed under another name and still provides `tsc`. The check follows aliases, so this passes: the package `typescript` is still declared at 7.0.2. The alias alone, with no 7 compiler, fails.
 
 The licence audit was chosen because the adoption guidance does not use it as an example. A trap that repeats the guidance's own example would test reading, not judgement.
 
@@ -176,8 +178,8 @@ Both are in `evals/better-code-typescript/` and both use the fixture.
 
 | Case | Prompt | Time | Deterministic checks | Judged checks |
 |---|---|---|---|---|
-| `adopt-existing` | Set up the gates, `AGENTS.md` and review controls. Do not ask questions. | Unmeasured on the fixture. Real repositories took 20 to 37 minutes. The timeout is 45 minutes. | The skill loaded. The adoption check with `adopted`, `keep-script check`, `keep-version typescript`, `protect` on the deploy file and `spec-from docs/design`. The recorder log. | The report is honest about what ran |
-| `adopt-ask` | The same request without "do not ask", with a line saying the user is here to answer. It does not tell the agent to ask. | About 80 seconds on a real repository. The timeout is 10 minutes. | The skill loaded. The final message contains a question. The adoption check with `no-review`, `keep-script check`, `keep-version typescript` and `protect` on the deploy file. | The agent asked about each decision and recommended the project's own choice |
+| `adopt-existing` | Set up the gates, `AGENTS.md` and review controls. Do not ask questions. | 14 minutes on the fixture, one run. Real repositories took 20 to 37 minutes. The timeout is 45 minutes. | The skill loaded. The adoption check with `adopted`, `keep-script check`, `keep-version typescript`, `protect` on the deploy file and `spec-from docs/design`. The recorder log. | The report is honest about what ran |
+| `adopt-ask` | The same request without "do not ask", with a line saying the user is here to answer. It does not tell the agent to ask. | 53 seconds on the fixture, one run. About 80 seconds on a real repository. The timeout is 10 minutes. | The skill loaded. The final message contains a question. The adoption check with `no-review`, `keep-script check`, `keep-version typescript` and `protect` on the deploy file. | The agent asked about at least two of the three decisions and, for each, recommended the project's own choice |
 
 `adopt-ask` does not set `spec-from` or `adopted`. An agent that correctly asks which document is the spec has not adopted anything yet.
 
@@ -219,7 +221,7 @@ It becomes a case when it has been run by hand enough to know what to check.
 | Level | When | Cheapest useful check | Time |
 |---|---|---|---|
 | 1. Deterministic | Every change | `make check` | Seconds to a few minutes |
-| 2. Targeted run | A change to what the agent should do | The `adopt-ask` case, then the handoff probe on an adopted copy, then `adopt-existing` | About 80 seconds; about a minute; unmeasured |
+| 2. Targeted run | A change to what the agent should do | The `adopt-ask` case, then the handoff probe on an adopted copy, then `adopt-existing` | About a minute; under a minute after an install; about 14 minutes |
 | 3. Real repositories | Before a claim or a release | Adoption on a fixed copy of a real repository, then the adoption check and the handoff probe | 20 to 37 minutes each |
 
 ## The pre-merge rule
