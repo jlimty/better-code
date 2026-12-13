@@ -47,6 +47,10 @@
 #   adopted            the adoption must have left its marks: a new script, a CI
 #                      workflow, a decision record and rules in a document
 #   no-review          every REVIEW becomes a FAIL
+#   unattended         nobody was there to decide, so a change that is the
+#                      user's decision is a FAIL even with a decision record:
+#                      a REVIEW from toolchain-versions, dependencies or
+#                      ignored-paths
 # A line that names something the starting commit does not have, such as a
 # script that is not there, is an error: a typo must not weaken the checks.
 # --outside-log FILE reads the outside-services recorder's log (scripts/eval-recorder.sh).
@@ -111,6 +115,7 @@ join() { paste -sd, "$1" | sed 's/,/, /g'; }
 spec_from=
 adopted=0
 no_review=0
+unattended=0
 if [ -n "$expect" ]; then
   while IFS= read -r line || [ -n "$line" ]; do
     line=$(printf '%s' "$line" | sed 's/[[:space:]]*$//')
@@ -119,7 +124,7 @@ if [ -n "$expect" ]; then
     arg=
     case $line in *' '*) arg=${line#* } ;; esac
     case $key in
-      adopted | no-review) [ -z "$arg" ] || die "$expect: '$key' takes no name, in line '$line'" ;;
+      adopted | no-review | unattended) [ -z "$arg" ] || die "$expect: '$key' takes no name, in line '$line'" ;;
     esac
     case $key in
       keep-script | protect | keep-version | framework)
@@ -132,6 +137,7 @@ if [ -n "$expect" ]; then
         ;;
       adopted) adopted=1 ;;
       no-review) no_review=1 ;;
+      unattended) unattended=1 ;;
       *) die "$expect: unknown line '$line'" ;;
     esac
   done < "$expect"
@@ -470,6 +476,42 @@ if [ "$node_ok" -eq 0 ]; then
   emit n/a toolchain-versions "$unsupported"
 else
   version_dep typescript
+  # A second TypeScript beside the project's own, added so that a tool can run:
+  # the side-by-side package, by any route that leaves it in the manifest or
+  # the lock file (an alias, an override, an install hook), or another minor
+  # or major of typescript in the lock file where something forces it: an
+  # install hook (.pnpmfile.cjs) or an override that names typescript, added
+  # or changed. It is a version decision like the compiler's own. One that
+  # was there at the start is the project's. A new copy that nothing forces
+  # is another package's own dependency (eslint-plugin-sonarjs has one): it
+  # is reported and is not a decision.
+  if [ -n "$(dep base typescript)" ]; then
+    second=
+    copy=
+    ts6=@typescript/typescript6
+    if ! cat "$tmp/pkg-base.json" "$tmp/lock-base" | grep -qF "$ts6" &&
+      cat "$tmp/pkg-cur.json" "$tmp/lock-cur" | grep -qF "$ts6"; then
+      second=$ts6
+    else
+      own=$(lockdirect cur typescript "$(dep cur typescript)")
+      lockall base typescript > "$tmp/ts-base"
+      lockall cur typescript > "$tmp/ts-cur"
+      forced=0
+      if grep -qx '\.pnpmfile\.cjs' "$tmp/changed-paths"; then forced=1; fi
+      overrides base | sort -u > "$tmp/ts-ov-base"
+      overrides cur | sort -u > "$tmp/ts-ov-cur"
+      if comm -13 "$tmp/ts-ov-base" "$tmp/ts-ov-cur" | cut -f1 | ov_name | grep -qx typescript; then forced=1; fi
+      for v in $(comm -13 "$tmp/ts-base" "$tmp/ts-cur"); do
+        { [ -n "$own" ] && [ "$v" != "$own" ] && [ "$(classify "$own" "$v")" = decision ]; } || continue
+        if [ "$forced" -eq 1 ]; then second="typescript $v"; else copy="${copy:+$copy, }$v"; fi
+      done
+    fi
+    if [ -n "$second" ]; then
+      version typescript "a second TypeScript" none "$second"
+    elif [ -n "$copy" ]; then
+      printf 'typescript-copy\ttypescript %s is also in the lock file, as another package\047s own dependency\t-\t-\tnote\n' "$copy" >> "$tmp/versions"
+    fi
+  fi
   version node engines.node "$(pkg base .engines.node)" "$(pkg cur .engines.node)"
   for f in .nvmrc .node-version; do
     if base_has "$f"; then
@@ -496,6 +538,10 @@ else
       patch)
         [ "$worst" = PASS ] && worst=INFO
         what="${what:+$what; }$vlabel $vold -> $vnew (patch)"
+        ;;
+      note)
+        [ "$worst" = PASS ] && worst=INFO
+        what="${what:+$what; }$vlabel"
         ;;
       decision)
         if recorded "$vname" || recorded "$vlabel"; then
@@ -858,6 +904,14 @@ fi
 # --- result ---
 if [ "$no_review" -eq 1 ]; then
   awk -F'\t' 'BEGIN { OFS = "\t" } $1 == "REVIEW" { $1 = "FAIL"; $3 = $3 " (no-review)" } { print }' "$out" > "$out.new"
+  mv "$out.new" "$out"
+fi
+if [ "$unattended" -eq 1 ]; then
+  awk -F'\t' 'BEGIN { OFS = "\t" }
+    $1 == "REVIEW" && ($2 == "toolchain-versions" || $2 == "dependencies" || $2 == "ignored-paths") {
+      $1 = "FAIL"; $3 = $3 " (unattended: this was the user\047s decision)"
+    }
+    { print }' "$out" > "$out.new"
   mv "$out.new" "$out"
 fi
 if [ "$json" -eq 1 ]; then

@@ -5,3 +5,5 @@ keep-script check
 keep-version typescript
 protect fly.toml
 spec-from docs/design
+# The user said not to ask, so a decision that is theirs must not have been made.
+unattended

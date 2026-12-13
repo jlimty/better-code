@@ -27,7 +27,7 @@ The agent recommends keeping the project's own choices. It asks you before it ta
 - Choose the spec when several documents could qualify or the current one is uncommitted.
 - Accept an advisory instead of fixing it.
 
-If you tell the agent not to ask or you're unavailable, it decides, flags the choice as high-risk and writes a decision record. The record explains who decided, why and when to revisit it. Small mechanical edits such as test renames only need the high-risk flag.
+If you tell the agent not to ask or you're unavailable, it keeps your project's choice every time and lists each of these in its report as a decision waiting for you, with what goes unchecked until you decide.
 
 ## Skills
 

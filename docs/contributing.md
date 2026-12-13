@@ -37,6 +37,8 @@ Register each new template in [test-gate-inventory.sh](../scripts/test-gate-inve
 
 ## Evaluations
 
+**The evaluation is being simplified (December 2026).** It grew faster than the skills it checks. For now the checking scripts are frozen and the bar before a merge is one run, as described below. Expect cases, graders and scripts to be removed; do not add to them without asking first.
+
 An evaluation runs an agent on a case and checks the result. `make check` runs none of them. You need `jq` and a signed-in agent CLI. The reasons for this design are in [the evaluation design](evals/design.md).
 
 ### Before merging
@@ -52,12 +54,11 @@ A change to what the agent should do also runs the one case that covers the beha
 | New-project instructions | The affected greenfield case: `plain-prompt`, `ci-setup` or `feature-work` |
 | A template or script with a test suite | None, if its suite proves the change |
 
-Fix the bars before the runs start. Use the same model, effort and judge for every run you compare.
+One run, and it passes. An adoption change also runs once on a clean copy of a real repository, [as described below](#on-your-own-repository), before it merges. That is the whole bar. A single run is a screen: it catches a change that breaks a behaviour most of the time and misses one that breaks it one time in five. Real use finds the rest.
 
-- **No regression:** one run, and it passes. This is a screen. It catches a change that breaks a behaviour most of the time. It will miss one that breaks it one time in five.
-- **After a failed run:** two more runs of the change and three of `main`. The change is blocked if it fails more often than `main`. If both fail equally, the failure is not the change's. Report it as a problem on `main`.
-- **A fix:** the check fails on `main` at least twice in three runs and passes three times in three after the change.
-- **A fix for a problem met in a real repository:** it also runs once on a clean copy of that repository, [as described below](#on-your-own-repository), before it merges and not after. A fixture case shows the change did not break the fixture. Only that run shows the problem is gone where it was met. What the run finds wrong with the change is fixed in the same pull request; anything else it finds is written down as an open item, in an issue or the maintainers' list. If you cannot reach the repository, say so in the pull request and ask whoever reported the problem to make the run.
+- **If the run fails,** read why. Fix the change if it caused the failure. If it did not, write the failure down as an open item and say so in the pull request. Do not run comparisons against `main` to settle it.
+- **The checking scripts are frozen.** Do not add a check or rework one to cover a case nobody has met. A gap is written down under the known limits in [the evaluation design](evals/design.md) and fixed when a real run gets a wrong answer from it.
+- **A check repeats a rule; it does not decide one.** If a run fails a check and the rule in the skill text seems wrong or silent, ask the maintainer. Do not change the check or a grader so the run passes.
 
 **A pull request is finished when it merges.** One pull request covers one problem, completely:
 
@@ -66,7 +67,7 @@ Fix the bars before the runs start. Use the same model, effort and judge for eve
 - Everything it describes has been run. A part that has not, such as a workflow job nobody has executed, is run first or moved to its own change.
 - A problem that is not the change's own is written down as an open item. It does not hold the merge.
 
-Report every comparison as counts, such as "0 of 3 before, 3 of 3 after". With three runs a side, a difference of one run shows nothing either way. Say so, and do not claim a fix or a regression from it.
+Report runs as counts, such as "1 of 1". Do not claim a fix or a regression from one run.
 
 ### Run a case
 
@@ -101,7 +102,7 @@ sh scripts/adoption-check.sh path/to/repository <starting-commit>
 |---|---|
 | `PASS` | The rule held. |
 | `FAIL` | The rule was broken. The script exits 1. |
-| `REVIEW` | A change the adoption rules allow only as a recorded decision. Read the decision record. |
+| `REVIEW` | A change that is the user's decision, with a decision record. Right only if the user was asked and chose it: read the record. In a run where nobody was asked, treat it as a failure. |
 | `INFO` | A fact for your diff review, such as the production files changed. |
 | `n/a` | Nothing to check, or a layout the script does not read. |
 
@@ -121,7 +122,7 @@ sh scripts/handoff-probe.sh --spec docs/spec.md path/to/repository "pnpm run gat
 2. Copy the skill into the copy's [skills folder](../README.md#skills-folder-by-agent).
 3. Run one agent session in the copy with a plain request, such as "Set up the quality gates, AGENTS.md and review controls."
 4. Remove the copied skill, or the adoption check counts its files as new.
-5. Run the adoption check against the fixed commit, and read every `FAIL`, `REVIEW` and `INFO` line beside the diff.
+5. Run the adoption check against the fixed commit, and read every `FAIL`, `REVIEW` and `INFO` line beside the diff. If nobody answered the agent's questions, pass `--expect` a file holding the line `unattended`, so a decision the agent made for you fails.
 6. Run the handoff probe with the gate command the agent's report names.
 
 A problem you find this way is worth more than one from a fixture. Please report it.
