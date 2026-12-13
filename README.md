@@ -74,7 +74,7 @@ Agents can load the skill from the request. To invoke it directly, use `/better-
 
 ## What runs
 
-The agent adds gates to your check command and runs the same checks in CI. They cover formatting, lint, types, tests, coverage, spec rule IDs, dependencies and secrets. Critical modules have their own coverage targets. Mutation testing starts as a report-only CI job.
+The agent adds gates to your check command and runs the same checks in CI. Critical modules have their own coverage targets. Mutation testing starts as a report-only CI job.
 
 Setup needs network access to fetch packages and tools. No skill needs Docker. The agent asks before using a local database, container runtime or other service. If a gate needs a service you haven't authorised, verify it in CI.
 
