@@ -64,20 +64,32 @@ rules() {
   d=$work/rules-$1
   mkdir -p "$d/scripts" "$d/docs" "$d/node_modules/.bin"
   cp "$T/rules.sh" "$T/rule-coverage.sh" "$d/scripts/"
-  printf -- '- **BOOK-1** a rule\n' > "$d/docs/spec.md"
+  printf -- "${RULES_SPEC:-- **BOOK-1** a rule\\n}" > "$d/docs/spec.md"
   cat > "$d/node_modules/.bin/vitest" <<'SH'
 #!/bin/sh
-# Vitest double: `vitest list --json=FILE`.
+# Vitest double: `vitest list [-c CONFIG] --json=FILE`. A config other than
+# vitest.config.ts lists VITEST_JSON2 and exits VITEST_STATUS2.
 [ "$1" = list ] || { echo "vitest double: expected list, got $*" >&2; exit 97; }
-case $2 in --json=*) file=${2#--json=} ;; *) echo "vitest double: no --json=FILE" >&2; exit 97 ;; esac
+shift
+json=$VITEST_JSON
+code=$VITEST_STATUS
+if [ "$1" = -c ]; then
+  [ "$2" = vitest.config.ts ] || { json=$VITEST_JSON2; code=$VITEST_STATUS2; }
+  shift 2
+fi
+case $1 in --json=*) file=${1#--json=} ;; *) echo "vitest double: no --json=FILE" >&2; exit 97 ;; esac
 echo "[dotenv] injecting env (0) from .env"
 echo "BOOK-1 noise on stdout that is not a test name"
-printf '%b' "$VITEST_JSON" > "$file"
-exit "$VITEST_STATUS"
+printf '%b' "$json" > "$file"
+exit "$code"
 SH
   chmod +x "$d/node_modules/.bin/vitest"
+  rn=$1
+  rs=$2
+  rj=$3
+  shift 3
   status=0
-  out=$(cd "$d" && VITEST_STATUS=$2 VITEST_JSON=$3 sh scripts/rules.sh 2>&1) || status=$?
+  out=$(cd "$d" && VITEST_STATUS=$rs VITEST_JSON=$rj VITEST_STATUS2=${VITEST_STATUS2:-0} VITEST_JSON2=${VITEST_JSON2:-[]} sh scripts/rules.sh "$@" 2>&1) || status=$?
 }
 
 rules valid_title 0 '[{"name":"bookings > BOOK-1: rejects an overlap","file":"test/a.test.ts"}]'
@@ -100,6 +112,36 @@ expect rules_id_only_in_suite_title 1 'rule-coverage: 1 rules, 0 covered' 'BOOK-
 
 rules no_tests 0 '[]'
 expect rules_no_tests 1 'no test names on standard input'
+
+# Rules tested under a second Vitest config: every config named as an argument
+# is listed, and the names are added together.
+# The spec has one rule tested under each config, so a pass needs both
+# listings: reading only the first or only the last leaves a rule uncovered.
+RULES_SPEC='- **BOOK-1** a rule\n- **BOOK-2** another rule\n'
+plain='[{"name":"bookings > BOOK-2: lists a room"}]'
+race='[{"name":"races > BOOK-1: two bookings at once"}]'
+# Set as variables, not as a prefix to the call: on a function call a prefix
+# assignment can outlive the call.
+VITEST_STATUS2=0
+VITEST_JSON2=$race
+rules second_config_not_named 0 "$plain"
+expect rules_second_config_not_named 1 'rule-coverage: 2 rules, 1 covered' 'BOOK-1 has no test named after it'
+
+rules second_config_named 0 "$plain" vitest.config.ts vitest.race.config.ts
+expect rules_second_config_named 0 'rule-coverage: 2 rules, 2 covered'
+
+rules only_second_config 0 "$plain" vitest.race.config.ts
+expect rules_only_second_config 1 'rule-coverage: 2 rules, 1 covered' 'BOOK-2 has no test named after it'
+
+VITEST_STATUS2=1
+rules second_listing_failed 0 "$plain" vitest.config.ts vitest.race.config.ts
+expect rules_second_listing_failed 1 'rules: vitest listing failed (vitest.race.config.ts)'
+
+VITEST_STATUS2=0
+VITEST_JSON2='{"name":"BOOK-1"}'
+rules second_not_an_array 0 "$plain" vitest.config.ts vitest.race.config.ts
+expect rules_second_not_an_array 1 'not a JSON array' 'output is not the expected JSON'
+unset VITEST_STATUS2 VITEST_JSON2 RULES_SPEC
 
 # --- audit-signatures.sh ---
 

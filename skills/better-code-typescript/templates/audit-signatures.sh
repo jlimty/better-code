@@ -6,6 +6,14 @@
 #   "audit": "npm audit --omit=dev --audit-level=moderate && npm audit --audit-level=high && sh scripts/audit-signatures.sh"
 # Run from the repository root, after `npm ci`.
 #
+# This script is for a project installed with npm: it calls npm, and its one
+# retry answers an npm error. Do not copy it into a project on another package
+# manager. There, use that manager's own signature check where it has one, and
+# list this half of the gate as `not available` where it has none. Read from
+# the official pages on 13 December 2026: pnpm documents `pnpm audit
+# signatures` (registry signatures; check that the project's pnpm version has
+# it), and neither `yarn npm audit` nor `bun audit` documents one.
+#
 # npm stops with `code EMISSINGSIGNATUREKEY` when it has no registry public
 # key for a package's signature or attestations, for example (npm 10.9.9):
 #   npm error @rollup/plugin-json@6.2.0 has attestations but no corresponding public key(s) can be found
