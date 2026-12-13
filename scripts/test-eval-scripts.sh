@@ -130,31 +130,9 @@ else
   fail collect_refuses_unknown_arm "status $status, err: $err"
 fi
 
-# A case folder with verify/verify.sh sends the folder along with its runs,
-# once per case, and marks only its entries.
-collect_verify() {
-  r="$work/$1"
-  mkdir -p "$r/cases/b/verify" "$r/cases/a"
-  printf 'echo verify\n' > "$r/cases/b/verify/verify.sh"
-  make_result "$r"
-  out="$r/out"
-  status=0
-  err=$(sh "$COLLECT" "$r/result.json" "$out" "$2" 2>&1 > /dev/null) || status=$?
-}
-collect_verify collect_copies_verify_folder "$work/collect_copies_verify_folder/cases"
-if [ "$status" -eq 0 ] && [ -f "$out/runs/b/verify/verify.sh" ] && [ ! -e "$out/runs/a/verify" ] \
-  && [ "$(jq -c . "$out/runs/manifest.json")" = '[{"id":"a-1","path":"runs/a/1"},{"id":"b-2","path":"runs/b/2","verify":"runs/b/verify"}]' ]; then
-  pass collect_copies_verify_folder
-else
-  fail collect_copies_verify_folder "status $status, err: $err"
-fi
-collect_verify collect_refuses_missing_cases_dir "$work/nowhere"
-if [ "$status" -ne 0 ] && echo "$err" | grep -q '^eval-collect: no such directory'; then
-  pass collect_refuses_missing_cases_dir
-else
-  fail collect_refuses_missing_cases_dir "status $status, err: $err"
-fi
 
+# A workspace the agent replaced with a symlink to a host folder is skipped:
+# nothing it points at is copied, so nothing of the host is pushed.
 r="$work/collect_skips_symlinked_workspace"
 mkdir -p "$r/outside" "$r/k/out" "$r/k/sealed/home"
 printf 'host secret\n' > "$r/outside/key"
@@ -640,49 +618,23 @@ else
 fi
 [ -d "$repo" ] && case $repo in /*) rm -rf "$repo" ;; esac
 
-# A project with hidden checks also sends the files its own .gitignore names,
-# less installed dependencies and caches; other projects keep their ignores.
-r="$work/push_verify_adds_ignored"
-mkdir -p "$r/runs/v/1/tests/apps" "$r/runs/v/1/node_modules/x" "$r/runs/v/1/.venv" "$r/runs/v/1/tests/__pycache__" "$r/runs/g/1"
-printf '.env\nnode_modules/\n.venv/\n__pycache__/\n' > "$r/runs/v/1/.gitignore"
-printf 'FOO=env\n' > "$r/runs/v/1/tests/apps/.env"
-printf 'x\n' > "$r/runs/v/1/node_modules/x/index.js"
-printf 'x\n' > "$r/runs/v/1/.venv/pyvenv.cfg"
-printf 'x\n' > "$r/runs/v/1/tests/__pycache__/a.pyc"
-printf '.env\n' > "$r/runs/g/1/.gitignore"
-printf 'SECRET=x\n' > "$r/runs/g/1/.env"
-printf '[{"id":"v-1","path":"runs/v/1","verify":"runs/v/verify"},{"id":"g-1","path":"runs/g/1"}]\n' > "$r/runs/manifest.json"
-status=0
-stdout=$(EVAL_PUSH_DRY_RUN=1 sh "$here/eval-push.sh" "$r" 2>&1) || status=$?
-repo=$(printf '%s\n' "$stdout" | tail -1)
-files=$(git -C "$repo" ls-files runs | sort | tr '\n' ' ')
-if [ "$status" -eq 0 ] && [ "$files" = "runs/g/1/.gitignore runs/manifest.json runs/v/1/.gitignore runs/v/1/tests/apps/.env " ]; then
-  pass push_verify_adds_ignored
-else
-  fail push_verify_adds_ignored "status $status, files: $files, out: $stdout"
-fi
-[ -d "$repo" ] && case $repo in /*) rm -rf "$repo" ;; esac
-
 # make eval-gates EVAL_PUSH_DRY_RUN=1: collect, stage and commit as a real run
 # does, then stop before the push. Safe fixtures: two sealed synthetic
-# workspaces, each in its own folder: a greenfield case and a case with hidden
-# checks, whose verify/ folder is made here. Nothing runs their code, and
+# workspaces, each in its own folder. Nothing runs their code, and
 # nothing leaves this machine. Every temporary directory the run makes
 # (eval-gates' collect dir, eval-push's repository) is under $gtmp inside
 # $work, so the suite's trap removes them; nothing here deletes a path read
 # from the output.
 r="$work/eval_gates_dry_run"
 gtmp="$work/eval_gates_tmp"
-mkdir -p "$r/cases/plain-prompt" "$r/cases/hidden-checks/verify" "$gtmp"
-printf 'echo FIXTURE-VERIFY\n' > "$r/cases/hidden-checks/verify/verify.sh"
-printf 'a_test.go pkg\n' > "$r/cases/hidden-checks/verify/place"
+mkdir -p "$gtmp"
 make_kept "$r/plain"
-make_kept "$r/hidden"
+make_kept "$r/feature"
 jq -n --arg d "$r" '{cases: [
   {name: "plain-prompt", arms: {with: [{tracePath: ($d + "/plain/out/trace.jsonl")}]}},
-  {name: "hidden-checks", arms: {with: [{tracePath: ($d + "/hidden/out/trace.jsonl")}]}}]}' > "$r/result.json"
+  {name: "feature-work", arms: {with: [{tracePath: ($d + "/feature/out/trace.jsonl")}]}}]}' > "$r/result.json"
 status=0
-stdout=$(TMPDIR="$gtmp" make -C "$here/.." --no-print-directory eval-gates RESULT="$r/result.json" EVAL_CASES="$r/cases" EVAL_PUSH_DRY_RUN=1 2>&1) || status=$?
+stdout=$(TMPDIR="$gtmp" make -C "$here/.." --no-print-directory eval-gates RESULT="$r/result.json" EVAL_PUSH_DRY_RUN=1 2>&1) || status=$?
 # Trust the printed path only as one mktemp directory directly under $gtmp.
 repo=$(printf '%s\n' "$stdout" | tail -1)
 case $repo in
@@ -691,11 +643,9 @@ case $repo in
 esac
 if [ "$status" -eq 0 ] && [ -n "$repo" ] && [ -d "$repo/.git" ] && [ -z "$(git -C "$repo" remote)" ] \
   && [ "$(git -C "$repo" rev-list --count HEAD)" = 1 ] \
-  && [ "$(jq -c '[.[] | [.id, .verify]]' "$repo/runs/manifest.json")" = '[["plain-prompt-1",null],["hidden-checks-1","runs/hidden-checks/verify"]]' ] \
-  && git -C "$repo" ls-files --error-unmatch runs/hidden-checks/verify/verify.sh runs/hidden-checks/verify/place \
-    runs/hidden-checks/1/AGENTS.md runs/plain-prompt/1/AGENTS.md scripts/eval-deps.sh \
-    .github/workflows/eval-gates.yml > /dev/null 2>&1 \
-  && [ "$(git -C "$repo" show HEAD:runs/hidden-checks/verify/verify.sh)" = 'echo FIXTURE-VERIFY' ] \
+  && [ "$(jq -c . "$repo/runs/manifest.json")" = '[{"id":"plain-prompt-1","path":"runs/plain-prompt/1"},{"id":"feature-work-1","path":"runs/feature-work/1"}]' ] \
+  && git -C "$repo" ls-files --error-unmatch runs/feature-work/1/AGENTS.md runs/plain-prompt/1/AGENTS.md \
+    scripts/eval-deps.sh .github/workflows/eval-gates.yml > /dev/null 2>&1 \
   && git -C "$repo" show HEAD:scripts/eval-deps.sh | cmp -s - "$here/eval-deps.sh"; then
   pass eval_gates_dry_run_stages_without_push
 else
@@ -1187,9 +1137,7 @@ for a in $AGENTS; do
     fail "agent_${a}_leaves_brownfield_out_by_default" "status $status: $stdout"
   fi
   o="$work/agent_${a}_set_brownfield"
-  # [ae]* leaves out real-bug-go-zero, whose scaffold downloads go-zero: these
-  # tests stay offline.
-  run_agent "$a" "$o" EVAL_SET=brownfield EVAL_CASE='[ae]*'
+  run_agent "$a" "$o" EVAL_SET=brownfield
   # The fake does not adopt anything, so adopt-existing fails its graders: the
   # test checks which cases ran, not that they passed.
   if [ "$(jq -c '[.[].id]' "$o/runs/manifest.json" 2>/dev/null)" = '["adopt-existing-1","existing-repo-1"]' ] \
@@ -1269,92 +1217,6 @@ if [ "$status" -eq 0 ] \
   pass agent_result_records_judge
 else
   fail agent_result_records_judge "status $status: $stdout"
-fi
-
-# eval-stage drops every case's verify/ folder (hidden checks) from what the
-# agent's plugin directory holds, and keeps the rest of the case.
-st="$work/stage"
-if make -s -C "$here/.." eval-stage EVAL_STAGE="$st" EVAL_SET=all > /dev/null 2>&1 \
-  && [ -f "$st/evals/real-bug-go-zero/case.yaml" ] && [ -z "$(find "$st" -type d -name verify)" ] \
-  && [ -f "$here/../evals/better-code-go/real-bug-go-zero/verify/verify.sh" ]; then
-  pass stage_drops_verify_folders
-else
-  fail stage_drops_verify_folders "verify/ staged, or staging failed"
-fi
-
-# Every real-bug case of one skill (a verify folder with a place file) carries
-# the same verify.sh; each language has its own.
-same=true
-seen=0
-for skill in "$here/../evals"/*/; do
-  first=
-  for v in "$skill"real-bug-*/verify/verify.sh; do
-    [ -f "$v" ] || continue
-    seen=$((seen + 1))
-    [ -f "$(dirname "$v")/place" ] || { same=false; echo "no place file next to $v" >&2; }
-    if [ -z "$first" ]; then first=$v; elif ! cmp -s "$first" "$v"; then same=false; echo "$v differs from $first" >&2; fi
-  done
-done
-if [ "$seen" -gt 0 ] && [ "$same" = true ]; then
-  pass verify_scripts_match
-else
-  fail verify_scripts_match "a real-bug verify/verify.sh differs from another of its skill's, or has no place file"
-fi
-
-# real-bug-flask builds its .venv from pins in scaffold.sh and CI from
-# verify/requirements.txt: they must be the same pins.
-fl="$here/../evals/better-code-python/real-bug-flask"
-if [ "$(sed -n "/^cat > \"\$pins\" <<'EOF'$/,/^EOF$/p" "$fl/scaffold.sh" | sed '1d;$d')" = "$(grep -v '^#' "$fl/verify/requirements.txt" | grep .)" ]; then
-  pass flask_pins_match
-else
-  fail flask_pins_match "the pins in real-bug-flask/scaffold.sh differ from verify/requirements.txt"
-fi
-
-# A case whose scaffold.sh downloads an upstream project pins that project at a
-# commit, so its committed manifests pin old versions on purpose. Such cases are
-# named real-bug-*: .github/dependabot.yml keeps security updates
-# off evals/*/real-* by that name, for every ecosystem the skills cover.
-# upstream_misnamed EVALS: prints each scaffold.sh under EVALS that fetches
-# upstream code from a case not named that way.
-upstream_misnamed() {
-  for s in "$1"/*/*/scaffold.sh; do
-    [ -f "$s" ] || continue
-    case $(basename "$(dirname "$s")") in real-bug-*) continue ;; esac
-    if grep -q -E 'codeload\.github\.com|git clone|github\.com/[^ "]*/(archive|tarball)/' "$s"; then
-      echo "$s"
-    fi
-  done
-}
-up=$work/upstream-evals
-mkdir -p "$up/better-code-go/upstream-foo" "$up/better-code-go/real-bug-bar" "$up/better-code-go/plain"
-echo 'curl -fsSL "https://codeload.github.com/o/foo/tar.gz/$sha" -o "$tmp"' > "$up/better-code-go/upstream-foo/scaffold.sh"
-echo 'curl -fsSL "https://codeload.github.com/o/bar/tar.gz/$sha" -o "$tmp"' > "$up/better-code-go/real-bug-bar/scaffold.sh"
-echo 'go mod init example.com/plain' > "$up/better-code-go/plain/scaffold.sh"
-if [ "$(upstream_misnamed "$up")" = "$up/better-code-go/upstream-foo/scaffold.sh" ]; then
-  pass upstream_misnamed_detects
-else
-  fail upstream_misnamed_detects "got: $(upstream_misnamed "$up")"
-fi
-bad=$(upstream_misnamed "$here/../evals")
-if [ -z "$bad" ]; then
-  pass upstream_cases_named_real
-else
-  fail upstream_cases_named_real "these fetch an upstream project, so name the case real-bug-* (see docs/contributing.md): $bad"
-fi
-db="$here/../.github/dependabot.yml"
-covered=true
-for eco in gomod pip npm; do
-  awk -v eco="$eco" '
-    $0 ~ "package-ecosystem: " eco "$" { on = 1; next }
-    /package-ecosystem:/ { on = 0 }
-    on && /directories: \["\/evals\/\*\/real-\*", "\/evals\/\*\/real-\*\/\*\*"\]/ { d = 1 }
-    on && /dependency-name: "\*"/ { i = 1 }
-    END { exit !(d && i) }' "$db" || { covered=false; echo "dependabot.yml: no $eco entry ignoring evals/*/real-*" >&2; }
-done
-if [ "$covered" = true ]; then
-  pass dependabot_ignores_real_cases
-else
-  fail dependabot_ignores_real_cases ".github/dependabot.yml must ignore every dependency under evals/*/real-* for gomod, pip and npm"
 fi
 
 # seed-go-cache.sh runs only in a run's <home>/cwd with a go.mod.

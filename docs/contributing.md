@@ -58,8 +58,6 @@ make eval-gates EVAL_SKILL=skills/better-code-python
 
 The default set runs `plain-prompt`, `ci-setup` and `feature-work` independently. Include brownfield cases for changes to the skill description, scope, adoption guidance or how agents handle existing repository files and CI. The Go fixtures cover a routine fix (`existing-repo`) and adoption (`adopt-existing`).
 
-The existing `real-bug-*` cases are due to be replaced.
-
 | Option | Effect |
 |---|---|
 | `EVAL_SET=brownfield` or `EVAL_SET=all` | Run only brownfield cases or both sets. |
@@ -69,12 +67,12 @@ The existing `real-bug-*` cases are due to be replaced.
 
 ### Check a result
 
-`make eval` runs `claude plugin eval` with the skill. It stages the skill and selected cases under `.eval-stage/` and leaves out `verify/`. Save `evals/<skill>/results/latest.json` before rerunning, or set `EVAL_RESULT` to a separate JSON path.
+`make eval` runs `claude plugin eval` with the skill. It stages the skill and selected cases under `.eval-stage/`. Save `evals/<skill>/results/latest.json` before rerunning, or set `EVAL_RESULT` to a separate JSON path.
 
 Check both sources of evidence and report any disagreement.
 
 - **Graders** read files and traces. A grader may find a `rules` target in a Makefile without knowing whether it ran. Compare [results](results.md) only when the judge matches.
-- **CI** runs each generated project's `make check` or `npm run check`, or its hidden `verify/verify.sh` when present. Keep these runs in CI because they execute agent-written code. Check the job logs for failures. The rule coverage summary is informational.
+- **CI** runs each generated project's `make check` or `npm run check`. Keep these runs in CI because they execute agent-written code. Check the job logs for failures. The rule coverage summary is informational.
 
 `make eval-gates` reads the latest result for the skill, regardless of set. For an earlier run, keep its workspaces and pass `RESULT=path/to/result.json`. Runs without a trace are skipped. The script pushes an `eval/<timestamp>` branch, prints a row per project and deletes the branch.
 
@@ -90,7 +88,6 @@ Start with the [plain prompt](../evals/better-code-go/plain-prompt/prompt.md) or
 | `graders/*.md` | One pass/fail criterion per file. Use `llm` for model judgment. |
 | `scaffold.sh` | Prepare the workspace if needed. Set `context.scaffold_script` in YAML. Put reusable projects in `evals/<skill>/fixtures/`. |
 | `brownfield` | Add this marker to put the case in the brownfield set. |
-| `verify/` | Put hidden tests and their `verify.sh` here. |
 
 Test a new or changed grader with and without the skill. Count it only after it fails on the baseline or on deliberately bad output.
 

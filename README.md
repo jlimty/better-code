@@ -120,14 +120,3 @@ Read the agent's report before merging.
 Confirm the spec rules, review the flagged changes and rotate any secrets found in Git history. Run your check command and review CI. A repository admin must require the listed jobs on the default branch before they can block merges.
 
 See [Contributing](docs/contributing.md) to change a skill or run the evaluations.
-
-## Credits
-
-Evaluation cases include third-party files under these licences.
-
-- go-zero by zeromicro ([MIT](evals/better-code-go/real-bug-go-zero/verify/LICENSE-go-zero))
-- GitHub CLI by GitHub (MIT for [IPv6](evals/better-code-go/real-bug-gh-ipv6/verify/LICENSE-cli) and [cache keys](evals/better-code-go/real-bug-gh-cache-key/verify/LICENSE-cli))
-- Flask by Pallets ([BSD 3-Clause](evals/better-code-python/real-bug-flask/verify/LICENSE-flask))
-- Dark Reader by Dark Reader Ltd. ([MIT](evals/better-code-typescript/real-bug-darkreader/verify/LICENSE-darkreader))
-
-Tasks came from [Multi-SWE-bench](https://github.com/multi-swe-bench/multi-swe-bench) and, for Flask, [SWE-bench](https://github.com/SWE-bench/SWE-bench).
