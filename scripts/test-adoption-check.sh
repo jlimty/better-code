@@ -1214,13 +1214,28 @@ want_detail toolchain-versions "@typescript/typescript6"
 want_exit 1
 end
 
+# An install hook gives a tool its own TypeScript: the lock file gains the
+# version and the hook file is new.
 begin ts-second-version-in-lock
 rangerepo ts-second-version-in-lock
 printf '\n  typescript@6.0.3:\n    resolution: {integrity: sha512-f}\n' >> "$d/pnpm-lock.yaml"
+echo 'module.exports = {};' > "$d/.pnpmfile.cjs"
 run
 want toolchain-versions FAIL
 want_detail toolchain-versions "a second TypeScript"
 want_detail toolchain-versions "6.0.3"
+end
+
+# Met on a real run: a new dev dependency (eslint-plugin-sonarjs) depends on
+# an older TypeScript itself. Nothing forces it, so it is a fact to read.
+begin ts-copy-of-a-new-dependency
+rangerepo ts-copy-of-a-new-dependency
+printf '\n  typescript@6.0.3:\n    resolution: {integrity: sha512-f}\n' >> "$d/pnpm-lock.yaml"
+echo unattended > "$work/expect"
+run --expect "$work/expect"
+want toolchain-versions INFO
+want_detail toolchain-versions "6.0.3"
+want_exit 0
 end
 
 # A second copy that differs by a patch is a transitive copy, not a second compiler.

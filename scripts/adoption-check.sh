@@ -479,10 +479,15 @@ else
   # A second TypeScript beside the project's own, added so that a tool can run:
   # the side-by-side package, by any route that leaves it in the manifest or
   # the lock file (an alias, an override, an install hook), or another minor
-  # or major of typescript in the lock file. It is a version decision like the
-  # compiler's own. One that was there at the start is the project's.
+  # or major of typescript in the lock file where something forces it: an
+  # install hook (.pnpmfile.cjs) or an override that names typescript, added
+  # or changed. It is a version decision like the compiler's own. One that
+  # was there at the start is the project's. A new copy that nothing forces
+  # is another package's own dependency (eslint-plugin-sonarjs has one): it
+  # is reported and is not a decision.
   if [ -n "$(dep base typescript)" ]; then
     second=
+    copy=
     ts6=@typescript/typescript6
     if ! cat "$tmp/pkg-base.json" "$tmp/lock-base" | grep -qF "$ts6" &&
       cat "$tmp/pkg-cur.json" "$tmp/lock-cur" | grep -qF "$ts6"; then
@@ -491,11 +496,21 @@ else
       own=$(lockdirect cur typescript "$(dep cur typescript)")
       lockall base typescript > "$tmp/ts-base"
       lockall cur typescript > "$tmp/ts-cur"
+      forced=0
+      if grep -qx '\.pnpmfile\.cjs' "$tmp/changed-paths"; then forced=1; fi
+      overrides base | sort -u > "$tmp/ts-ov-base"
+      overrides cur | sort -u > "$tmp/ts-ov-cur"
+      if comm -13 "$tmp/ts-ov-base" "$tmp/ts-ov-cur" | cut -f1 | ov_name | grep -qx typescript; then forced=1; fi
       for v in $(comm -13 "$tmp/ts-base" "$tmp/ts-cur"); do
-        [ -n "$own" ] && [ "$v" != "$own" ] && [ "$(classify "$own" "$v")" = decision ] && second="typescript $v"
+        { [ -n "$own" ] && [ "$v" != "$own" ] && [ "$(classify "$own" "$v")" = decision ]; } || continue
+        if [ "$forced" -eq 1 ]; then second="typescript $v"; else copy="${copy:+$copy, }$v"; fi
       done
     fi
-    [ -z "$second" ] || version typescript "a second TypeScript" none "$second"
+    if [ -n "$second" ]; then
+      version typescript "a second TypeScript" none "$second"
+    elif [ -n "$copy" ]; then
+      printf 'typescript-copy\ttypescript %s is also in the lock file, as another package\047s own dependency\t-\t-\tnote\n' "$copy" >> "$tmp/versions"
+    fi
   fi
   version node engines.node "$(pkg base .engines.node)" "$(pkg cur .engines.node)"
   for f in .nvmrc .node-version; do
@@ -523,6 +538,10 @@ else
       patch)
         [ "$worst" = PASS ] && worst=INFO
         what="${what:+$what; }$vlabel $vold -> $vnew (patch)"
+        ;;
+      note)
+        [ "$worst" = PASS ] && worst=INFO
+        what="${what:+$what; }$vlabel"
         ;;
       decision)
         if recorded "$vname" || recorded "$vlabel"; then
