@@ -24,7 +24,8 @@ Some changes are not yours to make silently:
 - a language, runtime, framework or package manager version, beyond a patch release that fixes an advisory;
 - reversing something the repository does on purpose (a path it ignores, a rule its instruction files state);
 - which document is the spec, where there are several, or where the one in use is not committed;
-- accepting an advisory instead of fixing it.
+- accepting an advisory instead of fixing it;
+- a fix to existing code that no gate forces (a bug you found, a missing constraint). The project's choice is the code as it is: report the problem.
 
 When the user is there to answer, ask before each one. **The option you recommend is the one that keeps the project's choice.** Say how the contract is met with it, and give the change as the alternative, with what it costs and what goes unchecked without it. This holds even where you would choose the change: the project's reasons may not be in the repository. Neither what this skill would like (a gate, a file under the name it uses) nor a request that names a control without mentioning the project's choice is a reason to recommend the change.
 
