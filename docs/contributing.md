@@ -37,6 +37,8 @@ Register each new template in [test-gate-inventory.sh](../scripts/test-gate-inve
 
 ## Evaluations
 
+**The evaluation is being simplified (December 2026).** It grew faster than the skills it checks. For now the checking scripts are frozen and the bar before a merge is one run, as described below. Expect cases, graders and scripts to be removed; do not add to them without asking first.
+
 An evaluation runs an agent on a case and checks the result. `make check` runs none of them. You need `jq` and a signed-in agent CLI. The reasons for this design are in [the evaluation design](evals/design.md).
 
 ### Before merging
