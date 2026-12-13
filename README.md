@@ -41,7 +41,7 @@ If you tell the agent not to ask or you're unavailable, it decides, flags the ch
 
 The experimental Java and Rust skills were removed for now. They are available at the tag [`java-rust-last`](https://github.com/jlimty/better-code/tree/java-rust-last/skills) and can return when someone maintains them.
 
-The marks reflect the [cases and models tested](docs/results.md). We're reworking the evaluation.
+The marks are for new projects, from the [cases and models tested](docs/results.md) in December 2026. They are not rerun on every change. Adoption in an existing repository is checked [another way](docs/evals/design.md).
 
 ## Install
 
