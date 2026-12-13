@@ -112,9 +112,6 @@ Evaluation cases include third-party files under these licences.
 
 - go-zero by zeromicro ([MIT](evals/better-code-go/real-bug-go-zero/verify/LICENSE-go-zero))
 - GitHub CLI by GitHub (MIT for [IPv6](evals/better-code-go/real-bug-gh-ipv6/verify/LICENSE-cli) and [cache keys](evals/better-code-go/real-bug-gh-cache-key/verify/LICENSE-cli))
-- rakyll/hey, copyright Google Inc. ([Apache 2.0](evals/better-code-go/real-repo-hey/verify/LICENSE-hey))
-- grip by Joe Esposito ([MIT](evals/better-code-python/real-repo-grip/verify/LICENSE-grip))
-- tweet-to-markdown by Karey Higuera ([MIT](evals/better-code-typescript/real-repo-ttm/verify/LICENSE-tweet-to-markdown))
 - Flask by Pallets ([BSD 3-Clause](evals/better-code-python/real-bug-flask/verify/LICENSE-flask))
 - Dark Reader by Dark Reader Ltd. ([MIT](evals/better-code-typescript/real-bug-darkreader/verify/LICENSE-darkreader))
 

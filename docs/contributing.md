@@ -58,7 +58,7 @@ make eval-gates EVAL_SKILL=skills/better-code-python
 
 The default set runs `plain-prompt`, `ci-setup` and `feature-work` independently. Include brownfield cases for changes to the skill description, scope, adoption guidance or how agents handle existing repository files and CI. The Go fixtures cover a routine fix (`existing-repo`) and adoption (`adopt-existing`).
 
-The existing `real-repo-*` and `real-bug-*` cases are due to be replaced.
+The existing `real-bug-*` cases are due to be replaced.
 
 | Option | Effect |
 |---|---|
