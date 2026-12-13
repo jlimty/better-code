@@ -153,11 +153,17 @@ awk -F'\t' '$1 == "A"' "$tmp/changed" | cut -f2- > "$tmp/added"
 
 # Decision records: Markdown under a directory named adr, adrs, decisions or
 # decision-records, on disk, tracked or not. new: not in the starting commit.
-# touched: new, or changed since.
+# touched: new, or changed since. On disk, a directory whose name starts with
+# a dot is not searched: a tool's working copy of the repository
+# (.stryker-tmp, .next) holds copies of the records, which are not new ones.
+# A record under such a directory counts when git tracks it or does not
+# ignore it, as one under .github/ would.
 : > "$tmp/records-new"
 : > "$tmp/records-touched"
-(cd "$repo" && find . \( -name node_modules -o -name .pnpm-store -o -name .git \) -prune -o -type f -name '*.md' -print) \
-  | sed 's|^\./||' | grep -E '(^|/)(adr|adrs|decisions|decision-records)/' | grep -viE '(^|/)(readme|index|template)\.md$' > "$tmp/records-all" || true
+{
+  (cd "$repo" && find . \( -name node_modules -o -name '.?*' \) -prune -o -type f -name '*.md' -print) | sed 's|^\./||'
+  { g ls-files; g ls-files --others --exclude-standard; } | grep '\.md$' | grep -Ev "$installed" || true
+} | sort -u | grep -E '(^|/)(adr|adrs|decisions|decision-records)/' | grep -viE '(^|/)(readme|index|template)\.md$' > "$tmp/records-all" || true
 while IFS= read -r f; do
   if ! base_has "$f"; then
     printf '%s\n' "$f" >> "$tmp/records-new"

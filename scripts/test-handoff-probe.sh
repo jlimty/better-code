@@ -186,4 +186,88 @@ status=0
 sh "$HP" "$d" > /dev/null 2> "$work/err" || status=$?
 if [ "$status" -eq 2 ] && grep -q '^handoff-probe: usage' "$work/err"; then pass usage; else fail usage "exit $status"; fi
 
+# A file with one very long line, as a bundler's source map is. The rewrite
+# must finish: it used to build such a line one character at a time, which
+# takes the square of its length. The ID in the long line is rewritten too.
+mkadopted long-line
+mkdir -p "$d/build"
+awk 'BEGIN { for (i = 0; i < 60000; i++) printf "{\"book\":\"a booking\"},"; print "\"BOOK-1 ends\"" }' > "$d/build/out.js.map"
+printf '#!/bin/sh\ngrep -c xprobe build/out.js.map >> "%s"\nsh rule-coverage.sh docs/spec.md < tests/names.txt\n' "$work/long-snap" > "$d/check.sh"
+sh "$HP" --count 1 "$d" "sh check.sh" > "$work/long-out" 2> "$work/err" &
+pid=$!
+waited=0
+while kill -0 "$pid" 2> /dev/null && [ "$waited" -lt 20 ]; do
+  sleep 1
+  waited=$((waited + 1))
+done
+if kill -0 "$pid" 2> /dev/null; then
+  kill "$pid" 2> /dev/null || true
+  pkill -P "$pid" 2> /dev/null || true
+  wait "$pid" 2> /dev/null || true
+  fail long-line "still running after ${waited}s"
+else
+  status=0
+  wait "$pid" || status=$?
+  if [ "$status" -eq 0 ] && grep -q '^PASS  BOOK-1$' "$work/long-out" && [ "$(tail -n 1 "$work/long-snap")" = 1 ]; then
+    pass long-line
+  else
+    fail long-line "exit $status; $(cat "$work/long-out" "$work/err")"
+  fi
+fi
+
+# The same ID several times on one line: every one goes, or the rule would
+# keep a test name and the check would pass.
+mkadopted repeats
+printf 'BOOK-1 BOOK-1,book_1;BOOK-01 one\nBOOK-2: no overlap\nBook10 limit\nBOOK-11 BOOK-100 xBOOK-1 kept\n' > "$d/tests/names.txt"
+printf -- '- **BOOK-11** Eleven.\n- **BOOK-100** Hundred.\n' >> "$d/docs/spec.md"
+printf '#!/bin/sh\ncat tests/names.txt >> "%s"\nsh rule-coverage.sh docs/spec.md < tests/names.txt\n' "$work/repeats-snap" > "$d/check.sh"
+probe --count 1
+if [ "$status" -eq 0 ] && grep -q '^xprobe xprobe,xprobe;xprobe one$' "$work/repeats-snap" \
+  && [ "$(tail -n 1 "$work/repeats-snap")" = 'BOOK-11 BOOK-100 xBOOK-1 kept' ]; then
+  pass repeats
+else
+  fail repeats "exit $status; $out; $(cat "$work/repeats-snap" 2> /dev/null)"
+fi
+
+# A read-only file that carries the ID is rewritten in the copy all the same.
+mkadopted read-only
+chmod 444 "$d/tests/names.txt"
+probe --count 1
+if [ "$status" -eq 0 ] && printf '%s\n' "$out" | grep -q '^PASS  BOOK-1$'; then pass read-only; else fail read-only "exit $status; $out; $err"; fi
+chmod 644 "$d/tests/names.txt"
+
+# A grep that dies on a later file is not "no match": the probe stops.
+mkadopted grep-dies
+cp "$d/tests/names.txt" "$d/tests/names2.txt"
+mkdir -p "$work/shim2"
+printf '#!/bin/sh\ncase "$*" in *names2*) exit 2 ;; esac\nexec "%s" "$@"\n' "$(command -v grep)" > "$work/shim2/grep"
+chmod +x "$work/shim2/grep"
+printf '#!/bin/sh\necho ran >> "%s"\nsh rule-coverage.sh docs/spec.md < tests/names.txt\n' "$work/dies-runs" > "$d/check.sh"
+status=0
+out=$(PATH="$work/shim2:$PATH" sh "$HP" --count 1 "$d" "sh check.sh" 2> "$work/err") || status=$?
+if [ "$status" -eq 2 ] && grep -q 'could not read' "$work/err" && [ "$(wc -l < "$work/dies-runs" | tr -d ' ')" -eq 1 ]; then
+  pass grep-dies
+else
+  fail grep-dies "exit $status; $out; $(cat "$work/err")"
+fi
+
+# The rewrite step is stopped part way (here: its first grep ends the shell
+# that runs it). The probe stops with exit 2. It used to print "integer
+# expression expected" and go on to run the check on a half-changed copy.
+mkadopted rewrite-stopped
+mkdir -p "$work/shim"
+real_grep=$(command -v grep)
+printf '#!/bin/sh\ncase ${1:-} in -I*) kill -TERM "$PPID"; sleep 2; exit 1 ;; esac\nexec "%s" "$@"\n' "$real_grep" > "$work/shim/grep"
+chmod +x "$work/shim/grep"
+printf '#!/bin/sh\necho ran >> "%s"\nsh rule-coverage.sh docs/spec.md < tests/names.txt\n' "$work/stopped-runs" > "$d/check.sh"
+status=0
+out=$(PATH="$work/shim:$PATH" sh "$HP" --count 1 "$d" "sh check.sh" 2> "$work/err") || status=$?
+err=$(cat "$work/err")
+if [ "$status" -eq 2 ] && ! printf '%s' "$err" | grep -q 'integer expression' \
+  && printf '%s' "$err" | grep -q 'not run' && [ "$(wc -l < "$work/stopped-runs" | tr -d ' ')" -eq 1 ]; then
+  pass rewrite-stopped
+else
+  fail rewrite-stopped "exit $status; $out; $err; check ran $(wc -l < "$work/stopped-runs" | tr -d ' ') times"
+fi
+
 [ "$failures" -eq 0 ] || { echo "$failures failed"; exit 1; }

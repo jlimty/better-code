@@ -1058,6 +1058,34 @@ run
 want package-manager FAIL
 end
 
+# A tool's working copy of the repository, such as Stryker's sandbox, holds
+# copies of the decision records. They are not new records. A record in an
+# ignored docs/ still counts.
+begin record-copies-in-a-tool-folder
+mkrepo record-copies-in-a-tool-folder
+printf 'docs/\n.stryker-tmp/\n' >> "$d/.gitignore"
+G add -A
+G commit -q -m ignores
+base=$(G rev-parse HEAD)
+mkdir -p "$d/docs/adr" "$d/.stryker-tmp/sandbox-1/docs/adr" "$d/.stryker-tmp/sandbox-2/docs/adr"
+printf '# 1\n\nDecided by: the user.\n' > "$d/docs/adr/0001-a.md"
+cp "$d/docs/adr/0001-a.md" "$d/.stryker-tmp/sandbox-1/docs/adr/"
+cp "$d/docs/adr/0001-a.md" "$d/.stryker-tmp/sandbox-2/docs/adr/"
+run
+want decision-records PASS
+want_detail decision-records "1 new"
+end
+
+# A record git tracks under a dot-folder is a real one.
+begin record-under-github
+mkrepo record-under-github
+mkdir -p "$d/.github/adr"
+printf '# 1\n\nDecided by: the user.\n' > "$d/.github/adr/0001-a.md"
+run
+want decision-records PASS
+want_detail decision-records "1 new"
+end
+
 begin record-index-and-marks
 mkrepo record-index-and-marks
 mkdir -p "$d/docs/adr"
