@@ -95,7 +95,13 @@ check: not run: test:race
 check: failed: lint audit
 ```
 
-A gate is listed as not run when it exited 0 after printing a line that starts with its own name and `: not run`, as `scripts/secrets.sh` does. Use the same line for a gate that needs a service of the project's own: `test:race` above prints it when `DATABASE_URL` is not set, and fails as before when `CI` is set, so the gate is skipped on a machine without the database and enforced in CI. Leave that guard out where the store is a file or in memory. A gate that was not run has checked nothing: the final report lists it as `not run`.
+A gate is listed as not run when it exited 0 after printing a line that starts with a name and `: not run`, as `scripts/secrets.sh` prints `secrets: not run`. The name need not be the script's own, so a gate under another name (`gates:secrets`) is still listed. Use the same line for a gate that needs a service of the project's own: `test:race` above prints it when `DATABASE_URL` is not set, and fails as before when `CI` is set, so the gate is skipped on a machine without the database and enforced in CI. A gate that was not run has checked nothing: the final report lists it as `not run`.
+
+Three limits of that guard:
+
+- It reads the shell's environment. Where the tests get `DATABASE_URL` another way (a setup file that loads `.env` or `.env.local`), a machine with the database would skip the gate: make the guard read the same source the tests do, or leave it out.
+- It covers `test:race` only. Where other tests need the database too, `test` still fails without it, and `check` with it. Do not put the guard on `test`: that would skip the whole suite. Keeping the database tests in a Vitest config of their own, which the default suite excludes, is what lets `check` pass on a machine without the database; list that config in `scripts/rules.sh` as well.
+- Leave it out where the store is a file or in memory: nothing is missing there.
 
 `format:check` is whatever formatter the project uses (`prettier --check .`, `biome format .`). The audit is split on purpose. Production dependencies fail at `moderate`. The whole tree, including build and test tools that run in CI with the repository checked out, fails at `high`: Stryker's own dependency tree carries moderate advisories with no fix available, so `moderate` over the whole tree would fail on a fresh install. Record any `--omit` or level change in the review log.
 

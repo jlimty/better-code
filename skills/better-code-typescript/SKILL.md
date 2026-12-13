@@ -118,13 +118,13 @@ Run `npm run check` and show each new gate failing once, then restore:
 
 | Gate | Deliberate violation |
 |---|---|
-| `check` runs every gate | the lint violation below: `check` fails, its last line is `check: failed: lint`, and its output still shows `audit` and the gates after it running |
+| `check` runs every gate | the lint violation below: `check` fails, its `check: failed:` line names `lint`, and its output still shows `audit` and the gates after it running |
 | `secrets` | a fake token in a common token format in an untracked file such as `.env.example` (delete it afterwards); then change one digit of this platform's line in `tools/gitleaks/checksums.txt` and run it with an empty cache (`GITLEAKS_CACHE=$(mktemp -d)`): it must fail on the checksum, not fall back (restore the file afterwards) |
 | `rules` | add a rule to `docs/spec.md` with no test; then a test whose name carries a number the spec lacks under a prefix it uses (`BOOK-99` when the spec has `BOOK-1`; an unknown prefix is not checked); then break the listing (a test file that does not compile); then make a rule's only test `it.skip` or `it.todo`: each must fail `npm run rules`. A rule ID only in a `describe` title around the test must fail too |
 | `audit` | `npm audit` in a scratch folder whose `package.json` holds `"lodash": "4.17.20"` (`npm install --package-lock-only --ignore-scripts` first) |
 | coverage gate | raise a critical module's `min` above its current figure |
 | `lint` | in a scratch file under `src/`: an unawaited call to an async function, `catch { return null }`, `.catch(() => {})` and `/* v8 ignore next */`; and a `coverage.exclude` entry in `vitest.config.ts` |
-| `test:race` | remove the lock or constraint the concurrency tests protect; `npm run test:race` must fail. Where the store is a database, run it once with `CI=true` and no `DATABASE_URL` too: it must fail, not pass on a stand-in or print `not run` |
+| `test:race` | remove the lock or constraint the concurrency tests protect; `npm run test:race` must fail. Where the store is a database, run it twice more: with `CI=true` and no `DATABASE_URL`, and with `DATABASE_URL` pointing at a port nothing listens on. Each must fail, not pass on a stand-in or print `not run` |
 | report-only job | reason through it: a failing step still ends the job as success |
 
 A gate that needs something this machine lacks prints `<gate>: not run: …`, and `check` repeats it on its `check: not run:` line: `test:race` without the database, `secrets` with no network and no gitleaks installed. List each as `not run` and show it in CI. Do not remove either from `check`, and do not start a database or a container to run one unless the user has said you may.

@@ -248,7 +248,9 @@ done
 
 # Package-manager doubles on PATH: each records "<name> <arguments>" in
 # $PM_LOG, then acts on the gate's name: ok* passes, bad* prints a finding and
-# exits 1, skip prints its "not run" line on stderr and exits 0, mention has
+# exits 1, skip prints its "not run" line on stderr and exits 0, renamed prints
+# that line under another gate's name, as secrets.sh does when its script is
+# called something else, mention has
 # those words in the middle of a line, skipfail prints the line and exits 1.
 mkdir -p "$work/check-bin"
 for pm in npm pnpm yarn bun; do
@@ -260,6 +262,7 @@ case $2 in
   ok*) echo "$2 output" ;;
   bad*) echo "$2: boom"; exit 1 ;;
   skip) echo "skip: not run: the database is not running" >&2 ;;
+  renamed) echo "secrets: not run: no network, and no gitleaks on PATH" >&2 ;;
   mention) echo "note that skip: not run is only a phrase here" ;;
   skipfail) echo "skipfail: not run"; exit 1 ;;
   *) echo "package manager double: unknown gate $2" >&2; exit 97 ;;
@@ -310,7 +313,12 @@ expect check_not_run_named 0 'skip: not run: the database is not running' 'check
 check not_run_and_failed '' - skip bad
 expect check_not_run_and_failed 1 'check: not run: skip' 'check: failed: bad'
 
-# Only a line that starts with "<gate>: not run" counts, and only from a gate
+# The line counts under another name too: a gate script called gates:secrets
+# still prints "secrets: not run".
+check not_run_renamed '' - renamed ok
+expect check_not_run_renamed 0 'check: not run: renamed'
+
+# Only a line that starts with "<name>: not run" counts, and only from a gate
 # that exited 0.
 check not_run_mid_line '' - mention
 expect check_not_run_mid_line 0

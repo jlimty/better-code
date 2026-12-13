@@ -10,9 +10,11 @@
 # decides, and npm is the default.
 #
 # The last lines name what needs attention:
-#   check: not run: secrets       a gate that printed a line starting with
-#                                 "<gate>: not run" and exited 0. It checked
-#                                 nothing here; CI has to run it.
+#   check: not run: secrets       a gate that exited 0 after printing a line
+#                                 that starts with "<name>: not run", as
+#                                 scripts/secrets.sh prints "secrets: not run".
+#                                 The name need not be the script's own. It
+#                                 checked nothing here; CI has to run it.
 #   check: failed: lint audit     exit 1
 # A gate that could not run does not fail the check locally. The gate itself
 # decides that, and fails when the CI variable is set.
@@ -45,7 +47,7 @@ for gate in "$@"; do
   { "$pm" run "$gate" 2>&1; echo $? > "$tmp/status"; } | tee "$tmp/out"
   if [ "$(cat "$tmp/status")" -ne 0 ]; then
     failed="$failed $gate"
-  elif awk -v p="$gate: not run" 'index($0, p) == 1 { found = 1 } END { exit !found }' "$tmp/out"; then
+  elif grep -Eq '^[A-Za-z0-9_.:-]+: not run' "$tmp/out"; then
     skipped="$skipped $gate"
   fi
 done
