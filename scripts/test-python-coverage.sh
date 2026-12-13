@@ -254,8 +254,7 @@ expect first_failure_survives 1 'FAIL: app/booking.py is 95.0% from its own test
 # from MAKEFILES, which the recursive make reads too.
 for fixture in booking ci-service; do
   d=$work/$fixture-check
-  mkdir -p "$d/tools/gitleaks"
-  : > "$d/tools/gitleaks/Dockerfile"
+  mkdir -p "$d"
   cp "$root/evals/better-code-python/fixtures/$fixture/Makefile" "$d/Makefile"
   printf 'lintfail:\n\t@echo "lint failed"; exit 1\nauditstub:\n\t@echo "audit ran"\nok1:\n\t@true\n' > "$d/stubs.mk"
   status=0
@@ -273,8 +272,6 @@ done
 for fixture in booking ci-service; do
   project "make_test_$fixture"
   cp "$root/evals/better-code-python/fixtures/$fixture/Makefile" "$d/Makefile"
-  mkdir -p "$d/tools/gitleaks"
-  : > "$d/tools/gitleaks/Dockerfile"
   module booking.py 20
   test_calling test_booking.py booking
   entry app/booking.py 95 tests/test_booking.py

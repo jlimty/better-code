@@ -36,15 +36,11 @@ audit: ## pip-audit over the locked dependencies, hashes required
 	uv export --frozen --format requirements-txt --no-emit-project --quiet > "$$req" && \
 	uv run pip-audit --strict --require-hashes --disable-pip --progress-spinner off -r "$$req"
 
-# gitleaks as a container pinned by digest. Run from the repository root on
-# `.`, so the worktree allowlist sees relative paths. Needs Docker: without it
-# the target fails, which is the point (a missing tool is not a pass).
-GITLEAKS_IMAGE := $(shell sed -n 's/^FROM //p' tools/gitleaks/Dockerfile)
-GITLEAKS = docker run --rm --user "$$(id -u):$$(id -g)" -v "$$PWD:/repo:ro" -w /repo $(GITLEAKS_IMAGE)
-secrets: ## gitleaks over git history and the working tree (needs Docker)
-	@[ -n "$(GITLEAKS_IMAGE)" ] || { echo "secrets: no FROM line in tools/gitleaks/Dockerfile" >&2; exit 1; }
-	$(GITLEAKS) git --redact -v .
-	$(GITLEAKS) dir --redact -v --config scripts/gitleaks-worktree.toml .
+# gitleaks, the release pinned in tools/gitleaks/checksums.txt, downloaded and
+# checksum-verified by scripts/secrets.sh. No Docker. Run from the repository
+# root, so the worktree allowlist sees relative paths.
+secrets: ## gitleaks over git history and the working tree
+	@sh scripts/secrets.sh
 
 # Every gate runs even when an earlier one fails, so a lint finding cannot hide
 # what audit reports; check fails when any gate failed, and names them.

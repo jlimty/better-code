@@ -2,6 +2,8 @@
 
 Status: accepted. Recorded <YYYY-MM-DD>.
 
+Decided by: <the user | the user and the agent together | the agent during setup, the user not asked>.
+
 ## Context
 
 <The forces at play: the problem, the constraints, what made a decision necessary. Facts, not advocacy.>

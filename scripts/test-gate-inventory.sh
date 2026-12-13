@@ -1,7 +1,7 @@
 #!/bin/sh
 # Every file under skills/*/templates/, nested and hidden files included, is
 # either an executable gate wrapper with a test suite that `make check` runs,
-# or a listed non-wrapper asset (documentation, a Dockerfile, a lint or scanner
+# or a listed non-wrapper asset (documentation, a pinned checksums file, a lint or scanner
 # configuration). A new template in neither list fails, named, so it cannot
 # ship untested. Only __pycache__ trees, which Python writes on import, are
 # skipped.
@@ -28,17 +28,18 @@ skills/better-code-go/templates/coverage-gate.sh|scripts/test-go-coverage.sh
 skills/better-code-go/templates/skipped-tests.go|scripts/test-skipped-tests.sh
 skills/better-code-python/templates/coverage_critical.py|scripts/test-python-coverage.sh
 skills/better-code-python/templates/rule_names.py|scripts/test-python-rules.sh
+skills/better-code-python/templates/secrets.sh|scripts/test-secrets.sh
 skills/better-code-typescript/templates/audit-signatures.sh|scripts/test-typescript-gates.sh
 skills/better-code-typescript/templates/coverage-critical.mjs|scripts/test-typescript-coverage.sh
 skills/better-code-typescript/templates/mutation-report.mjs|scripts/test-mutation-reports.sh
 skills/better-code-typescript/templates/rules.sh|scripts/test-typescript-gates.sh
-skills/better-code-typescript/templates/secrets.sh|scripts/test-typescript-gates.sh'
+skills/better-code-typescript/templates/secrets.sh|scripts/test-secrets.sh'
 
 # Non-wrapper assets: copied into projects, but not run as a gate wrapper.
 assets='skills/*/templates/adr.md
 skills/*/templates/ai-review-log.md
+skills/*/templates/gitleaks-checksums.txt
 skills/*/templates/gitleaks-worktree.toml
-skills/*/templates/gitleaks.Dockerfile
 skills/better-code-typescript/templates/eslint.config.mjs'
 
 failed=0

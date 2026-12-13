@@ -46,7 +46,7 @@ The rules live in `AGENTS.md`, which most agents read directly. A new repository
 | **High-risk changes** | Agents flag these for the human to read line by line before commit: money or numeric arithmetic (overflow, rounding), time and time zones, concurrency, SQL and transactions, auth and input validation, CI gates and deploy settings, new dependencies, any departure from the spec. |
 | **AI review log** | Every AI mistake found goes in `docs/ai-review-log.md`: what went wrong, what caught it, the fix, and a guardrail decision. Prefer the strongest guardrail that fits: a lint rule, then a test, then an AGENTS.md rule, or "none" with a reason. |
 | **Handoff** | Every change ends with a final message (and a pull request description, when there is one) that has two labelled parts, even when one is empty. `High-risk:` each high-risk part of the change as a file with a line range, or a named function, constraint or migration, so the reviewer can open it without searching; `none` when the change touched nothing on the list. `Review log:` what was added to `docs/ai-review-log.md` (the mistake and the guardrail decision), or "no mistake of mine to log". |
-| **Decisions** | `README.md` is the primary documentation, updated in the same change. A decision whose reasoning must survive goes in `docs/adr/NNNN-title.md` (context, decision, consequences). |
+| **Decisions** | `README.md` is the primary documentation, updated in the same change. A decision whose reasoning must survive goes in `docs/adr/NNNN-title.md` (context, decision, consequences). A record can change: when a decision is revisited, amend its record or add one that supersedes it, in the same change. |
 <!-- /shared:agents-md-sections -->
 
 | Section | What it must say |
@@ -117,7 +117,8 @@ Report what you ran and what each printed. Then give a `Gates:` list with one li
 
 - `proven`: you showed it failing on a deliberate violation, and say which;
 - `passes, not proven`: it ran clean but you never showed it failing;
-- `not run`: it could not run here, and say why.
+- `not run`: it could not run here, and say why;
+- `not available`: an existing repository's versions cannot run it, so it was left out; say what would make it available and what goes unchecked.
 
 Leave no gate off the list, so the reviewer can see exactly what still needs checking.
 <!-- /shared:verify-report -->

@@ -7,9 +7,6 @@ updates:
     directory: /
     schedule: { interval: weekly }
   - package-ecosystem: docker
-    directory: /tools/gitleaks # the pinned gitleaks digest
-    schedule: { interval: weekly }
-  - package-ecosystem: docker
     directory: / # the service Dockerfile (Python base image, uv)
     schedule: { interval: weekly }
   - package-ecosystem: docker-compose

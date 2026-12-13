@@ -63,13 +63,11 @@ ignore-scripts=true     # no install scripts run from dependencies; allow one by
 engine-strict=true
 ```
 
-gitleaks is not an npm package: it runs as a container pinned by digest (`templates/gitleaks.Dockerfile` → `tools/gitleaks/Dockerfile`). To read the current digest without Docker:
+gitleaks is not an npm package: `scripts/secrets.sh` downloads the release pinned in `tools/gitleaks/checksums.txt` (from `templates/gitleaks-checksums.txt`), checks its SHA-256 and keeps the binary in the user cache folder. It needs no Docker. The file is the release's own `gitleaks_X.Y.Z_checksums.txt`. To move to a newer release, read the [gitleaks releases](https://github.com/gitleaks/gitleaks/releases) for the current version and replace the file:
 
 ```sh
-tok=$(curl -fsS "https://ghcr.io/token?scope=repository:gitleaks/gitleaks:pull" | node -pe 'JSON.parse(require("fs").readFileSync(0)).token')
-curl -fsSI -H "Authorization: Bearer $tok" \
-  -H 'Accept: application/vnd.oci.image.index.v1+json' \
-  https://ghcr.io/v2/gitleaks/gitleaks/manifests/v8.30.1 | grep -i docker-content-digest
+curl -fsSL -o tools/gitleaks/checksums.txt \
+  https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_checksums.txt
 ```
 
 ## package.json scripts
