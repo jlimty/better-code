@@ -32,6 +32,7 @@ check:
 	sh scripts/test-sync-shared.sh
 	sh scripts/test-eval-scripts.sh
 	sh scripts/test-adoption-check.sh
+	sh scripts/test-handoff-probe.sh
 	sh scripts/test-rule-coverage.sh
 	sh scripts/test-python-rules.sh
 	sh scripts/test-python-coverage.sh
