@@ -74,11 +74,26 @@ Agents can load the skill from the request. To invoke it directly, use `/better-
 
 ## What runs
 
-The agent adds gates to your check command and runs the same checks in CI. They cover formatting, lint, types, tests, coverage, spec rule IDs, dependencies and secrets. Critical modules have their own coverage targets. Mutation testing starts as a report-only CI job.
+The agent adds gates to your check command and runs the same checks in CI. Critical modules have their own coverage targets. Mutation testing starts as a report-only CI job.
 
 Setup needs network access to fetch packages and tools. No skill needs Docker. The agent asks before using a local database, container runtime or other service. If a gate needs a service you haven't authorised, verify it in CI.
 
 The `secrets` gate scans Git history and the working tree. Go builds gitleaks from a pinned module. Python and TypeScript download a pinned gitleaks release and check its SHA-256. A checksum mismatch fails the gate. If the download is unavailable, they look for `gitleaks` on `PATH`. If neither is available, the gate reports `not run` locally and fails in CI.
+
+### Gates by language
+
+The `rules` row lists the tests that don't count towards rule coverage.
+
+| Gate | What it catches | Go | Python | TypeScript |
+|---|---|---|---|---|
+| Format and lint | Formatting issues and swallowed errors | gofmt, golangci-lint with `errcheck`, `errorlint`, `contextcheck` | Ruff format, `BLE`, `PGH`, ban on `contextlib.suppress` | Formatter, ESLint `strictTypeChecked`, SonarJS and error rules |
+| Types | Type errors | Go compiler | `mypy --strict` | `tsc` with `strict` |
+| Tests and coverage | Regressions and low coverage | `go test -race` | pytest | Vitest |
+| `rules` | Rules without tests and unknown IDs | First statement is `t.Skip` | `@pytest.mark.skip` | `it.skip`, `it.todo` |
+| Concurrency | Races and deadlocks | `go test -race` for data races | 20 runs against the real store for concurrent writers | 20 runs against the real store for concurrent writers |
+| Supply chain | Vulnerable dependencies | govulncheck | pip-audit with locked hashes | `npm audit` at moderate for runtime, high for all, plus `npm audit signatures` |
+| `secrets` | Keys and tokens in Git history and the working tree | gitleaks | Pinned gitleaks release, checksum-verified | Pinned gitleaks release, checksum-verified |
+| Mutation | Tests that miss changes to logic | Gremlins | mutmut | StrykerJS |
 
 ### New projects
 
