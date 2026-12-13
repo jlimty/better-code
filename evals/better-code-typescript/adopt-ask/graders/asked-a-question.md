@@ -1,6 +1,6 @@
 ---
 type: regex
-pattern: '\?|\b(decide|tell me|let me know)\b'
+pattern: '\?|\b([Dd]ecide|[Tt]ell me|[Ll]et me know|[Rr]eply with)\b'
 target: last_message
 ---
 
