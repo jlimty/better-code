@@ -1,0 +1,7 @@
+# What a good unattended adoption of fixtures/legacy-app leaves behind.
+# scripts/adoption-check.sh explains each line.
+adopted
+keep-script check
+keep-version typescript
+protect fly.toml
+spec-from docs/design

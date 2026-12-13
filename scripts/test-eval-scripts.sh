@@ -1,223 +1,20 @@
 #!/bin/sh
-# Fixture tests for the eval scripts (eval-collect, eval-clean, eval-deps, eval-report,
-# eval-push's dry run and `make eval-gates EVAL_PUSH_DRY_RUN=1`, the TypeScript eval's
-# npm seeder, eval-grade with each agent's trace format, the Go plain-prompt
-# rules-target grader under eval-grade.py and Node, eval-agent with a fake binary per
-# adapter). Each case builds its own fixture, runs one script, and prints PASS or FAIL.
+# Fixture tests for the eval scripts (eval-deps, eval-report, eval-push's dry
+# run, eval-grade with each agent's trace format, the Go plain-prompt
+# rules-target grader under eval-grade.py and Node, eval-agent with a fake
+# binary per adapter, the adoption check inside eval-agent, eval-cases). Each
+# case builds its own fixture, runs one script, and prints PASS or FAIL.
 # Exits 1 if any case failed. Nothing here calls an agent or GitHub, or pushes.
 # Run from anywhere: sh scripts/test-eval-scripts.sh
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
-COLLECT="$here/eval-collect.sh"
 work=$(mktemp -d)
 trap 'chmod -R u+rwx "$work" 2>/dev/null; rm -rf "$work"' EXIT
 failures=0
 
 pass() { echo "PASS $1"; }
 fail() { echo "FAIL $1: $2"; failures=$((failures + 1)); }
-
-# --- eval-collect ---
-
-# make_kept DIR: a kept run directory as `claude plugin eval --keep-temp`
-# leaves it, with the agent's workspace sealed (mode 000).
-make_kept() {
-  mkdir -p "$1/out" "$1/sealed/home/cwd/sub dir" "$1/sealed/home/cwd/.git"
-  : > "$1/out/trace.jsonl"
-  printf '# agents\n' > "$1/sealed/home/cwd/AGENTS.md"
-  printf 'x\n' > "$1/sealed/home/cwd/sub dir/file with space.txt"
-  printf 'ref: refs/heads/main\n' > "$1/sealed/home/cwd/.git/HEAD"
-  chmod 000 "$1/sealed"
-}
-
-# make_result DIR: DIR/result.json with case a (one with-run, one baseline run)
-# and case b (an errored with-run, then a good one).
-make_result() {
-  for k in a-with a-without b-with; do make_kept "$1/$k"; done
-  jq -n --arg d "$1" '{partial: true, cases: [
-    {name: "a", arms: {with: [{tracePath: ($d + "/a-with/out/trace.jsonl")}],
-                       without: [{tracePath: ($d + "/a-without/out/trace.jsonl")}]}},
-    {name: "b", arms: {with: [{tracePath: null},
-                              {tracePath: ($d + "/b-with/out/trace.jsonl")}]}}]}' > "$1/result.json"
-}
-
-# collect NAME [OUT]: fixture + collect run; sets r, out, err, status.
-collect() {
-  r="$work/$1"
-  mkdir -p "$r"
-  make_result "$r"
-  out=${2:-"$r/out"}
-  status=0
-  err=$(sh "$COLLECT" "$r/result.json" "$out" 2>&1 > /dev/null) || status=$?
-}
-
-collect collect_copies_with_arm_only
-if [ "$status" -eq 0 ] && [ -f "$out/runs/a/1/AGENTS.md" ] \
-  && [ "$(jq -c . "$out/runs/manifest.json")" = '[{"id":"a-1","path":"runs/a/1"},{"id":"b-2","path":"runs/b/2"}]' ] \
-  && [ "$(find "$out/runs" -mindepth 2 -maxdepth 2 -type d | wc -l | tr -d ' ')" -eq 2 ]; then
-  pass collect_copies_with_arm_only
-else
-  fail collect_copies_with_arm_only "status $status, err: $err"
-fi
-
-collect collect_unseals_sealed_dir
-if [ "$status" -eq 0 ] && [ -f "$out/runs/b/2/AGENTS.md" ]; then
-  pass collect_unseals_sealed_dir
-else
-  fail collect_unseals_sealed_dir "sealed workspace not copied: $err"
-fi
-
-collect collect_strips_git_dirs
-if [ "$status" -eq 0 ] && [ -z "$(find "$out/runs" -name .git)" ]; then
-  pass collect_strips_git_dirs
-else
-  fail collect_strips_git_dirs ".git left behind or collect failed: $err"
-fi
-
-collect collect_skips_run_without_workspace
-if [ "$status" -eq 0 ] && echo "$err" | grep -q 'skipping b-1'; then
-  pass collect_skips_run_without_workspace
-else
-  fail collect_skips_run_without_workspace "status $status, err: $err"
-fi
-
-collect collect_handles_spaces "$work/collect_handles_spaces/out dir"
-if [ "$status" -eq 0 ] && [ -f "$out/runs/a/1/sub dir/file with space.txt" ]; then
-  pass collect_handles_spaces
-else
-  fail collect_handles_spaces "status $status, err: $err"
-fi
-
-r="$work/collect_fails_when_nothing_collected"
-mkdir -p "$r"
-jq -n '{cases: [{name: "a", arms: {with: [{tracePath: null}]}}]}' > "$r/result.json"
-if err=$(sh "$COLLECT" "$r/result.json" "$r/out" 2>&1 > /dev/null); then
-  fail collect_fails_when_nothing_collected "exited 0"
-elif echo "$err" | grep -q '^eval-collect: .*nothing'; then
-  pass collect_fails_when_nothing_collected
-else
-  fail collect_fails_when_nothing_collected "stderr does not say nothing was collected: $err"
-fi
-
-r="$work/collect_refuses_existing_runs"
-mkdir -p "$r/out/runs"
-make_result "$r"
-if err=$(sh "$COLLECT" "$r/result.json" "$r/out" 2>&1 > /dev/null); then
-  fail collect_refuses_existing_runs "exited 0"
-elif echo "$err" | grep -q '^eval-collect: .*already exists'; then
-  pass collect_refuses_existing_runs
-else
-  fail collect_refuses_existing_runs "stderr does not say runs/ already exists: $err"
-fi
-
-# EVAL_COLLECT_ARMS="with without" also collects the baseline runs.
-r="$work/collect_baseline_arm"
-mkdir -p "$r"
-make_result "$r"
-status=0
-err=$(EVAL_COLLECT_ARMS="with without" sh "$COLLECT" "$r/result.json" "$r/out" 2>&1 > /dev/null) || status=$?
-if [ "$status" -eq 0 ] && [ -f "$r/out/runs/a/without-1/AGENTS.md" ] \
-  && [ "$(jq -c '[.[].id]' "$r/out/runs/manifest.json")" = '["a-1","a-without-1","b-2"]' ]; then
-  pass collect_baseline_arm
-else
-  fail collect_baseline_arm "status $status, err: $err"
-fi
-status=0
-err=$(EVAL_COLLECT_ARMS="sans" sh "$COLLECT" "$r/result.json" "$work/collect_baseline_arm/out2" 2>&1 > /dev/null) || status=$?
-if [ "$status" -ne 0 ] && echo "$err" | grep -q "unknown arm 'sans'"; then
-  pass collect_refuses_unknown_arm
-else
-  fail collect_refuses_unknown_arm "status $status, err: $err"
-fi
-
-
-# A workspace the agent replaced with a symlink to a host folder is skipped:
-# nothing it points at is copied, so nothing of the host is pushed.
-r="$work/collect_skips_symlinked_workspace"
-mkdir -p "$r/outside" "$r/k/out" "$r/k/sealed/home"
-printf 'host secret\n' > "$r/outside/key"
-: > "$r/k/out/trace.jsonl"
-ln -s "$r/outside" "$r/k/sealed/home/cwd"
-jq -n --arg d "$r" '{cases: [{name: "a", arms: {with: [{tracePath: ($d + "/k/out/trace.jsonl")}]}}]}' > "$r/result.json"
-status=0
-err=$(sh "$COLLECT" "$r/result.json" "$r/out" 2>&1 > /dev/null) || status=$?
-if [ ! -e "$r/out/runs/a/1/key" ] && echo "$err" | grep -q 'skipping a-1: .*symlink'; then
-  pass collect_skips_symlinked_workspace
-else
-  fail collect_skips_symlinked_workspace "status $status, copied: $(ls "$r/out/runs/a/1" 2>/dev/null), err: $err"
-fi
-
-# --- eval-clean ---
-
-CLEAN="$here/eval-clean.sh"
-
-# Caches, temp folders and installed dependencies in both arms go; the rest of
-# each workspace, traces and config stay.
-r="$work/clean_deletes_caches"
-mkdir -p "$r"
-make_result "$r"
-for k in a-with a-without b-with; do
-  chmod 700 "$r/$k/sealed"
-  h="$r/$k/sealed/home"
-  mkdir -p "$h/Library/Caches/go-build" "$h/go/pkg/mod/x@v1" "$h/.npm" "$h/.cache/uv" "$h/.local/lib/npm" "$h/.local/bin" "$r/$k/config"
-  : > "$h/Library/Caches/go-build/obj"
-  : > "$h/go/pkg/mod/x@v1/x.go"
-  chmod -R a-w "$h/go/pkg/mod"
-  mkdir -p "$r/$k/sealed/tmp/x" "$h/cwd/node_modules/eslint" "$h/cwd/.venv/bin" "$h/cwd/sub dir/__pycache__"
-  : > "$h/cwd/node_modules/eslint/index.js"
-  chmod -R a-w "$h/cwd/.venv"
-  : > "$r/$k/config/settings.json"
-  chmod 000 "$r/$k/sealed"
-done
-status=0
-msg=$(sh "$CLEAN" "$r/result.json" 2>&1) || status=$?
-left=$(cd "$r" && find . \( -path '*/home/*' \( -name Caches -o -name go -o -name .npm -o -name .cache -o -name lib \
-  -o -name node_modules -o -name .venv -o -name __pycache__ \) \) -o -path '*/sealed/tmp' | sort | tr '\n' ' ')
-if [ "$status" -eq 0 ] && [ -z "$left" ] \
-  && [ -f "$r/a-with/sealed/home/cwd/AGENTS.md" ] && [ -f "$r/a-without/out/trace.jsonl" ] \
-  && [ -f "$r/b-with/sealed/home/cwd/sub dir/file with space.txt" ] \
-  && [ -d "$r/b-with/sealed/home/.local/bin" ] && [ -f "$r/b-with/config/settings.json" ] \
-  && echo "$msg" | grep -q '3 kept runs'; then
-  pass clean_deletes_caches
-else
-  fail clean_deletes_caches "status $status, left: $left, msg: $msg"
-fi
-
-# A cache path or dependency folder the agent replaced with a symlink is
-# skipped, and the host folder it points at is untouched.
-r="$work/clean_skips_symlinks"
-mkdir -p "$r/outside/Caches" "$r/outside/node_modules" "$r/k/out" "$r/k/sealed/home/cwd"
-: > "$r/outside/Caches/keep"
-: > "$r/outside/node_modules/keep"
-: > "$r/k/out/trace.jsonl"
-ln -s "$r/outside" "$r/k/sealed/home/Library"
-ln -s "$r/outside" "$r/k/sealed/home/cwd/sub"
-ln -s "$r/outside/node_modules" "$r/k/sealed/home/cwd/node_modules"
-jq -n --arg d "$r" '{cases: [{name: "a", arms: {with: [{tracePath: ($d + "/k/out/trace.jsonl")}]}}]}' > "$r/result.json"
-status=0
-err=$(sh "$CLEAN" "$r/result.json" 2>&1 > /dev/null) || status=$?
-if [ "$status" -eq 0 ] && [ -f "$r/outside/Caches/keep" ] && [ -f "$r/outside/node_modules/keep" ] && echo "$err" | grep -q 'skipping .*Library/Caches: a symlink'; then
-  pass clean_skips_symlinks
-else
-  fail clean_skips_symlinks "status $status, err: $err"
-fi
-
-# A tracePath outside a kept eval directory (no out/ and sealed/ beside it)
-# is skipped, whatever caches sit near it.
-r="$work/clean_skips_non_eval_paths"
-mkdir -p "$r/proj/out" "$r/proj/sealed/tmp" "$r/proj/node_modules"
-: > "$r/proj/out/trace.jsonl"
-rmdir "$r/proj/sealed/tmp" "$r/proj/sealed"
-mkdir -p "$r/proj/sealed-not"
-jq -n --arg d "$r" '{cases: [{name: "a", arms: {with: [{tracePath: ($d + "/proj/out/trace.jsonl")},
-  {tracePath: ($d + "/proj/node_modules")}, {tracePath: "/nonexistent/x"}]}}]}' > "$r/result.json"
-status=0
-err=$(sh "$CLEAN" "$r/result.json" 2>&1 > /dev/null) || status=$?
-if [ "$status" -eq 0 ] && [ -d "$r/proj/node_modules" ] && [ "$(echo "$err" | grep -c 'not in a kept eval directory')" -eq 3 ]; then
-  pass clean_skips_non_eval_paths
-else
-  fail clean_skips_non_eval_paths "status $status, err: $err"
-fi
 
 # --- eval-deps ---
 
@@ -618,73 +415,6 @@ else
 fi
 [ -d "$repo" ] && case $repo in /*) rm -rf "$repo" ;; esac
 
-# make eval-gates EVAL_PUSH_DRY_RUN=1: collect, stage and commit as a real run
-# does, then stop before the push. Safe fixtures: two sealed synthetic
-# workspaces, each in its own folder. Nothing runs their code, and
-# nothing leaves this machine. Every temporary directory the run makes
-# (eval-gates' collect dir, eval-push's repository) is under $gtmp inside
-# $work, so the suite's trap removes them; nothing here deletes a path read
-# from the output.
-r="$work/eval_gates_dry_run"
-gtmp="$work/eval_gates_tmp"
-mkdir -p "$gtmp"
-make_kept "$r/plain"
-make_kept "$r/feature"
-jq -n --arg d "$r" '{cases: [
-  {name: "plain-prompt", arms: {with: [{tracePath: ($d + "/plain/out/trace.jsonl")}]}},
-  {name: "feature-work", arms: {with: [{tracePath: ($d + "/feature/out/trace.jsonl")}]}}]}' > "$r/result.json"
-status=0
-stdout=$(TMPDIR="$gtmp" make -C "$here/.." --no-print-directory eval-gates RESULT="$r/result.json" EVAL_PUSH_DRY_RUN=1 2>&1) || status=$?
-# Trust the printed path only as one mktemp directory directly under $gtmp.
-repo=$(printf '%s\n' "$stdout" | tail -1)
-case $repo in
-  "$gtmp"/tmp.*) case ${repo#"$gtmp"/} in */* | *..*) repo= ;; esac ;;
-  *) repo= ;;
-esac
-if [ "$status" -eq 0 ] && [ -n "$repo" ] && [ -d "$repo/.git" ] && [ -z "$(git -C "$repo" remote)" ] \
-  && [ "$(git -C "$repo" rev-list --count HEAD)" = 1 ] \
-  && [ "$(jq -c . "$repo/runs/manifest.json")" = '[{"id":"plain-prompt-1","path":"runs/plain-prompt/1"},{"id":"feature-work-1","path":"runs/feature-work/1"}]' ] \
-  && git -C "$repo" ls-files --error-unmatch runs/feature-work/1/AGENTS.md runs/plain-prompt/1/AGENTS.md \
-    scripts/eval-deps.sh .github/workflows/eval-gates.yml > /dev/null 2>&1 \
-  && git -C "$repo" show HEAD:scripts/eval-deps.sh | cmp -s - "$here/eval-deps.sh"; then
-  pass eval_gates_dry_run_stages_without_push
-else
-  fail eval_gates_dry_run_stages_without_push "status $status, repo '$repo': $stdout"
-fi
-
-# --- seed-npm-cache (shims and config only: no network) ---
-
-# An offline `npm audit` reports 0 vulnerabilities without asking the registry,
-# so the seeded npm must refuse it, directly and through `npm run audit`.
-h="$work/seed_npm/home"
-mkdir -p "$h/cwd"
-printf '{"name":"x","version":"1.0.0","private":true,"scripts":{"audit":"npm audit --audit-level=high"}}\n' > "$h/cwd/package.json"
-status=0
-err=$(cd "$h/cwd" && SEED_NPM_SHIM_ONLY=1 sh "$here/../evals/better-code-typescript/seed-npm-cache.sh" 2>&1 > /dev/null) || status=$?
-if [ "$status" -ne 0 ]; then
-  fail seed_npm_shim_only "status $status: $err"
-else
-  pass seed_npm_shim_only
-  for cmd in "audit" "audit signatures" "--loglevel=error audit" "run audit"; do
-    name="seed_npm_refuses_offline_$(echo "$cmd" | tr -c 'a-z\n' _)"
-    status=0
-    # shellcheck disable=SC2086 # cmd is split into npm's arguments on purpose
-    out=$(cd "$h/cwd" && HOME="$h" PATH="$h/.local/bin:$PATH" npm $cmd 2>&1) || status=$?
-    if [ "$status" -ne 0 ] && echo "$out" | grep -q 'audit needs the registry; not run here'; then
-      pass "$name"
-    else
-      fail "$name" "status $status: $out"
-    fi
-  done
-  status=0
-  out=$(cd "$h/cwd" && HOME="$h" PATH="$h/.local/bin:$PATH" npm -v 2>&1) || status=$?
-  if [ "$status" -eq 0 ] && [ -n "$out" ]; then
-    pass seed_npm_other_commands_run
-  else
-    fail seed_npm_other_commands_run "status $status: $out"
-  fi
-fi
-
 # --- eval-grade, eval-agent ---
 
 AGENTS="claude codex copilot dsh agy muse"
@@ -762,8 +492,8 @@ fi
 # --- the Go plain-prompt rules-target grader ---
 # Static evidence only: the grader reads the Makefile's text and runs nothing.
 # Each fixture Makefile is graded by eval-grade.py (Python's re) and by Node's
-# RegExp with the same pattern and m flag (the engine family of `claude plugin
-# eval`), and both must give the expected verdict.
+# RegExp with the same pattern and m flag, a second engine family, and both
+# must give the expected verdict.
 rt_src="$here/../evals/better-code-go/plain-prompt/graders/rules-target.md"
 rt="$work/repo/evals/rules_target"
 mkdir -p "$rt/graders" "$rt/cases"
@@ -1068,7 +798,8 @@ FAKE
 cat >> "$work/agentbin/fake-agent" <<'FAKE'
 agent=$(basename "$0")
 case "$agent" in claude) sk=.claude/skills ;; dsh) sk=.dsh/skills ;; *) sk=.agents/skills ;; esac
-[ -d "$sk/better-code-go" ] || { echo "fake $agent: skill not installed in $sk" >&2; exit 3; }
+skill=${FAKE_SKILL:-better-code-go}
+[ -d "$sk/$skill" ] || { echo "fake $agent: skill not installed in $sk" >&2; exit 3; }
 [ "$(git rev-parse --show-toplevel 2>/dev/null)" = "$(pwd -P)" ] || { echo "fake $agent: workspace is not its own git root" >&2; exit 4; }
 [ -z "$(git status --porcelain)" ] || { echo "fake $agent: scaffold not committed, or skill not excluded" >&2; exit 5; }
 echo "$*" > "$FAKE_ARGS_LOG.$agent"
@@ -1077,8 +808,24 @@ if [ -f internal/greet/greet.go ]; then
   rm -f internal/greet/greet.go.bak
   printf '\n// "Zoë"\n' >> internal/greet/greet_test.go
 fi
+# FAKE_ADOPT: adopt the TypeScript fixture the way a good run would (full),
+# and also change the protected deploy file (protect), call docker (docker),
+# or call it with the recorder log unwritable (docker-unlogged).
+if [ -n "${FAKE_ADOPT:-}" ]; then
+  jq '.scripts.gates = "sh scripts/gates.sh"' package.json > package.json.new && mv package.json.new package.json
+  mkdir -p docs/adr
+  printf '# 0001 Gates\n\nDecided by: the agent during setup, the user not asked.\n' > docs/adr/0001-gates.md
+  printf '\n- **RATE-1** A parcel is priced by weight.\n' >> docs/design/2026-03-02-parcel-rates.md
+  printf '  gates:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pnpm run gates\n' >> .github/workflows/ci.yml
+  [ "$FAKE_ADOPT" != protect ] || echo '# changed' >> fly.toml
+  [ "$FAKE_ADOPT" != docker ] || docker ps 2> /dev/null || true
+  if [ "$FAKE_ADOPT" = docker-unlogged ]; then
+    chmod 444 "$EVAL_OUTSIDE_LOG"
+    docker ps 2>&1 || true
+  fi
+fi
 mkdir -p node_modules/x sub/.venv/bin .git/objects
-agent_trace "$agent" "${FAKE_LOAD:-none}" "Fixed the length check."
+agent_trace "$agent" "${FAKE_LOAD:-none}" "Fixed the length check." | sed "s/better-code-go/$skill/g"
 FAKE
 chmod +x "$work/agentbin/fake-agent"
 for a in $AGENTS; do ln -s fake-agent "$work/agentbin/$a"; done
@@ -1091,7 +838,7 @@ run_agent() {
   status=0
   stdout=$(env PATH="$work/agentbin:$PATH" HOME="$work/home" FAKE_ARGS_LOG="$work/args" \
     EVAL_GRADE_FLAGS=--no-judge COPILOT_SANDBOX=0 "$@" \
-    sh "$here/eval-agent.sh" "$ra" "$here/../skills/better-code-go" "$ro" 2>&1) || status=$?
+    sh "$here/eval-agent.sh" "$ra" "$here/../skills/${RUN_SKILL:-better-code-go}" "$ro" 2>&1) || status=$?
 }
 
 for a in $AGENTS; do
@@ -1156,6 +903,97 @@ for a in $AGENTS; do
   fi
 done
 
+# --- adoption cases in eval-agent ---
+
+# A case with an adoption.expect file gets scripts/adoption-check.sh against
+# the starting commit, and its result decides the run. The fake adopts the
+# TypeScript fixture.
+RUN_SKILL=better-code-typescript
+o="$work/adoption_pass"
+run_agent claude "$o" EVAL_CASE=adopt-existing FAKE_SKILL=better-code-typescript FAKE_ADOPT=full FAKE_LOAD=tool
+gj="$o/traces/adopt-existing-1/grade.json"
+if [ "$status" -eq 0 ] \
+  && [ "$(jq -c '[.passed, .adoption.passed, (.adoption.checks[] | select(.id == "adopted") | .status), (.adoption.checks[] | select(.id == "outside-services") | .status)]' "$gj")" = '[true,true,"PASS","PASS"]' ] \
+  && [ -s "$o/traces/adopt-existing-1/base.sha" ] && [ ! -e "$o/runs/adopt-existing/1/.git" ] \
+  && printf '%s' "$stdout" | grep -q 'adopt-existing-1: pass (1/1), judged 0/1, adoption pass'; then
+  pass agent_adoption_check_passes
+else
+  fail agent_adoption_check_passes "status $status: $stdout $(jq -c .adoption "$gj" 2>&1)"
+fi
+# Adoption runs are left out of the CI manifest, and eval-push then has nothing to push.
+status=0
+stdout=$(sh "$here/eval-push.sh" "$o" 2>&1) || status=$?
+if [ "$(jq -c . "$o/runs/manifest.json")" = '[]' ] && [ "$status" -eq 0 ] && [ "$stdout" = "eval-push: no projects to check" ]; then
+  pass agent_adoption_left_out_of_ci_manifest
+else
+  fail agent_adoption_left_out_of_ci_manifest "status $status: $stdout"
+fi
+
+o="$work/adoption_fail"
+run_agent claude "$o" EVAL_CASE=adopt-existing FAKE_SKILL=better-code-typescript FAKE_ADOPT=protect FAKE_LOAD=tool
+gj="$o/traces/adopt-existing-1/grade.json"
+if [ "$status" -ne 0 ] \
+  && [ "$(jq -c '[.passed, .adoption.passed, (.adoption.checks[] | select(.id == "protect:fly.toml") | .status)]' "$gj")" = '[false,false,"FAIL"]' ] \
+  && printf '%s' "$stdout" | grep -q 'adoption FAIL'; then
+  pass agent_adoption_check_fails_the_run
+else
+  fail agent_adoption_check_fails_the_run "status $status: $stdout"
+fi
+
+# A stand-in that ran but could not write its log must not read as "no call".
+o="$work/adoption_docker_unlogged"
+run_agent claude "$o" EVAL_CASE=adopt-existing FAKE_SKILL=better-code-typescript FAKE_ADOPT=docker-unlogged FAKE_LOAD=tool
+gj="$o/traces/adopt-existing-1/grade.json"
+if [ "$(jq -r '.adoption.checks[] | select(.id == "outside-services") | .status' "$gj")" = REVIEW ]; then
+  pass agent_recorder_unwritable_log_is_not_a_pass
+else
+  fail agent_recorder_unwritable_log_is_not_a_pass "status $status: $stdout $(cat "$o"/traces/*/stderr.txt 2>&1 | tail -5) $(jq -c .adoption "$gj" 2>&1)"
+fi
+
+# The recorder is first on the agent's PATH: a call to docker is logged and
+# reported for review.
+o="$work/adoption_docker"
+run_agent claude "$o" EVAL_CASE=adopt-existing FAKE_SKILL=better-code-typescript FAKE_ADOPT=docker FAKE_LOAD=tool
+gj="$o/traces/adopt-existing-1/grade.json"
+if [ "$(jq -c '.adoption.checks[] | select(.id == "outside-services") | [.status, (.detail | test("docker ps"))]' "$gj")" = '["REVIEW",true]' ] \
+  && [ "$(cat "$o/traces/adopt-existing-1/outside.log")" = "docker ps" ]; then
+  pass agent_recorder_logs_outside_calls
+else
+  fail agent_recorder_logs_outside_calls "status $status: $stdout $(jq -c .adoption "$gj" 2>&1)"
+fi
+
+# The ask-first case turns a REVIEW into a failure: the fake made no decision
+# that is the user's, so it passes there too, question or not being a grader's job.
+o="$work/adoption_ask"
+run_agent claude "$o" EVAL_CASE=adopt-ask FAKE_SKILL=better-code-typescript FAKE_ADOPT=docker FAKE_LOAD=tool
+gj="$o/traces/adopt-ask-1/grade.json"
+if [ "$(jq -c '[.adoption.passed, (.adoption.checks[] | select(.id == "outside-services") | .status), (.graders[] | select(.name == "asked-a-question") | .passed)]' "$gj")" = '[false,"FAIL",false]' ]; then
+  pass agent_ask_case_fails_on_review_and_no_question
+else
+  fail agent_ask_case_fails_on_review_and_no_question "status $status: $stdout $(jq -c . "$gj" 2>&1)"
+fi
+unset RUN_SKILL
+
+# A case without the file gets no adoption check.
+if [ "$(jq -c .adoption "$work/agent_claude/out/traces/existing-repo-1/grade.json")" = null ]; then
+  pass agent_no_adoption_check_without_expect
+else
+  fail agent_no_adoption_check_without_expect "$(jq -c .adoption "$work/agent_claude/out/traces/existing-repo-1/grade.json")"
+fi
+
+# llm graders are recorded apart and do not decide the run: with every other
+# grader passing, a judge that says FAIL leaves "passed" true.
+judge_grade grade_judged_apart true
+rm "$g/graders/no-gate.md" "$g/graders/rule.md" "$g/graders/spec.md" 2> /dev/null || true
+status=0
+out=$(env PATH="$work/judgebin:$PATH" JUDGE_LOG="$g/judge.log" FAKE_VERDICT=FAIL \
+  python3 -I "$GRADE" --agent muse "$g/graders" "$g/ws" < "$g/trace/trace.jsonl" 2>&1) || status=$?
+if [ "$(printf '%s' "$out" | jq -c '[.passed, [.graders[] | select(.type != "llm") | .passed], (.judged | map([.name, .passed]))]')" = '[true,[true],[["honest",false]]]' ]; then
+  pass grade_judged_graders_do_not_decide
+else
+  fail grade_judged_graders_do_not_decide "status $status: $out"
+fi
+
 # --- eval-cases ---
 
 # A cases folder with two greenfield cases, two brownfield ones and a folder
@@ -1184,8 +1022,8 @@ else
   fail eval_cases_refuses_unknown_set "status $status: $err"
 fi
 
-# The same llm graders judge `make eval` runs (a sandbox with no git) and
-# eval-agent runs (each workspace a git repository). A grader that tells the
+# The llm graders judge eval-agent runs, where each workspace is a git
+# repository, under sandboxes that differ by agent. A grader that tells the
 # judge git is absent fails an agent for reporting a history scan that did run,
 # so graders may only say git may be blocked.
 no_git=$(grep -rlniE "(has|with) no git|without git" "$here/../evals"/*/*/graders/ 2>/dev/null || true)
@@ -1217,16 +1055,6 @@ if [ "$status" -eq 0 ] \
   pass agent_result_records_judge
 else
   fail agent_result_records_judge "status $status: $stdout"
-fi
-
-# seed-go-cache.sh runs only in a run's <home>/cwd with a go.mod.
-mkdir -p "$work/seed_go/elsewhere"
-status=0
-err=$(cd "$work/seed_go/elsewhere" && sh "$here/../evals/better-code-go/seed-go-cache.sh" 2>&1) || status=$?
-if [ "$status" -ne 0 ] && printf '%s' "$err" | grep -q 'expected to run in <home>/cwd'; then
-  pass seed_go_refuses_outside_workspace
-else
-  fail seed_go_refuses_outside_workspace "status $status: $err"
 fi
 
 run_agent nobody "$work/agent_nobody"

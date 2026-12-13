@@ -1,10 +1,10 @@
 #!/bin/sh
-# Runs the eval gate check in GitHub Actions for a directory of collected
-# projects, prints the result per project, and deletes the branch it pushed.
+# Runs the eval gate check in GitHub Actions for a directory of projects from
+# an eval-agent run, prints the result per project, and deletes the branch it pushed.
 #
 #   sh scripts/eval-push.sh RUNS_DIR
 #
-# RUNS_DIR holds runs/ and runs/manifest.json (from scripts/eval-collect.sh).
+# RUNS_DIR holds runs/ and runs/manifest.json (from scripts/eval-agent.sh).
 # A push-triggered run uses the workflow in the pushed commit, so the commit
 # carries .github/workflows/eval-gates.yml, scripts/eval-deps.sh,
 # scripts/rule-coverage.sh (from shared/templates/), scripts/skipped-tests.go
@@ -24,6 +24,11 @@ die() {
 [ $# -eq 1 ] || die "usage: eval-push.sh RUNS_DIR"
 runs_dir=$1
 [ -f "$runs_dir/runs/manifest.json" ] || die "no runs/manifest.json in $runs_dir"
+# Adoption cases are not in the manifest, so a run of only those has nothing here.
+if [ "$(jq length "$runs_dir/runs/manifest.json")" -eq 0 ]; then
+  echo "eval-push: no projects to check"
+  exit 0
+fi
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
 

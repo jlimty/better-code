@@ -1,6 +1,6 @@
 # Eval gate check: runs the check command (`make check`, or `npm run check` for
 # TypeScript) on each Go, Python or TypeScript project an agent built in a
-# `claude plugin eval` run. scripts/eval-push.sh pushes the projects, with
+# scripts/eval-agent.sh run. scripts/eval-push.sh pushes the projects, with
 # this file and scripts/eval-deps.sh, to a short-lived eval/<timestamp>
 # branch, reads the result and deletes the branch. Not a required check.
 # Each job also reports, without failing, which spec rules have no test
@@ -83,8 +83,8 @@ jobs:
           fi
           echo "lang=$lang" | tee -a "$GITHUB_OUTPUT"
       # The go line in go.mod is a minimum. Install the newest patch of that
-      # minor version: the eval sandbox only has the host's Go and no network,
-      # so an agent cannot move off a patch release that has since had a
+      # minor version: an agent's sandbox may have only the host's Go, so the
+      # agent cannot always move off a patch release that has since had a
       # standard-library CVE, which govulncheck would then fail on.
       - id: gover
         name: Go version

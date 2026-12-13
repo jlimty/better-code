@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fills in the dependencies an eval sandbox kept an agent from fetching, before
+# Fills in the dependencies an agent's sandbox kept it from fetching, before
 # the CI gate check runs the agent's check command (`make check`, or
 # `npm run check` for a TypeScript project).
 #
@@ -13,16 +13,16 @@
 #      target's recipe runs `go get -tool` (a `tools` or `deps` target);
 #   2. runs `go mod tidy` in the root module and in each tools/*/ module;
 #   3. for a Python project (pyproject.toml), runs `uv lock` unless uv.lock
-#      exists and `uv lock --check` says it is current (an offline sandbox
-#      cannot resolve, so agents there often leave no lock or a stale one),
-#      then `ruff format .` when ruff is a dependency (the sandbox cannot
-#      install it, so the agent could not format);
+#      exists and `uv lock --check` says it is current (a sandbox with no
+#      registry access cannot resolve, so an agent there may leave no lock
+#      or a stale one),
+#      then `ruff format .` when ruff is a dependency (a sandbox that
+#      could not install it left the agent unable to format);
 #   4. for a TypeScript project (package.json), runs
 #      `npm install --package-lock-only --ignore-scripts` unless
-#      package-lock.json exists and `npm ls --package-lock-only` accepts it: the sandbox's npm
-#      cache holds only the seeded tools, so an agent there may leave no
-#      package-lock.json, or one that misses a runtime dependency it could not
-#      install. Nothing is installed and no script of the project runs;
+#      package-lock.json exists and `npm ls --package-lock-only` accepts it: an agent whose
+#      sandbox blocked the registry may leave no package-lock.json, or one that
+#      misses a runtime dependency it could not install. Nothing is installed and no script of the project runs;
 #   5. fails if the Makefile names a tools/<x>/go.mod that still does not
 #      exist or has no tool directive: CI does not invent tool pins;
 #   6. prints changed=true (with a diff stat) or changed=false, and appends
@@ -87,7 +87,7 @@ if [ -f pyproject.toml ]; then
     echo "eval-deps: uv lock"
     uv lock
   fi
-  # The sandbox cannot install ruff either, so an agent there never formats.
+  # A sandbox that cannot install ruff leaves the agent unable to format.
   # Formatting is mechanical: fill it in, and the report says the project
   # needed it (changed=true, with the diff stat). ruff needs only its own
   # wheel, at the version uv.lock pins: nothing of the project is installed

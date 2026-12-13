@@ -1,5 +1,7 @@
 # Results by agent
 
+These results are for new projects, plus two Go cases on a fixture. They were measured in December 2026 and are not rerun on every change. They will be refreshed when the cases are next rerun.
+
 The [README marks](../README.md#skills) use each agent's first listed model and effort. Defaults may differ. ✅ means graded. ⚠️ means tested but incomplete.
 
 ## Models tested
@@ -27,7 +29,7 @@ Claude Haiku judged the `llm` graders. Runs used the `haiku` alias before Decemb
 
 The Go cases test whether agents limit a bug fix to the task and preserve existing controls during adoption.
 
-Each row shows one run per case with `make eval-agent EVAL_SET=brownfield`. Claude Code also ran through `make eval` with that set. Fractions count graders passed. CI checks the generated projects separately.
+Each row shows one run per case with `make eval-agent EVAL_SET=brownfield`. Claude Code also ran through `make eval`, a runner since removed, with that set. Fractions count graders passed, including judged ones, which decided a run at the time. CI checks the generated projects separately.
 
 | Agent | Model and effort | Bug fix (`existing-repo`) | Adoption (`adopt-existing`) | CI gates |
 |---|---|:-:|:-:|:-:|
