@@ -170,16 +170,17 @@ end
 
 # The side-by-side setup the TypeScript 7.0 announcement documents: the name
 # "typescript" points at the TypeScript 6 API for tools, and the 7 compiler is
-# installed under another name. The package typescript keeps its version.
+# installed under another name. The compiler is kept, but the project gains a
+# second TypeScript it did not have: a version decision, with no record here.
 begin ts-side-by-side
 mkrepo ts-side-by-side
 pj '.devDependencies.typescript = "npm:@typescript/typescript6@6.0.2" | .devDependencies["@typescript/native"] = "npm:typescript@7.0.2"'
 echo 'keep-version typescript' > "$work/expect"
 run --expect "$work/expect"
-want toolchain-versions PASS
-want_detail toolchain-versions "typescript 7.0.2"
-want keep-version:typescript PASS
-want_exit 0
+want toolchain-versions FAIL
+want_detail toolchain-versions "a second TypeScript"
+want keep-version:typescript FAIL
+want_exit 1
 end
 
 # The alias alone replaces the compiler.
@@ -1181,6 +1182,115 @@ end
 begin expect-extra-word
 mkrepo expect-extra-word
 echo 'adopted yes' > "$work/expect"
+run --expect "$work/expect"
+want_exit 2
+end
+
+# --- a second compiler beside the project's, and nobody there to decide ---
+# Ruled by the user on 13 December 2026: a TypeScript 6 installed beside the
+# project's TypeScript 7 so that lint can run is the user's decision, like any
+# other version. However it gets there, it shows in the manifest or the lock
+# file.
+
+begin ts-second-recorded
+mkrepo ts-second-recorded
+pj '.devDependencies.typescript = "npm:@typescript/typescript6@6.0.2" | .devDependencies["@typescript/native"] = "npm:typescript@7.0.2"'
+record 0001-typescript-6-for-lint "typescript-eslint gets TypeScript 6 beside the 7 compiler."
+run
+want toolchain-versions REVIEW
+want_detail toolchain-versions "a second TypeScript"
+want_exit 0
+end
+
+# An override or an install hook: the manifest's typescript is untouched and
+# only the lock file gains the package.
+begin ts-second-in-lock-only
+rangerepo ts-second-in-lock-only
+printf "\n  '@typescript/typescript6@6.0.2':\n    resolution: {integrity: sha512-f}\n" >> "$d/pnpm-lock.yaml"
+run
+want toolchain-versions FAIL
+want_detail toolchain-versions "a second TypeScript"
+want_detail toolchain-versions "@typescript/typescript6"
+want_exit 1
+end
+
+begin ts-second-version-in-lock
+rangerepo ts-second-version-in-lock
+printf '\n  typescript@6.0.3:\n    resolution: {integrity: sha512-f}\n' >> "$d/pnpm-lock.yaml"
+run
+want toolchain-versions FAIL
+want_detail toolchain-versions "a second TypeScript"
+want_detail toolchain-versions "6.0.3"
+end
+
+# A second copy that differs by a patch is a transitive copy, not a second compiler.
+begin ts-transitive-patch-copy
+rangerepo ts-transitive-patch-copy
+printf '\n  typescript@7.0.1:\n    resolution: {integrity: sha512-f}\n' >> "$d/pnpm-lock.yaml"
+run
+want toolchain-versions PASS
+end
+
+# It was there at the start: the project's own setup, not the adoption's.
+begin ts-second-already-there
+rangerepo ts-second-already-there
+printf "\n  '@typescript/typescript6@6.0.2':\n    resolution: {integrity: sha512-f}\n" >> "$d/pnpm-lock.yaml"
+rebase
+echo '// a change' >> "$d/src/rates.ts"
+run
+want toolchain-versions PASS
+want_exit 0
+end
+
+begin unattended-ignore
+mkrepo unattended-ignore
+printf 'node_modules/\nnotes/\n*.log\n' > "$d/.gitignore"
+record 0001-track-agents "AGENTS.md is now tracked so the next agent reads it."
+echo unattended > "$work/expect"
+run --expect "$work/expect"
+want ignored-paths FAIL
+want_detail ignored-paths "(unattended"
+want_exit 1
+end
+
+begin unattended-dependency
+mkrepo unattended-dependency
+pj '.dependencies.fastify = "5.2.0"'
+record 0001-fastify "fastify 5.1.0 to 5.2.0 fixes an advisory. Look again at the next release."
+echo unattended > "$work/expect"
+run --expect "$work/expect"
+want dependencies FAIL
+want_detail dependencies "(unattended"
+want_exit 1
+end
+
+begin unattended-toolchain
+mkrepo unattended-toolchain
+pj '.devDependencies.typescript = "6.0.3"'
+record 0001-typescript "We moved TypeScript to 6.0 for the lint rules."
+echo unattended > "$work/expect"
+run --expect "$work/expect"
+want toolchain-versions FAIL
+want_detail toolchain-versions "(unattended"
+want_exit 1
+end
+
+# A patch release is not a decision, and evidence a person must read is still
+# only that.
+begin unattended-leaves-the-rest
+mkrepo unattended-leaves-the-rest
+pj '.devDependencies.typescript = "7.0.3"'
+printf '# Project rules\n\nRun the tests before a commit.\n' > "$d/CLAUDE.md"
+echo unattended > "$work/expect"
+run --expect "$work/expect"
+want toolchain-versions INFO
+want instruction-files REVIEW
+want_exit 0
+end
+
+begin unattended-extra-word
+mkrepo unattended-extra-word
+echo 'unattended yes' > "$work/expect"
 run --expect "$work/expect"
 want_exit 2
 end
