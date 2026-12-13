@@ -252,6 +252,18 @@ secrets "$repo" CURL_MODE=fail GITLEAKS_CACHE="$work/cache-off"
 expect offline_no_tool_not_run 0 'secrets: not run: download of gitleaks_9.9.9_' 'no gitleaks on PATH'
 [ -z "$log" ] && pass offline_no_tool_runs_nothing || fail offline_no_tool_runs_nothing "gitleaks calls: $log"
 
+# A check command that lists skipped gates (TypeScript's check.sh) names a
+# file in CHECK_NOT_RUN: the gate writes its name there when it is not run,
+# and nothing when it ran or failed.
+: > "$work/not-run"
+secrets "$repo" CURL_MODE=fail GITLEAKS_CACHE="$work/cache-off" CHECK_NOT_RUN="$work/not-run"
+if [ "$status" -eq 0 ] && [ "$(cat "$work/not-run")" = secrets ]; then pass not_run_tells_check; else fail not_run_tells_check "exit $status, file: $(cat "$work/not-run")"; fi
+: > "$work/not-run"
+secrets "$repo" CURL_MODE=fail GITLEAKS_CACHE="$work/cache-off" CI=true CHECK_NOT_RUN="$work/not-run"
+if [ "$status" -eq 1 ] && [ ! -s "$work/not-run" ]; then pass ci_failure_is_not_a_skip; else fail ci_failure_is_not_a_skip "exit $status, file: $(cat "$work/not-run")"; fi
+secrets "$repo" CHECK_NOT_RUN="$work/not-run"
+if [ "$status" -eq 0 ] && [ ! -s "$work/not-run" ]; then pass a_run_is_not_a_skip; else fail a_run_is_not_a_skip "exit $status, file: $(cat "$work/not-run"); output: $out"; fi
+
 secrets "$repo" CURL_MODE=fail GITLEAKS_CACHE="$work/cache-off" CI=true
 expect offline_no_tool_fails_in_ci 1 'In CI this gate does not skip'
 

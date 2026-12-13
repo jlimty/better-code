@@ -10,14 +10,15 @@
 # decides, and npm is the default.
 #
 # The last lines name what needs attention:
-#   check: not run: secrets       a gate that exited 0 after printing a line
-#                                 that starts with "<name>: not run", as
-#                                 scripts/secrets.sh prints "secrets: not run".
-#                                 The name need not be the script's own. It
-#                                 checked nothing here; CI has to run it.
+#   check: not run: secrets       the gate exited 0 but checked nothing here;
+#                                 CI has to run it
 #   check: failed: lint audit     exit 1
-# A gate that could not run does not fail the check locally. The gate itself
-# decides that, and fails when the CI variable is set.
+#
+# A gate says it was not run by writing a line to the file named in
+# $CHECK_NOT_RUN, which this script sets for each gate. scripts/secrets.sh and
+# scripts/needs-env.sh do that. Whether a gate may skip is the gate's own
+# decision; both of those run, or fail, when the CI variable is set. A gate's
+# output is not read, so its colours and any prefix on its lines do not matter.
 set -u
 
 [ $# -gt 0 ] || { echo "check: name at least one gate, e.g. sh scripts/check.sh lint test" >&2; exit 2; }
@@ -42,12 +43,10 @@ failed=
 skipped=
 for gate in "$@"; do
   echo "check: $gate"
-  # The status goes to a file: a pipe would report tee's.
-  echo 1 > "$tmp/status"
-  { "$pm" run "$gate" 2>&1; echo $? > "$tmp/status"; } | tee "$tmp/out"
-  if [ "$(cat "$tmp/status")" -ne 0 ]; then
+  : > "$tmp/not-run"
+  if ! CHECK_NOT_RUN="$tmp/not-run" "$pm" run "$gate"; then
     failed="$failed $gate"
-  elif grep -Eq '^[A-Za-z0-9_.:-]+: not run' "$tmp/out"; then
+  elif [ -s "$tmp/not-run" ]; then
     skipped="$skipped $gate"
   fi
 done

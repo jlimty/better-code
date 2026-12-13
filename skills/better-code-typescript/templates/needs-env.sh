@@ -15,14 +15,16 @@
 # variable is set. Its values are not passed on; the tests load them as before.
 #
 #   configured          COMMAND runs, and its exit status is this script's
-#   not configured      prints "GATE: not run: ..." and exits 0, so
-#                       scripts/check.sh lists the gate as not run
+#   not configured      prints "GATE: not run: ..." and exits 0, and tells
+#                       scripts/check.sh, which lists the gate as not run
 #   CI is set           COMMAND always runs. In CI a gate does not skip: with
-#                       no service the tests themselves have to fail.
+#                       no service the tests themselves have to fail. A CI
+#                       system that does not set CI itself has to be given
+#                       CI=true, or the job passes without running anything.
 #
-# Use it only on a gate whose every test needs the service. A gate that mixes
-# such tests with others would lose the others too: move the service tests to
-# a gate of their own first.
+# Use it on a gate that cannot pass without the service. Where only a few of a
+# gate's tests need it, the rest would be skipped too: move those few to a
+# gate of their own first.
 set -u
 
 usage() {
@@ -45,6 +47,7 @@ in_file() {
   awk -v var="$var" '
     {
       line = $0
+      if (NR == 1) sub(/^\357\273\277/, "", line)   # a UTF-8 byte-order mark
       sub(/^[ \t]+/, "", line)
       sub(/^export[ \t]+/, "", line)
       if (index(line, var) != 1) next
@@ -76,6 +79,8 @@ if [ -z "$configured" ] && [ -z "${CI:-}" ]; then
   where="the environment"
   [ -z "$files" ] || where="the environment or$files"
   echo "$gate: not run: $var is not set in $where. CI runs this gate." >&2
+  # scripts/check.sh reads this file to list the gate as not run.
+  [ -z "${CHECK_NOT_RUN:-}" ] || echo "$gate" >> "$CHECK_NOT_RUN"
   exit 0
 fi
 

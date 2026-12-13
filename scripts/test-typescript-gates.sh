@@ -251,10 +251,10 @@ done
 
 # Package-manager doubles on PATH: each records "<name> <arguments>" in
 # $PM_LOG, then acts on the gate's name: ok* passes, bad* prints a finding and
-# exits 1, skip prints its "not run" line on stderr and exits 0, renamed prints
-# that line under another gate's name, as secrets.sh does when its script is
-# called something else, mention has
-# those words in the middle of a line, skipfail prints the line and exits 1.
+# exits 1, skip writes its name to $CHECK_NOT_RUN as secrets.sh and
+# needs-env.sh do and exits 0, says only prints the words "not run", skipfail
+# writes to the file and exits 1, lingers leaves a child holding its output
+# open for 6 seconds.
 mkdir -p "$work/check-bin"
 for pm in npm pnpm yarn bun; do
   cat > "$work/check-bin/$pm" <<'SH'
@@ -264,10 +264,10 @@ printf '%s %s\n' "${0##*/}" "$*" >> "$PM_LOG"
 case $2 in
   ok*) echo "$2 output" ;;
   bad*) echo "$2: boom"; exit 1 ;;
-  skip) echo "skip: not run: the database is not running" >&2 ;;
-  renamed) echo "secrets: not run: no network, and no gitleaks on PATH" >&2 ;;
-  mention) echo "note that skip: not run is only a phrase here" ;;
-  skipfail) echo "skipfail: not run"; exit 1 ;;
+  skip) echo "skip: not run: the database is not running" >&2; echo skip >> "$CHECK_NOT_RUN" ;;
+  says) echo "says: not run: but nothing told check so" ;;
+  skipfail) echo skipfail >> "$CHECK_NOT_RUN"; exit 1 ;;
+  lingers) (sleep 6) & echo "lingers output" ;;
   *) echo "package manager double: unknown gate $2" >&2; exit 97 ;;
 esac
 SH
@@ -276,19 +276,28 @@ done
 
 # check NAME AGENT LOCKFILE GATE...: runs check.sh in a fresh project with the
 # doubles first on PATH, npm_config_user_agent set to AGENT and an empty
-# LOCKFILE (- for none). Sets $status, $out and $calls.
+# LOCKFILE (- for none). Sets $status, $out (both streams), $err (stderr
+# only) and $calls. Temporary files go to the project's own tmp folder.
 check() {
   d=$work/check-$1
   agent=$2
   lock=$3
   shift 3
-  mkdir -p "$d/scripts"
+  mkdir -p "$d/scripts" "$d/tmp"
   cp "$T/check.sh" "$d/scripts/"
   [ "$lock" = - ] || : > "$d/$lock"
   : > "$d/pm.log"
   status=0
-  out=$(cd "$d" && PATH="$work/check-bin:$PATH" PM_LOG="$d/pm.log" npm_config_user_agent="$agent" sh scripts/check.sh "$@" 2>&1) || status=$?
+  (cd "$d" && PATH="$work/check-bin:$PATH" PM_LOG="$d/pm.log" TMPDIR="$d/tmp" npm_config_user_agent="$agent" \
+    sh scripts/check.sh "$@" > "$d/stdout.txt" 2> "$d/stderr.txt") || status=$?
+  out=$(cat "$d/stdout.txt" "$d/stderr.txt")
+  err=$(cat "$d/stderr.txt")
   calls=$(tr '\n' ';' < "$d/pm.log")
+}
+
+# called CASE WANT: the package-manager calls were exactly WANT.
+called() {
+  if [ "$calls" = "$2" ]; then pass "$1"; else fail "$1" "calls: $calls, want $2"; fi
 }
 
 check all_pass '' - ok ok2
@@ -297,11 +306,13 @@ case $out in
   *'check: failed'* | *'check: not run'*) fail check_all_pass_no_summary "a clean run printed a summary: $out" ;;
   *) pass check_all_pass_no_summary ;;
 esac
+if [ -z "$(ls -A "$d/tmp")" ]; then pass check_leaves_no_temporary_files; else fail check_leaves_no_temporary_files "left: $(ls -A "$d/tmp")"; fi
 
 # A failing gate does not stop the ones after it, and the check still fails.
 check later_gates_run '' - bad ok
 expect check_later_gates_run 1 'bad: boom' 'ok output' 'check: failed: bad'
-if [ "$calls" = 'npm run bad;npm run ok;' ]; then pass check_later_gates_called; else fail check_later_gates_called "calls: $calls"; fi
+called check_later_gates_called 'npm run bad;npm run ok;'
+if [ -z "$(ls -A "$d/tmp")" ]; then pass check_failure_leaves_no_temporary_files; else fail check_failure_leaves_no_temporary_files "left: $(ls -A "$d/tmp")"; fi
 
 check every_failure_named '' - bad ok bad2
 expect check_every_failure_named 1 'check: failed: bad bad2'
@@ -309,27 +320,36 @@ expect check_every_failure_named 1 'check: failed: bad bad2'
 check last_gate_fails '' - ok bad
 expect check_last_gate_fails 1 'check: failed: bad'
 
-# A gate that says it was not run is named, and does not fail the check.
+# A gate that says it was not run is named, and does not fail the check. The
+# gate after it is not named with it.
 check not_run_named '' - skip ok
-expect check_not_run_named 0 'skip: not run: the database is not running' 'check: not run: skip'
+expect check_not_run_named 0 'skip: not run: the database is not running'
+if [ "$(printf '%s\n' "$err" | grep '^check: not run')" = 'check: not run: skip' ]; then pass check_not_run_names_only_that_gate; else fail check_not_run_names_only_that_gate "stderr: $err"; fi
 
 check not_run_and_failed '' - skip bad
 expect check_not_run_and_failed 1 'check: not run: skip' 'check: failed: bad'
 
-# The line counts under another name too: a gate script called gates:secrets
-# still prints "secrets: not run".
-check not_run_renamed '' - renamed ok
-expect check_not_run_renamed 0 'check: not run: renamed'
+# The summary goes to stderr, so it survives `npm run check > /dev/null`.
+case $err in
+  *'check: not run: skip'*'check: failed: bad'*) pass check_summary_on_stderr ;;
+  *) fail check_summary_on_stderr "stderr: $err" ;;
+esac
 
-# Only a line that starts with "<name>: not run" counts, and only from a gate
-# that exited 0.
-check not_run_mid_line '' - mention
-expect check_not_run_mid_line 0
-case $out in *'check: not run'*) fail check_not_run_mid_line_ignored "$out" ;; *) pass check_not_run_mid_line_ignored ;; esac
+# Only the file counts, not the gate's words, and only from a gate that
+# exited 0.
+check words_are_not_read '' - says
+expect check_words_are_not_read 0
+case $out in *'check: not run'*) fail check_words_alone_are_not_a_skip "$out" ;; *) pass check_words_alone_are_not_a_skip ;; esac
 
 check not_run_with_failure '' - skipfail
 expect check_not_run_with_failure 1 'check: failed: skipfail'
 case $out in *'check: not run'*) fail check_failure_is_not_a_skip "$out" ;; *) pass check_failure_is_not_a_skip ;; esac
+
+# A gate that leaves a child running does not hold the check up.
+start=$(date +%s)
+check lingering_child '' - lingers ok
+took=$(($(date +%s) - start))
+if [ "$status" -eq 0 ] && [ "$took" -lt 4 ]; then pass check_does_not_wait_for_a_gates_child; else fail check_does_not_wait_for_a_gates_child "exit $status after ${took}s"; fi
 
 check no_gates '' -
 expect check_no_gates 2 'check: name at least one gate'
@@ -337,22 +357,23 @@ expect check_no_gates 2 'check: name at least one gate'
 # The package manager that started the script runs the gates; run directly,
 # the lock file decides, and npm is the default.
 check agent_pnpm 'pnpm/10.4.1 npm/? node/v24.11.1 darwin arm64' - ok
-if [ "$status" -eq 0 ] && [ "$calls" = 'pnpm run ok;' ]; then pass check_agent_pnpm; else fail check_agent_pnpm "exit $status, calls: $calls"; fi
-
+called check_agent_pnpm 'pnpm run ok;'
+check agent_yarn 'yarn/4.9.1 npm/? node/v24.11.1 darwin arm64' - ok
+called check_agent_yarn 'yarn run ok;'
+check agent_bun 'bun/1.3.2 npm/? node/v24.3.0 darwin arm64' - ok
+called check_agent_bun 'bun run ok;'
 check agent_beats_lock 'npm/11.6.2 node/v24.11.1 darwin arm64 workspaces/false' pnpm-lock.yaml ok
-if [ "$calls" = 'npm run ok;' ]; then pass check_agent_beats_lock; else fail check_agent_beats_lock "calls: $calls"; fi
-
+called check_agent_beats_lock 'npm run ok;'
 check lock_pnpm '' pnpm-lock.yaml ok
-if [ "$calls" = 'pnpm run ok;' ]; then pass check_lock_pnpm; else fail check_lock_pnpm "calls: $calls"; fi
-
+called check_lock_pnpm 'pnpm run ok;'
 check lock_yarn '' yarn.lock ok
-if [ "$calls" = 'yarn run ok;' ]; then pass check_lock_yarn; else fail check_lock_yarn "calls: $calls"; fi
-
+called check_lock_yarn 'yarn run ok;'
 check lock_bun '' bun.lock ok
-if [ "$calls" = 'bun run ok;' ]; then pass check_lock_bun; else fail check_lock_bun "calls: $calls"; fi
-
+called check_lock_bun 'bun run ok;'
+check lock_bun_binary '' bun.lockb ok
+called check_lock_bun_binary 'bun run ok;'
 check unknown_agent 'deno/2.0.0' - ok
-if [ "$calls" = 'npm run ok;' ]; then pass check_unknown_agent_is_npm; else fail check_unknown_agent_is_npm "calls: $calls"; fi
+called check_unknown_agent_is_npm 'npm run ok;'
 
 # --- needs-env.sh ---
 
@@ -411,7 +432,6 @@ for form in 'plain|DATABASE_URL=postgres://localhost/app\n' \
   'export|export DATABASE_URL=postgres://localhost/app\n' \
   'quoted|DATABASE_URL="postgres://localhost/app"\n' \
   'spaced|  DATABASE_URL = postgres://localhost/app\n' \
-  'crlf|DATABASE_URL=postgres://localhost/app\r\n' \
   'later_line|# settings\nPORT=3000\nDATABASE_URL=postgres://localhost/app\n'; do
   ENVFILE=${form#*|}
   needs "file_${form%%|*}" -- test DATABASE_URL .env -- sh -c "$RUN"
@@ -441,6 +461,34 @@ for form in 'empty|DATABASE_URL=\n' \
 done
 unset ENVFILE
 
+# An empty value followed by a carriage return, as an editor on Windows saves
+# it, is still empty; a byte-order mark before the name does not hide it.
+ENVFILE='DATABASE_URL=\r\n'
+needs file_crlf_empty -- test DATABASE_URL .env -- sh -c "$RUN"
+ran_is needs_file_crlf_empty_does_not_run no
+ENVFILE='\357\273\277DATABASE_URL=postgres://localhost/app\n'
+needs file_byte_order_mark -- test DATABASE_URL .env -- sh -c "$RUN"
+ran_is needs_file_byte_order_mark_runs yes
+
+# An empty variable in the environment does not hide a value in the file, and
+# an empty CI is not CI.
+ENVFILE='DATABASE_URL=postgres://localhost/app\n'
+needs env_empty_file_set DATABASE_URL= -- test DATABASE_URL .env -- sh -c "$RUN"
+ran_is needs_env_empty_file_set_runs yes
+unset ENVFILE
+needs ci_empty CI= -- test DATABASE_URL -- sh -c "$RUN"
+expect needs_ci_empty 0 'test: not run'
+ran_is needs_ci_empty_does_not_run no
+
+# A skipped gate writes its name to the file check.sh names, and a gate that
+# ran writes nothing.
+: > "$work/needs-marker"
+needs tells_check CHECK_NOT_RUN="$work/needs-marker" -- test:race DATABASE_URL -- sh -c "$RUN"
+if [ "$(cat "$work/needs-marker")" = test:race ] && [ "$ran" = no ]; then pass needs_tells_check; else fail needs_tells_check "file: $(cat "$work/needs-marker"), ran: $ran"; fi
+: > "$work/needs-marker"
+needs ran_tells_nothing CHECK_NOT_RUN="$work/needs-marker" DATABASE_URL=x -- test:race DATABASE_URL -- sh -c "$RUN"
+if [ ! -s "$work/needs-marker" ] && [ "$ran" = yes ]; then pass needs_ran_tells_nothing; else fail needs_ran_tells_nothing "file: $(cat "$work/needs-marker"), ran: $ran"; fi
+
 # A named file that does not exist is not an error, and a second file counts.
 needs file_missing -- test DATABASE_URL .env.local -- sh -c "$RUN"
 expect needs_file_missing 0 'not run: DATABASE_URL is not set in the environment or .env.local.'
@@ -462,6 +510,8 @@ expect needs_no_command 2 'needs-env: usage'
 needs bad_name -- test 'DATABASE_URL;echo' -- sh -c "$RUN"
 expect needs_bad_name 2 'is not a variable name'
 ran_is needs_bad_name_does_not_run no
+needs digit_name -- test 1DATABASE_URL -- sh -c "$RUN"
+expect needs_digit_name 2 'is not a variable name' 
 
 # check.sh lists a gate that needs-env.sh skipped.
 d=$work/needs-in-check

@@ -65,7 +65,7 @@ In TypeScript test names the rule ID goes in the test title: `it("BOOK-3: reject
 
 On top of your formatter check, `tsc --noEmit` with `strict`, and Vitest with a coverage floor:
 
-- **Every gate runs**: `check` is `sh scripts/check.sh <gates>` (`templates/check.sh`), not a chain of `&&`, where a failing test hides what `audit` and `secrets` find. It runs each gate with the project's package manager and ends with `check: failed: …` and `check: not run: …` lines.
+- **Every gate runs**: `check` is `sh scripts/check.sh <gates>` (`templates/check.sh`), not a chain of `&&`, where a failing test hides what `audit` and `secrets` find. It runs each gate with the project's package manager and ends with `check: failed: …` and `check: not run: …` lines. An existing repository's check command stays the entry point ([references/adoption.md](references/adoption.md)): where it is a chain of `&&`, keep its steps and report that a failure hides the later ones, and move it to `scripts/check.sh` only as a decision of the user's.
 - **`lint`**: ESLint with typescript-eslint `strictTypeChecked`, `eslint-plugin-sonarjs` `recommended` and the error-handling and coverage-ignore rules in `templates/eslint.config.mjs`. Copy the template; add to it, never remove from it.
 - **`secrets`**: gitleaks over git history *and* the working tree, so a secret is caught before it is committed. It runs the gitleaks release pinned in `tools/gitleaks/checksums.txt`, through `scripts/secrets.sh`, which downloads the binary once, checks its SHA-256 against that file and keeps it in the user cache folder. **It needs no Docker and nothing installed.** A download that does not match its checksum fails. If the release cannot be fetched, the script uses a `gitleaks` already on PATH and says so; with neither, it prints `secrets: not run` and does not fail locally, and fails in CI.
 <!-- shared:secrets-fixtures -->
@@ -125,10 +125,10 @@ Run `npm run check` and show each new gate failing once, then restore:
 | `audit` | `npm audit` in a scratch folder whose `package.json` holds `"lodash": "4.17.20"` (`npm install --package-lock-only --ignore-scripts` first) |
 | coverage gate | raise a critical module's `min` above its current figure |
 | `lint` | in a scratch file under `src/`: an unawaited call to an async function, `catch { return null }`, `.catch(() => {})` and `/* v8 ignore next */`; and a `coverage.exclude` entry in `vitest.config.ts` |
-| `test:race` | remove the lock or constraint the concurrency tests protect; `npm run test:race` must fail. Where the store is a database, run it twice more: with `CI=true` and no `DATABASE_URL`, and with `DATABASE_URL` pointing at a port nothing listens on. Each must fail, not pass on a stand-in or print `not run` |
+| `test:race` | remove the lock or constraint the concurrency tests protect; `npm run test:race` must fail. Where the store is a database, run it twice more: with `CI=true` and `DATABASE_URL` set nowhere (not in the environment, not in an env file the guard names), and with `DATABASE_URL` pointing at a port nothing listens on. Each must fail, not pass on a stand-in or print `not run` |
 | report-only job | reason through it: a failing step still ends the job as success |
 
-A gate that needs something this machine lacks prints `<gate>: not run: …`, and `check` repeats it on its `check: not run:` line: `test` and `test:race` without the database they need, `secrets` with no network and no gitleaks installed. List each as `not run` and show it in CI. Do not remove either from `check`, and do not start a database or a container to run one unless the user has said you may.
+A gate that needs something this machine lacks prints `<gate>: not run: …`, and `check` repeats it on its `check: not run:` line: `test` and `test:race` without the database they need, `secrets` with no network and no gitleaks installed. List each as `not run` and show it in CI. Do not remove any of them from `check`, and do not start a database or a container to run one unless the user has said you may.
 
 <!-- shared:verify-report -->
 <!-- generated from shared/blocks/verify-report.md: edit it there, then run scripts/sync-shared.sh -->
