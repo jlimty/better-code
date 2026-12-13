@@ -1,6 +1,6 @@
 # Eval gate check: runs the check command (`make check`, or `npm run check` for
 # TypeScript) on each Go, Python or TypeScript project an agent built in a
-# `claude plugin eval` run. scripts/eval-push.sh pushes the projects, with
+# scripts/eval-agent.sh run. scripts/eval-push.sh pushes the projects, with
 # this file and scripts/eval-deps.sh, to a short-lived eval/<timestamp>
 # branch, reads the result and deletes the branch. Not a required check.
 # Each job also reports, without failing, which spec rules have no test

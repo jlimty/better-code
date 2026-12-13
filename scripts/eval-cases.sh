@@ -1,6 +1,6 @@
 #!/bin/sh
-# Prints the eval cases of one skill to run, one name a line, for `make eval`
-# (eval-stage) and scripts/eval-agent.sh alike.
+# Prints the eval cases of one skill to run, one name a line, for
+# scripts/eval-agent.sh.
 #
 #   sh scripts/eval-cases.sh CASES_DIR
 #

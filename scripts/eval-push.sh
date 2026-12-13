@@ -4,7 +4,7 @@
 #
 #   sh scripts/eval-push.sh RUNS_DIR
 #
-# RUNS_DIR holds runs/ and runs/manifest.json (from scripts/eval-collect.sh).
+# RUNS_DIR holds runs/ and runs/manifest.json (from scripts/eval-agent.sh).
 # A push-triggered run uses the workflow in the pushed commit, so the commit
 # carries .github/workflows/eval-gates.yml, scripts/eval-deps.sh,
 # scripts/rule-coverage.sh (from shared/templates/), scripts/skipped-tests.go

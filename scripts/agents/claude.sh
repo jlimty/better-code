@@ -1,7 +1,6 @@
 # Claude Code adapter for scripts/eval-agent.sh (sourced; see that script).
-# `make eval` (`claude plugin eval`, offline sandbox, its own judge) stays the
-# run the README's Claude Code results rest on; this adapter runs Claude Code
-# the way the other agents run, so their results compare like for like.
+# It runs Claude Code the way the other agents run, so results compare like
+# for like.
 # --setting-sources project,local leaves out your user settings, and with them
 # your personal skills (~/.claude/skills) and plugins; --strict-mcp-config
 # leaves out your MCP servers. Bash runs in Claude Code's sandbox, writes kept

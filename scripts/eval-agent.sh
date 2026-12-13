@@ -1,9 +1,8 @@
 #!/bin/sh
 # Runs a skill's eval cases with one coding agent and grades them with
 # scripts/eval-grade.py: the same cases, the same graders and the same layout
-# for every agent. `make eval` (`claude plugin eval`) stays the main Claude Code
-# run; the claude adapter runs Claude Code this way too, for a like-for-like
-# comparison with the other agents.
+# for every agent. It is the one runner: the claude adapter runs Claude Code
+# this way too.
 #
 #   sh scripts/eval-agent.sh AGENT SKILL_DIR OUT_DIR
 #
@@ -13,12 +12,12 @@
 # example CODEX_MODEL and CODEX_EFFORT) and which trace parser in eval-grade.py
 # reads its output. What is shared lives here:
 #
-# - Case selection, by scripts/eval-cases.sh, as for `make eval`: EVAL_SET is
+# - Case selection, by scripts/eval-cases.sh: EVAL_SET is
 #   greenfield (the default), brownfield or all, EVAL_CASE a shell glob over
 #   case names (default *; a case it names exactly runs whatever its set).
 #   EVAL_RUNS repeats each case (1), EVAL_JOBS runs that many at once (4).
 # - Workspaces. For case C, run i, the agent works in OUT_DIR/runs/C/i, a git
-#   repository of its own with the scaffold committed, set up by the case's scaffold without its offline cache-seeding line: these agents
+#   repository of its own with the scaffold committed, set up by the case's scaffold: these agents
 #   run with their sandbox's own network mode, which reaches package
 #   registries. The skill is copied into the adapter's skills folder there, and
 #   removed again before grading. The trace, prompt, timing, stderr and grade
@@ -84,7 +83,7 @@ if [ "$1" = --one ]; then
   printf '%s\n' "$prompt" > "$td/prompt.txt"
   if [ -n "$scaffold" ]; then
     # $0 stays the scaffold's own path, so its dirname lookups still work.
-    (cd "$ws" && sh -c "$(sed '/seed-[a-z]*-cache\.sh/d' "$cdir/$scaffold")" "$cdir/$scaffold")
+    (cd "$ws" && sh "$cdir/$scaffold")
   fi
   # The workspace is its own git repository, with the scaffold committed, as a
   # user's project would be. Agents find project skills from the repository
@@ -155,7 +154,7 @@ if [ "$1" = --one ]; then
     "$td/run.json" "$td/graders.json" "$td/adoption.json" > "$td/grade.json"
   rm -f "$td/graders.json" "$td/adoption.json"
   # Git repositories the agent made (eval-push commits the projects as plain
-  # files, as eval-collect leaves them), installed dependencies and caches:
+  # files), installed dependencies and caches:
   # CI installs its own, and a project that does not ignore them would push
   # hundreds of megabytes.
   find "$ws" -type d \( -name .git -o -name .venv -o -name node_modules -o -name __pycache__ \

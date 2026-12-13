@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Grades one eval run against a case's graders, as `claude plugin eval` does.
+"""Grades one eval run against a case's graders.
 
   eval-grade.py --agent AGENT [--no-judge] GRADERS_DIR WORKSPACE < trace
 
