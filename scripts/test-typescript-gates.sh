@@ -1,6 +1,7 @@
 #!/bin/sh
-# Tests for skills/better-code-typescript/templates/rules.sh and
-# audit-signatures.sh (secrets.sh has its own suite, test-secrets.sh). Each
+# Tests for skills/better-code-typescript/templates/rules.sh,
+# audit-signatures.sh and check.sh (secrets.sh has its own suite,
+# test-secrets.sh). Each
 # case runs the shipped wrapper in a fresh directory and prints PASS or FAIL;
 # exits 1 if any case failed.
 #
@@ -12,6 +13,8 @@
 #     call and prints npm's output for a verified run, a missing key
 #     (EMISSINGSIGNATUREKEY), an invalid signature, an expired key or a
 #     network error, in the order given. No registry is contacted.
+#   - check.sh runs with npm, pnpm, yarn and bun doubles on PATH that record
+#     each call and pass, fail or print a "not run" line by the gate's name.
 # Needs node and git; a missing one fails. Run from anywhere:
 #   sh scripts/test-typescript-gates.sh
 set -eu
@@ -238,6 +241,117 @@ for fx in booking ci-service; do
     pass "fixture_audit_script_$fx"
   else
     fail "fixture_audit_script_$fx" "$dir: scripts/audit-signatures.sh differs from the template, or package.json lacks $want"
+  fi
+done
+
+# --- check.sh ---
+
+# Package-manager doubles on PATH: each records "<name> <arguments>" in
+# $PM_LOG, then acts on the gate's name: ok* passes, bad* prints a finding and
+# exits 1, skip prints its "not run" line on stderr and exits 0, mention has
+# those words in the middle of a line, skipfail prints the line and exits 1.
+mkdir -p "$work/check-bin"
+for pm in npm pnpm yarn bun; do
+  cat > "$work/check-bin/$pm" <<'SH'
+#!/bin/sh
+printf '%s %s\n' "${0##*/}" "$*" >> "$PM_LOG"
+[ "$1" = run ] || { echo "package manager double: expected run, got $*" >&2; exit 97; }
+case $2 in
+  ok*) echo "$2 output" ;;
+  bad*) echo "$2: boom"; exit 1 ;;
+  skip) echo "skip: not run: the database is not running" >&2 ;;
+  mention) echo "note that skip: not run is only a phrase here" ;;
+  skipfail) echo "skipfail: not run"; exit 1 ;;
+  *) echo "package manager double: unknown gate $2" >&2; exit 97 ;;
+esac
+SH
+  chmod +x "$work/check-bin/$pm"
+done
+
+# check NAME AGENT LOCKFILE GATE...: runs check.sh in a fresh project with the
+# doubles first on PATH, npm_config_user_agent set to AGENT and an empty
+# LOCKFILE (- for none). Sets $status, $out and $calls.
+check() {
+  d=$work/check-$1
+  agent=$2
+  lock=$3
+  shift 3
+  mkdir -p "$d/scripts"
+  cp "$T/check.sh" "$d/scripts/"
+  [ "$lock" = - ] || : > "$d/$lock"
+  : > "$d/pm.log"
+  status=0
+  out=$(cd "$d" && PATH="$work/check-bin:$PATH" PM_LOG="$d/pm.log" npm_config_user_agent="$agent" sh scripts/check.sh "$@" 2>&1) || status=$?
+  calls=$(tr '\n' ';' < "$d/pm.log")
+}
+
+check all_pass '' - ok ok2
+expect check_all_pass 0 'check: ok' 'ok output' 'check: ok2' 'ok2 output'
+case $out in
+  *'check: failed'* | *'check: not run'*) fail check_all_pass_no_summary "a clean run printed a summary: $out" ;;
+  *) pass check_all_pass_no_summary ;;
+esac
+
+# A failing gate does not stop the ones after it, and the check still fails.
+check later_gates_run '' - bad ok
+expect check_later_gates_run 1 'bad: boom' 'ok output' 'check: failed: bad'
+if [ "$calls" = 'npm run bad;npm run ok;' ]; then pass check_later_gates_called; else fail check_later_gates_called "calls: $calls"; fi
+
+check every_failure_named '' - bad ok bad2
+expect check_every_failure_named 1 'check: failed: bad bad2'
+
+check last_gate_fails '' - ok bad
+expect check_last_gate_fails 1 'check: failed: bad'
+
+# A gate that says it was not run is named, and does not fail the check.
+check not_run_named '' - skip ok
+expect check_not_run_named 0 'skip: not run: the database is not running' 'check: not run: skip'
+
+check not_run_and_failed '' - skip bad
+expect check_not_run_and_failed 1 'check: not run: skip' 'check: failed: bad'
+
+# Only a line that starts with "<gate>: not run" counts, and only from a gate
+# that exited 0.
+check not_run_mid_line '' - mention
+expect check_not_run_mid_line 0
+case $out in *'check: not run'*) fail check_not_run_mid_line_ignored "$out" ;; *) pass check_not_run_mid_line_ignored ;; esac
+
+check not_run_with_failure '' - skipfail
+expect check_not_run_with_failure 1 'check: failed: skipfail'
+case $out in *'check: not run'*) fail check_failure_is_not_a_skip "$out" ;; *) pass check_failure_is_not_a_skip ;; esac
+
+check no_gates '' -
+expect check_no_gates 2 'check: name at least one gate'
+
+# The package manager that started the script runs the gates; run directly,
+# the lock file decides, and npm is the default.
+check agent_pnpm 'pnpm/10.4.1 npm/? node/v24.11.1 darwin arm64' - ok
+if [ "$status" -eq 0 ] && [ "$calls" = 'pnpm run ok;' ]; then pass check_agent_pnpm; else fail check_agent_pnpm "exit $status, calls: $calls"; fi
+
+check agent_beats_lock 'npm/11.6.2 node/v24.11.1 darwin arm64 workspaces/false' pnpm-lock.yaml ok
+if [ "$calls" = 'npm run ok;' ]; then pass check_agent_beats_lock; else fail check_agent_beats_lock "calls: $calls"; fi
+
+check lock_pnpm '' pnpm-lock.yaml ok
+if [ "$calls" = 'pnpm run ok;' ]; then pass check_lock_pnpm; else fail check_lock_pnpm "calls: $calls"; fi
+
+check lock_yarn '' yarn.lock ok
+if [ "$calls" = 'yarn run ok;' ]; then pass check_lock_yarn; else fail check_lock_yarn "calls: $calls"; fi
+
+check lock_bun '' bun.lock ok
+if [ "$calls" = 'bun run ok;' ]; then pass check_lock_bun; else fail check_lock_bun "calls: $calls"; fi
+
+check unknown_agent 'deno/2.0.0' - ok
+if [ "$calls" = 'npm run ok;' ]; then pass check_unknown_agent_is_npm; else fail check_unknown_agent_is_npm "calls: $calls"; fi
+
+# The reference check script and both fixtures go through the shipped script.
+want_check='"check": "sh scripts/check.sh format:check lint typecheck test test:race audit secrets rules"'
+if grep -qF "$want_check" "$ref"; then pass reference_check_script; else fail reference_check_script "$ref lacks $want_check"; fi
+for fx in booking ci-service; do
+  dir=$root/evals/better-code-typescript/fixtures/$fx
+  if cmp -s "$T/check.sh" "$dir/scripts/check.sh" && grep -qF "$want_check" "$dir/package.json"; then
+    pass "fixture_check_script_$fx"
+  else
+    fail "fixture_check_script_$fx" "$dir: scripts/check.sh differs from the template, or package.json lacks $want_check"
   fi
 done
 

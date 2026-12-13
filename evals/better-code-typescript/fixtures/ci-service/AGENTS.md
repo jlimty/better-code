@@ -7,7 +7,7 @@ Instructions for AI coding agents working in this repository. Agents write the c
 | Command                                         | What it does                                                                                 |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `npm ci`                                        | Install exactly what `package-lock.json` says. Install scripts are off (`.npmrc`).           |
-| `npm run check`                                 | Every gate, in order, stopping at the first failure. Run it before you say a change is done. |
+| `npm run check`                                 | Every gate, in order, even after one fails. Run it before you say a change is done.          |
 | `npm run format`                                | Rewrite files with Prettier.                                                                 |
 | `npm run mutation`                              | Mutation report for the booking rules (slow; not part of `check`).                           |
 | `npm run build`, `npm run migrate`, `npm start` | Compile to `dist/`, apply migrations, run the service.                                       |

@@ -75,11 +75,11 @@ curl -fsSL -o tools/gitleaks/checksums.txt \
 ```json
 {
   "scripts": {
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run test:race && npm run audit && npm run secrets && npm run rules",
+    "check": "sh scripts/check.sh format:check lint typecheck test test:race audit secrets rules",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage && node scripts/coverage-critical.mjs",
-    "test:race": "i=1; while [ $i -le 20 ]; do vitest run --coverage.enabled=false test/concurrency.test.ts || { echo \"test:race: failed on run $i\" >&2; exit 1; }; i=$((i + 1)); done",
+    "test:race": "[ -n \"${DATABASE_URL:-}${CI:-}\" ] || { echo 'test:race: not run: DATABASE_URL is not set. CI runs this gate.' >&2; exit 0; }; i=1; while [ $i -le 20 ]; do vitest run --coverage.enabled=false test/concurrency.test.ts || { echo \"test:race: failed on run $i\" >&2; exit 1; }; i=$((i + 1)); done",
     "audit": "npm audit --omit=dev --audit-level=moderate && npm audit --audit-level=high && sh scripts/audit-signatures.sh",
     "secrets": "sh scripts/secrets.sh",
     "rules": "sh scripts/rules.sh",
@@ -87,6 +87,15 @@ curl -fsSL -o tools/gitleaks/checksums.txt \
   }
 }
 ```
+
+`check` goes through `scripts/check.sh` (`templates/check.sh`), with the gates as its arguments. A chain of `&&` stops at the first failure, so one failing test hides what `audit`, `secrets` and `rules` would report. The script runs every gate, in order, with the package manager that started it (npm, pnpm, yarn or bun), and exits 1 when any failed. Its last lines name them:
+
+```text
+check: not run: test:race
+check: failed: lint audit
+```
+
+A gate is listed as not run when it exited 0 after printing a line that starts with its own name and `: not run`, as `scripts/secrets.sh` does. Use the same line for a gate that needs a service of the project's own: `test:race` above prints it when `DATABASE_URL` is not set, and fails as before when `CI` is set, so the gate is skipped on a machine without the database and enforced in CI. Leave that guard out where the store is a file or in memory. A gate that was not run has checked nothing: the final report lists it as `not run`.
 
 `format:check` is whatever formatter the project uses (`prettier --check .`, `biome format .`). The audit is split on purpose. Production dependencies fail at `moderate`. The whole tree, including build and test tools that run in CI with the repository checked out, fails at `high`: Stryker's own dependency tree carries moderate advisories with no fix available, so `moderate` over the whole tree would fail on a fresh install. Record any `--omit` or level change in the review log.
 

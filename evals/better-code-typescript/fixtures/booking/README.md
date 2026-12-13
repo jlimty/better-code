@@ -54,7 +54,7 @@ The database role needs to create the `btree_gist` extension on the first migrat
 
 ## Quality gates
 
-`npm run check` runs these in order and stops at the first failure. CI runs the same scripts, one job per gate.
+`npm run check` runs these in order, even after one fails, and names the gates that failed. CI runs the same scripts, one job per gate.
 
 | Gate                   | Script         | What it holds                                                                                                                                                           | Prove it fails with                                                                                 |
 | ---------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
