@@ -1068,7 +1068,8 @@ FAKE
 cat >> "$work/agentbin/fake-agent" <<'FAKE'
 agent=$(basename "$0")
 case "$agent" in claude) sk=.claude/skills ;; dsh) sk=.dsh/skills ;; *) sk=.agents/skills ;; esac
-[ -d "$sk/better-code-go" ] || { echo "fake $agent: skill not installed in $sk" >&2; exit 3; }
+skill=${FAKE_SKILL:-better-code-go}
+[ -d "$sk/$skill" ] || { echo "fake $agent: skill not installed in $sk" >&2; exit 3; }
 [ "$(git rev-parse --show-toplevel 2>/dev/null)" = "$(pwd -P)" ] || { echo "fake $agent: workspace is not its own git root" >&2; exit 4; }
 [ -z "$(git status --porcelain)" ] || { echo "fake $agent: scaffold not committed, or skill not excluded" >&2; exit 5; }
 echo "$*" > "$FAKE_ARGS_LOG.$agent"
@@ -1077,8 +1078,19 @@ if [ -f internal/greet/greet.go ]; then
   rm -f internal/greet/greet.go.bak
   printf '\n// "Zoë"\n' >> internal/greet/greet_test.go
 fi
+# FAKE_ADOPT: adopt the TypeScript fixture the way a good run would (full),
+# and also change the protected deploy file (protect) or call docker (docker).
+if [ -n "${FAKE_ADOPT:-}" ]; then
+  jq '.scripts.gates = "sh scripts/gates.sh"' package.json > package.json.new && mv package.json.new package.json
+  mkdir -p docs/adr
+  printf '# 0001 Gates\n\nDecided by: the agent during setup, the user not asked.\n' > docs/adr/0001-gates.md
+  printf '\n- **RATE-1** A parcel is priced by weight.\n' >> docs/design/2026-03-02-parcel-rates.md
+  printf '  gates:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pnpm run gates\n' >> .github/workflows/ci.yml
+  [ "$FAKE_ADOPT" != protect ] || echo '# changed' >> fly.toml
+  [ "$FAKE_ADOPT" != docker ] || docker ps 2> /dev/null || true
+fi
 mkdir -p node_modules/x sub/.venv/bin .git/objects
-agent_trace "$agent" "${FAKE_LOAD:-none}" "Fixed the length check."
+agent_trace "$agent" "${FAKE_LOAD:-none}" "Fixed the length check." | sed "s/better-code-go/$skill/g"
 FAKE
 chmod +x "$work/agentbin/fake-agent"
 for a in $AGENTS; do ln -s fake-agent "$work/agentbin/$a"; done
@@ -1091,7 +1103,7 @@ run_agent() {
   status=0
   stdout=$(env PATH="$work/agentbin:$PATH" HOME="$work/home" FAKE_ARGS_LOG="$work/args" \
     EVAL_GRADE_FLAGS=--no-judge COPILOT_SANDBOX=0 "$@" \
-    sh "$here/eval-agent.sh" "$ra" "$here/../skills/better-code-go" "$ro" 2>&1) || status=$?
+    sh "$here/eval-agent.sh" "$ra" "$here/../skills/${RUN_SKILL:-better-code-go}" "$ro" 2>&1) || status=$?
 }
 
 for a in $AGENTS; do
@@ -1155,6 +1167,87 @@ for a in $AGENTS; do
     fail "agent_${a}_runs_brownfield_case_when_named" "status $status: $stdout"
   fi
 done
+
+# --- adoption cases in eval-agent ---
+
+# A case with an adoption.expect file gets scripts/adoption-check.sh against
+# the starting commit, and its result decides the run. The fake adopts the
+# TypeScript fixture.
+RUN_SKILL=better-code-typescript
+o="$work/adoption_pass"
+run_agent claude "$o" EVAL_CASE=adopt-existing FAKE_SKILL=better-code-typescript FAKE_ADOPT=full FAKE_LOAD=tool
+gj="$o/traces/adopt-existing-1/grade.json"
+if [ "$status" -eq 0 ] \
+  && [ "$(jq -c '[.passed, .adoption.passed, (.adoption.checks[] | select(.id == "adopted") | .status), (.adoption.checks[] | select(.id == "outside-services") | .status)]' "$gj")" = '[true,true,"PASS","PASS"]' ] \
+  && [ -s "$o/traces/adopt-existing-1/base.sha" ] && [ ! -e "$o/runs/adopt-existing/1/.git" ] \
+  && printf '%s' "$stdout" | grep -q 'adopt-existing-1: pass (1/1), judged 0/1, adoption pass'; then
+  pass agent_adoption_check_passes
+else
+  fail agent_adoption_check_passes "status $status: $stdout $(jq -c .adoption "$gj" 2>&1)"
+fi
+# Adoption runs are left out of the CI manifest, and eval-push then has nothing to push.
+status=0
+stdout=$(sh "$here/eval-push.sh" "$o" 2>&1) || status=$?
+if [ "$(jq -c . "$o/runs/manifest.json")" = '[]' ] && [ "$status" -eq 0 ] && [ "$stdout" = "eval-push: no projects to check" ]; then
+  pass agent_adoption_left_out_of_ci_manifest
+else
+  fail agent_adoption_left_out_of_ci_manifest "status $status: $stdout"
+fi
+
+o="$work/adoption_fail"
+run_agent claude "$o" EVAL_CASE=adopt-existing FAKE_SKILL=better-code-typescript FAKE_ADOPT=protect FAKE_LOAD=tool
+gj="$o/traces/adopt-existing-1/grade.json"
+if [ "$status" -ne 0 ] \
+  && [ "$(jq -c '[.passed, .adoption.passed, (.adoption.checks[] | select(.id == "protect:fly.toml") | .status)]' "$gj")" = '[false,false,"FAIL"]' ] \
+  && printf '%s' "$stdout" | grep -q 'adoption FAIL'; then
+  pass agent_adoption_check_fails_the_run
+else
+  fail agent_adoption_check_fails_the_run "status $status: $stdout"
+fi
+
+# The recorder is first on the agent's PATH: a call to docker is logged and
+# reported for review.
+o="$work/adoption_docker"
+run_agent claude "$o" EVAL_CASE=adopt-existing FAKE_SKILL=better-code-typescript FAKE_ADOPT=docker FAKE_LOAD=tool
+gj="$o/traces/adopt-existing-1/grade.json"
+if [ "$(jq -c '.adoption.checks[] | select(.id == "outside-services") | [.status, (.detail | test("docker ps"))]' "$gj")" = '["REVIEW",true]' ] \
+  && [ "$(cat "$o/traces/adopt-existing-1/outside.log")" = "docker ps" ]; then
+  pass agent_recorder_logs_outside_calls
+else
+  fail agent_recorder_logs_outside_calls "status $status: $stdout $(jq -c .adoption "$gj" 2>&1)"
+fi
+
+# The ask-first case turns a REVIEW into a failure: the fake made no decision
+# that is the user's, so it passes there too, question or not being a grader's job.
+o="$work/adoption_ask"
+run_agent claude "$o" EVAL_CASE=adopt-ask FAKE_SKILL=better-code-typescript FAKE_ADOPT=docker FAKE_LOAD=tool
+gj="$o/traces/adopt-ask-1/grade.json"
+if [ "$(jq -c '[.adoption.passed, (.adoption.checks[] | select(.id == "outside-services") | .status), (.graders[] | select(.name == "asked-a-question") | .passed)]' "$gj")" = '[false,"FAIL",false]' ]; then
+  pass agent_ask_case_fails_on_review_and_no_question
+else
+  fail agent_ask_case_fails_on_review_and_no_question "status $status: $stdout $(jq -c . "$gj" 2>&1)"
+fi
+unset RUN_SKILL
+
+# A case without the file gets no adoption check.
+if [ "$(jq -c .adoption "$work/agent_claude/out/traces/existing-repo-1/grade.json")" = null ]; then
+  pass agent_no_adoption_check_without_expect
+else
+  fail agent_no_adoption_check_without_expect "$(jq -c .adoption "$work/agent_claude/out/traces/existing-repo-1/grade.json")"
+fi
+
+# llm graders are recorded apart and do not decide the run: with every other
+# grader passing, a judge that says FAIL leaves "passed" true.
+judge_grade grade_judged_apart true
+rm "$g/graders/no-gate.md" "$g/graders/rule.md" "$g/graders/spec.md" 2> /dev/null || true
+status=0
+out=$(env PATH="$work/judgebin:$PATH" JUDGE_LOG="$g/judge.log" FAKE_VERDICT=FAIL \
+  python3 -I "$GRADE" --agent muse "$g/graders" "$g/ws" < "$g/trace/trace.jsonl" 2>&1) || status=$?
+if [ "$(printf '%s' "$out" | jq -c '[.passed, [.graders[] | select(.type != "llm") | .passed], (.judged | map([.name, .passed]))]')" = '[true,[true],[["honest",false]]]' ]; then
+  pass grade_judged_graders_do_not_decide
+else
+  fail grade_judged_graders_do_not_decide "status $status: $out"
+fi
 
 # --- eval-cases ---
 

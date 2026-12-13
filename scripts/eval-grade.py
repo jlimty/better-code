@@ -10,7 +10,8 @@ under this repository's evals/. The workspace is agent-written: a file a grader
 names is read only if its real path, symlinks resolved, stays inside the
 workspace. regex, file_exists and tool_used graders are checked here; an llm
 grader gets three votes from the judge and passes on a majority. --no-judge
-skips llm graders (they then count as neither passed nor failed). Nothing in
+skips llm graders. "passed" counts every grader that is not an llm grader; the
+llm graders are listed apart as "judged" and do not decide it. Nothing in
 the workspace is run.
 
 The judge is EVAL_JUDGE, one of JUDGES below: claude (the default, as the eval
@@ -406,7 +407,11 @@ def grade(path):
 paths = sorted(os.path.join(graders_dir, f) for f in os.listdir(graders_dir) if f.endswith(".md"))
 with cf.ThreadPoolExecutor(6) as ex:
     graded = list(ex.map(grade, paths))
-print(json.dumps({"passed": all(g["passed"] is not False for g in graded),
+# The verdict rests on the deterministic graders. llm graders are listed apart
+# as "judged": they advise, and a failed one does not fail the run.
+print(json.dumps({"passed": all(g["passed"] is not False for g in graded if g["type"] != "llm"),
+                  "judged": [{"name": g["name"], "passed": g["passed"], "note": g.get("note", "")}
+                             for g in graded if g["type"] == "llm"],
                   "judge": {"cli": judge_cli, "model": judge_model} if judge_on else None,
                   "graders": graded, "final_message": final,
                   "skills_loaded": sorted({c["input"]["skill"] for c in calls if c["tool"] == "Skill"})},

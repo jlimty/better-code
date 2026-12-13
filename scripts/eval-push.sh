@@ -24,6 +24,11 @@ die() {
 [ $# -eq 1 ] || die "usage: eval-push.sh RUNS_DIR"
 runs_dir=$1
 [ -f "$runs_dir/runs/manifest.json" ] || die "no runs/manifest.json in $runs_dir"
+# Adoption cases are not in the manifest, so a run of only those has nothing here.
+if [ "$(jq length "$runs_dir/runs/manifest.json")" -eq 0 ]; then
+  echo "eval-push: no projects to check"
+  exit 0
+fi
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
 

@@ -25,8 +25,14 @@
 #   are in OUT_DIR/traces/C-i/.
 # - Grading. eval-grade.py --agent AGENT, with EVAL_GRADE_FLAGS (--no-judge
 #   skips llm graders). EVAL_JUDGE and EVAL_JUDGE_MODEL pick the llm graders'
-#   judge (eval-grade.py says which CLIs it takes). A run that did not exit
-#   cleanly fails.
+#   judge (eval-grade.py says which CLIs it takes). A run passes when the
+#   agent exited cleanly, every grader that is not an llm grader passed, and
+#   the adoption check, if the case has one, passed. llm graders are listed
+#   apart as "judged" and do not decide the run.
+# - Adoption cases. A case with an adoption.expect file also gets the
+#   outside-services recorder (scripts/eval-recorder.sh) first on the agent's
+#   PATH, and scripts/adoption-check.sh against the starting commit once the
+#   agent has finished. Its result is "adoption" in the grade.
 # - Output. OUT_DIR/result.json holds every run's grade, and
 #   OUT_DIR/runs/manifest.json lists the workspaces in the layout
 #   scripts/eval-push.sh takes, so `sh scripts/eval-push.sh OUT_DIR` runs their
@@ -90,10 +96,34 @@ if [ "$1" = --one ]; then
       -c core.hooksPath=/dev/null commit -q --allow-empty -m scaffold)
   mkdir -p "$ws/$AGENT_SKILLS"
   cp -R "$skill_dir" "$ws/$AGENT_SKILLS/"
+  # An adoption case (one with an adoption.expect file): keep the starting
+  # commit for scripts/adoption-check.sh, and put the outside-services
+  # recorder first on the agent's PATH. Its log sits in .git, which the
+  # agent's sandbox can write and its diff does not show.
+  expect=$cdir/adoption.expect
+  outside=
+  if [ -f "$expect" ]; then
+    git -C "$ws" rev-parse HEAD > "$td/base.sha"
+    mkdir -p "$td/recorder"
+    for c in psql createdb pg_ctl docker docker-compose podman; do
+      cp "$here/eval-recorder.sh" "$td/recorder/$c"
+      chmod +x "$td/recorder/$c"
+    done
+    outside=$ws/.git/eval-outside.log
+    : > "$outside"
+  fi
 
   start=$(date +%s)
   status=0
-  (cd "$ws" && agent_run "$td/prompt.txt" "$td" "$tmo") > "$td/trace.jsonl" 2> "$td/stderr.txt" || status=$?
+  (
+    cd "$ws"
+    if [ -n "$outside" ]; then
+      PATH="$td/recorder:$PATH"
+      EVAL_OUTSIDE_LOG=$outside
+      export PATH EVAL_OUTSIDE_LOG
+    fi
+    agent_run "$td/prompt.txt" "$td" "$tmo"
+  ) > "$td/trace.jsonl" 2> "$td/stderr.txt" || status=$?
   printf '{"case":"%s","run":%s,"agent":"%s","exit":%s,"seconds":%s}\n' \
     "$case" "$i" "$agent" "$status" "$(($(date +%s) - start))" > "$td/run.json"
   # The installed skill is not the agent's work: remove it, and the skills
@@ -106,15 +136,35 @@ if [ "$1" = --one ]; then
   # shellcheck disable=SC2086
   python3 -I "$here/eval-grade.py" --agent "$agent" ${EVAL_GRADE_FLAGS:-} "$cdir/graders" "$ws" \
     < "$td/trace.jsonl" > "$td/graders.json"
-  jq -s '.[0] + .[1] | .passed = (.passed and .exit == 0)' "$td/run.json" "$td/graders.json" > "$td/grade.json"
-  rm -f "$td/graders.json"
+  # The adoption check compares the workspace with the starting commit, so it
+  # runs before the git folder is cleared below. A check that did not run is a
+  # failed check, and the other runs go on.
+  echo null > "$td/adoption.json"
+  if [ -f "$expect" ]; then
+    [ ! -f "$outside" ] || mv "$outside" "$td/outside.log"
+    astatus=0
+    sh "$here/adoption-check.sh" --json --expect "$expect" --outside-log "$td/outside.log" \
+      "$ws" "$(cat "$td/base.sha")" > "$td/adoption.json" 2> "$td/adoption.err" || astatus=$?
+    if [ "$astatus" -gt 1 ] || ! jq -e .checks "$td/adoption.json" > /dev/null 2>&1; then
+      jq -n --arg d "the check did not run: $(tr '\n' ' ' < "$td/adoption.err")" \
+        '{passed: false, checks: [{id: "adoption-check", status: "FAIL", detail: $d}]}' > "$td/adoption.json"
+    fi
+  fi
+  jq -s '.[0] + .[1] + {adoption: .[2]}
+         | .passed = (.passed and .exit == 0 and (.adoption == null or .adoption.passed))' \
+    "$td/run.json" "$td/graders.json" "$td/adoption.json" > "$td/grade.json"
+  rm -f "$td/graders.json" "$td/adoption.json"
   # Git repositories the agent made (eval-push commits the projects as plain
   # files, as eval-collect leaves them), installed dependencies and caches:
   # CI installs its own, and a project that does not ignore them would push
   # hundreds of megabytes.
   find "$ws" -type d \( -name .git -o -name .venv -o -name node_modules -o -name __pycache__ \
     -o -name .mypy_cache -o -name .ruff_cache -o -name .pytest_cache \) -prune -exec rm -rf {} +
-  jq -r '"\(.case)-\(.run): \(if .passed then "pass" else "FAIL" end) (\([.graders[] | select(.passed)] | length)/\(.graders | length)) \(.seconds)s"' "$td/grade.json"
+  jq -r '([.graders[] | select(.type != "llm")]) as $d
+    | "\(.case)-\(.run): \(if .passed then "pass" else "FAIL" end) (\([$d[] | select(.passed)] | length)/\($d | length))"
+      + (if (.judged | length) > 0 then ", judged \([.judged[] | select(.passed)] | length)/\(.judged | length)" else "" end)
+      + (if .adoption then ", adoption \(if .adoption.passed then "pass" else "FAIL" end)" else "" end)
+      + " \(.seconds)s"' "$td/grade.json"
   exit 0
 fi
 
@@ -153,7 +203,9 @@ echo "eval-agent: $(wc -l < "$list" | tr -d ' ') runs of $name with $agent, ${AG
 xargs -P "${EVAL_JOBS:-4}" -n 2 sh "$here/eval-agent.sh" --one "$agent" "$skill_dir" "$out" < "$list"
 rm -f "$list"
 
-jq -s '[.[] | {id: "\(.case)-\(.run)", path: "runs/\(.case)/\(.run)"}]' \
+# Adoption cases are left out of the manifest: the CI gate check runs
+# `npm run check`, which is not their gate command (docs/evals/design.md).
+jq -s '[.[] | select(.adoption == null) | {id: "\(.case)-\(.run)", path: "runs/\(.case)/\(.run)"}]' \
   "$out"/traces/*/grade.json > "$out/runs/manifest.json"
 jq -s '{agent: $a, model: $m, effort: $e, judge: .[0].judge, runs: [.[] | del(.final_message, .judge)]}' \
   --arg a "$agent" --arg m "${AGENT_MODEL:-}" --arg e "${AGENT_EFFORT:-}" \
