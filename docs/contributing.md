@@ -27,7 +27,7 @@ Run a single suite with a command such as `sh scripts/test-python-rules.sh`. Eac
 | Evaluation scripts | `test-eval-scripts.sh`, `test-adoption-check.sh`, `test-handoff-probe.sh` |
 | Rule IDs and skipped tests | `test-rule-coverage.sh`, `test-python-rules.sh`, `test-skipped-tests.sh` |
 | Coverage thresholds | `test-go-coverage.sh`, `test-python-coverage.sh`, `test-typescript-coverage.sh` |
-| TypeScript rule listing and audit signatures | `test-typescript-gates.sh` |
+| TypeScript check command, service guard, rule listing and audit signatures | `test-typescript-gates.sh` |
 | Python and TypeScript secrets | `test-secrets.sh` |
 | TypeScript mutation reports | `test-mutation-reports.sh` |
 
@@ -57,6 +57,14 @@ Fix the bars before the runs start. Use the same model, effort and judge for eve
 - **No regression:** one run, and it passes. This is a screen. It catches a change that breaks a behaviour most of the time. It will miss one that breaks it one time in five.
 - **After a failed run:** two more runs of the change and three of `main`. The change is blocked if it fails more often than `main`. If both fail equally, the failure is not the change's. Report it as a problem on `main`.
 - **A fix:** the check fails on `main` at least twice in three runs and passes three times in three after the change.
+- **A fix for a problem met in a real repository:** it also runs once on a clean copy of that repository, [as described below](#on-your-own-repository), before it merges and not after. A fixture case shows the change did not break the fixture. Only that run shows the problem is gone where it was met. What the run finds wrong with the change is fixed in the same pull request; anything else it finds is written down as an open item, in an issue or the maintainers' list. If you cannot reach the repository, say so in the pull request and ask whoever reported the problem to make the run.
+
+**A pull request is finished when it merges.** One pull request covers one problem, completely:
+
+- It is reviewed before it merges. What the review finds wrong with the change is fixed in it, not in a later pull request.
+- The runs this section asks for are made before it merges, and what they find wrong with the change is fixed in it.
+- Everything it describes has been run. A part that has not, such as a workflow job nobody has executed, is run first or moved to its own change.
+- A problem that is not the change's own is written down as an open item. It does not hold the merge.
 
 Report every comparison as counts, such as "0 of 3 before, 3 of 3 after". With three runs a side, a difference of one run shows nothing either way. Say so, and do not claim a fix or a regression from it.
 

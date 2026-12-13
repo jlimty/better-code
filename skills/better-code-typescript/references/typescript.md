@@ -75,7 +75,7 @@ curl -fsSL -o tools/gitleaks/checksums.txt \
 ```json
 {
   "scripts": {
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run test:race && npm run audit && npm run secrets && npm run rules",
+    "check": "sh scripts/check.sh format:check lint typecheck test test:race audit secrets rules",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage && node scripts/coverage-critical.mjs",
@@ -87,6 +87,36 @@ curl -fsSL -o tools/gitleaks/checksums.txt \
   }
 }
 ```
+
+`check` goes through `scripts/check.sh` (`templates/check.sh`), with the gates as its arguments. A chain of `&&` stops at the first failure, so one failing test hides what `audit`, `secrets` and `rules` would report. The script runs every gate, in order, with the package manager that started it (npm, pnpm, yarn or bun), and exits 1 when any failed. Its last lines name them:
+
+```text
+check: not run: test:race
+check: failed: lint audit
+```
+
+A gate is listed as not run when it exited 0 after writing a line to the file named in `CHECK_NOT_RUN`, which the script sets for each gate. `scripts/secrets.sh` and `scripts/needs-env.sh` do that, beside the `<gate>: not run: …` line they print. The gate's output is not read, so a gate under another name (`gates:secrets`), coloured output or a workspace prefix on each line changes nothing. A gate that was not run has checked nothing: the final report lists it as `not run`.
+
+### A gate that needs a database or another service
+
+Where a gate's tests need a service of the project's own (a PostgreSQL database, a local Supabase), put `scripts/needs-env.sh` (`templates/needs-env.sh`) in front of its command. It takes the gate's name, the variable that configures the service, any env files the tests load themselves, then `--` and the command:
+
+```json
+"test": "sh scripts/needs-env.sh test DATABASE_URL -- sh -c 'vitest run --coverage && node scripts/coverage-critical.mjs'",
+"test:race": "sh scripts/needs-env.sh test:race DATABASE_URL -- sh -c 'i=1; while [ $i -le 20 ]; do vitest run --coverage.enabled=false test/concurrency.test.ts || { echo \"test:race: failed on run $i\" >&2; exit 1; }; i=$((i + 1)); done'"
+```
+
+- With the variable set, the command runs and its exit status is the gate's.
+- With it unset, the gate prints `test:race: not run: DATABASE_URL is not set …` and exits 0, and `check` lists it under `check: not run:` and goes on. A machine without the database can still run every other gate.
+- With `CI` set, the command always runs. The tests fail without the database, so CI enforces the gate. This rests on the `CI` variable: where the CI system does not set it itself, set `CI=true` in the job, or the job passes without running a test. The same goes for anything else that must not skip, such as a release script.
+
+Three things decide how to use it:
+
+- **Name the env files the tests load.** The script looks in the environment, and in each file named before `--` (`… DATABASE_URL .env .env.local -- …`). Where a Vitest setup file loads `.env.local` and the script is not told, a machine that has the database skips the gate. It only reads the file to see whether the variable has a value; the tests load it as before.
+- **Guard a gate that cannot pass without the service.** In a service whose suite mostly talks to the database, that is `test` as well as `test:race`: the coverage floor is measured over the whole suite, so `test` cannot pass on a machine with no database whichever tests could still run. The cost is that the few tests that need no database are not run there either. Where only a few tests need the service, do not guard `test`. Keep those few in a Vitest config of their own, excluded from the default suite, run it as its own gate with the guard, and list that config in `scripts/rules.sh`.
+- **Leave it off where the store is a file or in memory.** Nothing is missing there, and the variable would never be set, so the gate would never run.
+
+It tells "not configured" from "configured". A variable that points at a database that is down still runs the command, which fails.
 
 `format:check` is whatever formatter the project uses (`prettier --check .`, `biome format .`). The audit is split on purpose. Production dependencies fail at `moderate`. The whole tree, including build and test tools that run in CI with the repository checked out, fails at `high`: Stryker's own dependency tree carries moderate advisories with no fix available, so `moderate` over the whole tree would fail on a fresh install. Record any `--omit` or level change in the review log.
 

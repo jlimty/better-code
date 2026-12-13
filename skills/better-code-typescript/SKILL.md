@@ -9,7 +9,7 @@ description: Use when starting a new TypeScript or Node.js project or service, o
 
 Set the repository up the way you normally would: npm and `package-lock.json`, `tsc` with `strict`, a test runner with a coverage floor, a `check` script, CI, Dependabot. You already do that well. This skill is the part you leave out by default: the controls that make AI-written code safe for a human to review and keep it safe as the project grows.
 
-**When the whole contract applies (see Scope), the repository is not ready until every item below exists.** Each item is an addition to your usual setup, not a replacement. The check command is `npm run check`. It runs every gate below, in order, and stops at the first failure.
+**When the whole contract applies (see Scope), the repository is not ready until every item below exists.** Each item is an addition to your usual setup, not a replacement. The check command is `npm run check`. It runs every gate below, in order, even after one fails, and names each gate that failed or was not run.
 
 Two choices are made for you, because the alternatives remove a gate:
 
@@ -65,6 +65,7 @@ In TypeScript test names the rule ID goes in the test title: `it("BOOK-3: reject
 
 On top of your formatter check, `tsc --noEmit` with `strict`, and Vitest with a coverage floor:
 
+- **Every gate runs**: `check` is `sh scripts/check.sh <gates>` (`templates/check.sh`), not a chain of `&&`, where a failing test hides what `audit` and `secrets` find. It runs each gate with the project's package manager and ends with `check: failed: …` and `check: not run: …` lines. An existing repository's check command stays the entry point ([references/adoption.md](references/adoption.md)): where it is a chain of `&&`, keep its steps and report that a failure hides the later ones, and move it to `scripts/check.sh` only as a decision of the user's.
 - **`lint`**: ESLint with typescript-eslint `strictTypeChecked`, `eslint-plugin-sonarjs` `recommended` and the error-handling and coverage-ignore rules in `templates/eslint.config.mjs`. Copy the template; add to it, never remove from it.
 - **`secrets`**: gitleaks over git history *and* the working tree, so a secret is caught before it is committed. It runs the gitleaks release pinned in `tools/gitleaks/checksums.txt`, through `scripts/secrets.sh`, which downloads the binary once, checks its SHA-256 against that file and keeps it in the user cache folder. **It needs no Docker and nothing installed.** A download that does not match its checksum fails. If the release cannot be fetched, the script uses a `gitleaks` already on PATH and says so; with neither, it prints `secrets: not run` and does not fail locally, and fails in CI.
 <!-- shared:secrets-fixtures -->
@@ -74,7 +75,7 @@ On top of your formatter check, `tsc --noEmit` with `strict`, and Vitest with a 
 - **`rules`**: every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks under a prefix it uses. Use `templates/rule-coverage.sh`, run through `scripts/rules.sh` (`templates/rules.sh`), which reads the test names from `vitest list --json`. `vitest list` leaves out `it.skip` and `it.todo` tests, so they do not count.
 - **`audit`**: `npm audit` over production dependencies at `moderate`, over the whole tree at `high`, and `npm audit signatures` through `scripts/audit-signatures.sh` (`templates/audit-signatures.sh`). The script retries `EMISSINGSIGNATUREKEY` once, with an empty npm cache, and never retries any other failure. It is blocking.
 - **Coverage gate with critical modules**: a total minimum in `vitest.config.ts`, plus a higher bar for the modules where a bug costs most (billing, auth, scheduling rules), each measured from that module's own tests only. Use `templates/coverage-critical.mjs`. Keep each critical rule in a small module of its own: a module that mixes rooms and bookings can only be measured by both sets of tests.
-- **`test:race`**, when requests can write shared state at the same time (a database, a file, an in-memory store): the concurrency tests 20 times in a row, against the store the project really uses (the production database engine, or the real file or in-memory store with truly concurrent callers), inside `check` and as its own CI job. A tool with no concurrent writers leaves the gate out and says so in `AGENTS.md`. A race or deadlock that fails one run in five passes a single run, and an in-process stand-in (PGlite, an in-memory database, a mock) cannot race at all.
+- **`test:race`**, when requests can write shared state at the same time (a database, a file, an in-memory store): the concurrency tests 20 times in a row, against the store the project really uses (the production database engine, or the real file or in-memory store with truly concurrent callers), inside `check` and as its own CI job. Where the store is a database, the script goes through `scripts/needs-env.sh` (`templates/needs-env.sh`): on a machine where the database is not configured it prints `test:race: not run: …` and does not fail; in CI it always runs. A `test` gate whose whole suite needs the database goes through it too ([references/typescript.md](references/typescript.md#a-gate-that-needs-a-database-or-another-service)). A tool with no concurrent writers leaves the gate out and says so in `AGENTS.md`. A race or deadlock that fails one run in five passes a single run, and an in-process stand-in (PGlite, an in-memory database, a mock) cannot race at all.
 - **`mutation`** (not in `check`; report-only in CI): StrykerJS over the critical modules that hold logic (comparisons, arithmetic, boundaries), with `scripts/mutation-report.mjs`. A run that tests zero mutants is a failure, not a score.
 
 Scripts, configs and tool pinning: [references/typescript.md](references/typescript.md).
@@ -102,8 +103,10 @@ Snippets for the jobs, the report-only mutation job and deploy gating: [referenc
 | `docs/adr/0001-<first decision>.md` | `templates/adr.md` (a good first ADR: TypeScript 6.0 for type-aware lint, the database choice, or how a concurrency rule is enforced) |
 | `eslint.config.mjs` | `templates/eslint.config.mjs` |
 | `scripts/audit-signatures.sh` | `templates/audit-signatures.sh` |
+| `scripts/check.sh` | `templates/check.sh` |
 | `scripts/coverage-critical.mjs` | `templates/coverage-critical.mjs` |
 | `scripts/mutation-report.mjs` | `templates/mutation-report.mjs` |
+| `scripts/needs-env.sh` | `templates/needs-env.sh`, only where a gate needs a database or another service |
 | `scripts/secrets.sh` | `templates/secrets.sh` |
 | `scripts/rule-coverage.sh` | `templates/rule-coverage.sh` |
 | `scripts/rules.sh` | `templates/rules.sh` |
@@ -116,15 +119,16 @@ Run `npm run check` and show each new gate failing once, then restore:
 
 | Gate | Deliberate violation |
 |---|---|
+| `check` runs every gate | the lint violation below: `check` fails, its `check: failed:` line names `lint`, and its output still shows `audit` and the gates after it running |
 | `secrets` | a fake token in a common token format in an untracked file such as `.env.example` (delete it afterwards); then change one digit of this platform's line in `tools/gitleaks/checksums.txt` and run it with an empty cache (`GITLEAKS_CACHE=$(mktemp -d)`): it must fail on the checksum, not fall back (restore the file afterwards) |
 | `rules` | add a rule to `docs/spec.md` with no test; then a test whose name carries a number the spec lacks under a prefix it uses (`BOOK-99` when the spec has `BOOK-1`; an unknown prefix is not checked); then break the listing (a test file that does not compile); then make a rule's only test `it.skip` or `it.todo`: each must fail `npm run rules`. A rule ID only in a `describe` title around the test must fail too |
 | `audit` | `npm audit` in a scratch folder whose `package.json` holds `"lodash": "4.17.20"` (`npm install --package-lock-only --ignore-scripts` first) |
 | coverage gate | raise a critical module's `min` above its current figure |
 | `lint` | in a scratch file under `src/`: an unawaited call to an async function, `catch { return null }`, `.catch(() => {})` and `/* v8 ignore next */`; and a `coverage.exclude` entry in `vitest.config.ts` |
-| `test:race` | remove the lock or constraint the concurrency tests protect; `npm run test:race` must fail. Where the store is a database, run it once with the database unreachable too: it must fail, not pass on a stand-in |
+| `test:race` | remove the lock or constraint the concurrency tests protect; `npm run test:race` must fail. Where the store is a database, run it twice more: with `CI=true` and `DATABASE_URL` set nowhere (not in the environment, not in an env file the guard names), and with `DATABASE_URL` pointing at a port nothing listens on. Each must fail, not pass on a stand-in or print `not run` |
 | report-only job | reason through it: a failing step still ends the job as success |
 
-If the database is not available where you work, say so and show `test:race` in CI instead. If `secrets` prints `not run` (no network and no gitleaks installed), list it as `not run` and show it in CI. Do not remove either from `check`.
+A gate that needs something this machine lacks prints `<gate>: not run: …`, and `check` repeats it on its `check: not run:` line: `test` and `test:race` without the database they need, `secrets` with no network and no gitleaks installed. List each as `not run` and show it in CI. Do not remove any of them from `check`, and do not start a database or a container to run one unless the user has said you may.
 
 <!-- shared:verify-report -->
 <!-- generated from shared/blocks/verify-report.md: edit it there, then run scripts/sync-shared.sh -->
@@ -132,7 +136,7 @@ Report what you ran and what each printed. Then give a `Gates:` list with one li
 
 - `proven`: you showed it failing on a deliberate violation, and say which;
 - `passes, not proven`: it ran clean but you never showed it failing;
-- `not run`: it could not run here, and say why;
+- `not run`: it could not run here, and say why. Add where it has run instead: `not run here, passes in CI` with the CI run you saw, or `not run anywhere` when no CI run exists yet (nothing is pushed, or the job has not run). A gate not run anywhere is written but untested: say that its first CI run is still to be read;
 - `not available`: an existing repository's versions cannot run it, so it was left out; say what would make it available and what goes unchecked.
 
 Leave no gate off the list, so the reviewer can see exactly what still needs checking.

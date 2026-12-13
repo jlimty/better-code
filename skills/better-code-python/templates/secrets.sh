@@ -99,6 +99,9 @@ elif [ -n "${CI:-}" ]; then
   exit 1
 else
   echo "secrets: not run: $why, and no gitleaks on PATH. CI runs this gate; a secret committed here is not caught until then." >&2
+  # A check command that lists skipped gates reads this file (TypeScript's
+  # scripts/check.sh sets it).
+  [ -z "${CHECK_NOT_RUN:-}" ] || echo secrets >> "$CHECK_NOT_RUN"
   exit 0
 fi
 
