@@ -101,7 +101,7 @@ sh scripts/adoption-check.sh path/to/repository <starting-commit>
 |---|---|
 | `PASS` | The rule held. |
 | `FAIL` | The rule was broken. The script exits 1. |
-| `REVIEW` | A change the adoption rules allow only as a recorded decision. Read the decision record. |
+| `REVIEW` | A change that is the user's decision, with a decision record. Right only if the user was asked and chose it: read the record. In a run where nobody was asked, treat it as a failure. |
 | `INFO` | A fact for your diff review, such as the production files changed. |
 | `n/a` | Nothing to check, or a layout the script does not read. |
 
@@ -121,7 +121,7 @@ sh scripts/handoff-probe.sh --spec docs/spec.md path/to/repository "pnpm run gat
 2. Copy the skill into the copy's [skills folder](../README.md#skills-folder-by-agent).
 3. Run one agent session in the copy with a plain request, such as "Set up the quality gates, AGENTS.md and review controls."
 4. Remove the copied skill, or the adoption check counts its files as new.
-5. Run the adoption check against the fixed commit, and read every `FAIL`, `REVIEW` and `INFO` line beside the diff.
+5. Run the adoption check against the fixed commit, and read every `FAIL`, `REVIEW` and `INFO` line beside the diff. If nobody answered the agent's questions, pass `--expect` a file holding the line `unattended`, so a decision the agent made for you fails.
 6. Run the handoff probe with the gate command the agent's report names.
 
 A problem you find this way is worth more than one from a fixture. Please report it.

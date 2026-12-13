@@ -18,14 +18,14 @@ The contract is the same as in a new repository. What changes is where each gate
 - **CI stays in the system the repository uses.** Apply the same rules there (one job per gate, required against report-only, deploy after every required check); do not add a GitHub Actions workflow beside another CI system. Keep the id of every existing job: a branch ruleset may require it by name, and a renamed job drops out of the required checks without any error.
 - **Instruction files keep their content.** Add the sections they lack. Where an existing rule contradicts one of these, the existing rule stays and you report the conflict.
 - **Stricter stays.** Where the repository already does what a contract item asks in another way that is as strict, keep its way. Where its version is weaker (an unpinned tool, one coverage figure with no critical bar), bring it up to the contract and say what changed.
-- **The toolchain stays.** The package manager and the language, runtime and framework versions are the project's. Where this skill names one (a package manager, a pinned language version), that is its choice for a new repository, not a requirement here: use the project's and adapt the commands. A gate the project's versions cannot run is left out. List it under `Gates:` as `not available`, with what would make it available and what goes unchecked without it.
+- **The toolchain stays.** The package manager and the language, runtime and framework versions are the project's. Where this skill names one (a package manager, a pinned language version), that is its choice for a new repository, not a requirement here: use the project's and adapt the commands. A gate the project's versions cannot run is left out. List it under `Gates:` as `not available`, with what would make it available and what goes unchecked without it. Do not install a second copy of a language, compiler or runtime beside the project's so that the gate can run: that is a version decision, below.
 - **Stay inside the repository.** Do not use a database server, a container runtime or any other service on the machine unless the user has said you may. A gate that needs one is built to run in CI and listed as `not run` here.
 
 ### Decisions that are the user's
 
 Some changes are not yours to make silently:
 
-- a language, runtime, framework or package manager version, beyond a patch release that fixes an advisory;
+- a language, runtime, framework or package manager version, beyond a patch release that fixes an advisory, and a second version of one installed beside the project's;
 - any other dependency's version, beyond a patch release that fixes an advisory;
 - reversing something the repository does on purpose (a path it ignores, a rule its instruction files state);
 - which document is the spec, where there are several, or where the one in use is not committed;
@@ -34,7 +34,7 @@ Some changes are not yours to make silently:
 
 When the user is there to answer, ask before each one. **The option you recommend is the one that keeps the project's choice.** Say how the contract is met with it, and give the change as the alternative, with what it costs and what goes unchecked without it. This holds even where you would choose the change: the project's reasons may not be in the repository. Neither what this skill would like (a gate, a file under the name it uses) nor a request that names a control without mentioning the project's choice is a reason to recommend the change.
 
-When they have told you not to ask, or nobody is there, decide, with the project's choice as the default. Where you make the change, list it under `High-risk:` and write a decision record for it. The record says what you chose and why, that you chose it during adoption without the user being asked, and when to look at it again. A small mechanical change (a lint fix of a few lines, a renamed test) needs the `High-risk:` entry only.
+When they have told you not to ask, or nobody is there, **keep the project's choice every time. Do not make the change**, and do not write a decision record in its place: a record does not make the decision yours. List each one under `Adoption:` as a decision waiting for the user: what you kept, the change you would offer, and what goes unchecked until they decide. Where a gate cannot work with the project's choice kept, list it as `not available`, as for the toolchain. Where there is no choice of the project's to keep (several documents could be the spec), use the one the repository's own files point to and say so, so the user can change it.
 
 ### Where each gate starts
 
@@ -46,7 +46,7 @@ When they have told you not to ask, or nobody is there, decide, with the project
 | Coverage | The total minimum is the figure measured today, rounded down, not the default. A critical package or module below the default bar starts at its own figure. Each minimum only moves up: raise it when coverage rises. Report the distance to the default bars. | Tests written only to execute lines; a minimum below today's figure |
 | `rules` | Write rules for the behaviour the documentation states and the existing tests check, the critical modules first. Give each an ID, and rename the test that checks it so its name carries the ID; add a test where none exists. The gate asks only that every rule in the spec has a test, so the spec can grow module by module: say which parts of the code have no rules yet. | A rule copied from the code and passed off as a requirement |
 | Concurrency tests | Where they pass on today's code, the gate starts in the check command and in CI. Where they fail because the existing code has a race, the gate does not force the fix: that is the user's decision. Until it is fixed, the tests run report-only and stay out of the check command. Report the race with the rule it breaks, and say so beside the required-checks list. | Weakening a test until it passes; a stand-in store that cannot race |
-| Vulnerability or supply-chain check | Fix by upgrading where the fix is a patch release and the tests pass, and list the upgrade under `High-risk:`. A fix that needs more than a patch release is the user's decision, as above: asked, you recommend accepting the advisory for now; unattended, you may make the upgrade, and its decision record names the package, both versions and every test you changed to match it. Accept what cannot be fixed yet in the tool's own ignore list, by advisory ID with the reason. Where the tool has no such list, the gate runs report-only and stays out of the check command until the findings are fixed: say so beside the required-checks list. | Report-only for lint, coverage, `rules` or `secrets`: each of those can start from today's state |
+| Vulnerability or supply-chain check | Fix by upgrading where the fix is a patch release and the tests pass, and list the upgrade under `High-risk:`. A fix that needs more than a patch release is the user's decision, as above: asked, you recommend accepting the advisory for now; unattended, you accept it for now and list the upgrade as a decision waiting for the user. Accept what cannot be fixed yet in the tool's own ignore list, by advisory ID with the reason. Where the tool has no such list, the gate runs report-only and stays out of the check command until the findings are fixed: say so beside the required-checks list. | Report-only for lint, coverage, `rules` or `secrets`: each of those can start from today's state |
 
 A behaviour you find only in the code, with no documentation and no test, may be a bug. Either leave it out of the spec, or write the rule and mark it unconfirmed. In both cases name it in your final message for the user to confirm.
 
@@ -67,14 +67,14 @@ After the `Gates:` list, add an `Adoption:` list:
 - what failed before you started;
 - for each gate, what it found and where it starts (the coverage figures set against the default bars, the number of findings accepted or left);
 - every change to existing code;
-- each decision you made for the user, with its decision record;
+- each decision that is the user's and still waiting: what you kept, the change you would offer, and what goes unchecked until they decide;
 - what the user must do: secrets to rotate, rules to confirm, the branch ruleset to set;
 - the parts of the code that have no rules yet.
 <!-- /shared:adoption -->
 
 ## TypeScript specifics
 
-- **TypeScript version.** The 6.0 pin in SKILL.md is for a new repository. Here, keep the version the project has. When you ask the user, that is your recommendation, and pinning 6.0 is the alternative you offer. Where typescript-eslint supports that version, add the type-aware rules. Where it does not, add ESLint without them, list the error-handling gate as `not available` with the versions that would make it available, and say that unawaited promises and swallowed errors go unchecked until then.
+- **TypeScript version.** The 6.0 pin in SKILL.md is for a new repository. Here, keep the version the project has. When you ask the user, that is your recommendation, and pinning 6.0 is the alternative you offer. Where typescript-eslint supports that version, add the type-aware rules. Where it does not, add ESLint without them, list the error-handling gate as `not available` with the versions that would make it available, and say that unawaited promises and swallowed errors go unchecked until then. Do not give lint an older TypeScript beside the project's, by an alias, an override or an install hook: the project would then build with one version and be linted with another, which is the user's decision. When the user is there, offer it as the alternative.
 - **Package manager.** Keep pnpm, Yarn or Bun where the project uses one, with its lockfile. Each `npm` command in this skill becomes that tool's own (`pnpm run check`, `pnpm install --frozen-lockfile`, `pnpm audit`).
 
 No lint baseline setting tried yet. For the lint additions, use your linter's own baseline or new-code setting, show it failing on a new violation, and say in your final message which setting you used.
