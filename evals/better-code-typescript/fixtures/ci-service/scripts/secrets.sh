@@ -45,7 +45,8 @@ esac
 
 asset=gitleaks_${version}_${os}_${arch}.$ext
 want=$(awk -v f="$asset" '$2 == f { print $1 }' "$pins")
-cache=${GITLEAKS_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/gitleaks-pinned}/$version-$os-$arch
+# A minimal container may leave HOME unset: say what to set, not "unbound variable".
+cache=${GITLEAKS_CACHE:-${XDG_CACHE_HOME:-${HOME:?is not set; set GITLEAKS_CACHE to a cache directory}/.cache}/gitleaks-pinned}/$version-$os-$arch
 base=${GITLEAKS_BASE_URL:-https://github.com/gitleaks/gitleaks/releases/download}
 
 sha256() {

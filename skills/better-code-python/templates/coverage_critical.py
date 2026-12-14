@@ -16,8 +16,11 @@ an entry lacks tests or a min from 0 to 100 (nan and inf are rejected), if a
 coverage report command fails, or if coverage (lines and branches together,
 as coverage.py counts them) is below the minimum, compared exactly, without
 rounding. Every entry is checked, and any failure fails the run.
+
+Needs Python 3.11 or later (tomllib).
 """
 
+import importlib.util
 import json
 import math
 import subprocess
@@ -86,10 +89,13 @@ def check(entry: dict[str, object], workdir: Path) -> bool:
         "-q",
         "-p",
         "no:cacheprovider",
-        "-o",
-        "addopts=",
         *tests,
     ]
+    # The project's addopts stay: tests may need them (a plugin's settings, an
+    # import mode). Only pytest-cov is turned off, so its floor for the whole
+    # suite cannot fail a run that measures one module.
+    if importlib.util.find_spec("pytest_cov") is not None:
+        run.append("--no-cov")
     if subprocess.run(run, check=False).returncode != 0:
         print(f"FAIL: the tests for {path} failed", file=sys.stderr)
         return False

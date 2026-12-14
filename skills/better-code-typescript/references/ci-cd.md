@@ -175,7 +175,7 @@ updates:
     schedule: { interval: weekly }
 ```
 
-Add a `docker` entry for the service's own Dockerfile and a `docker-compose` entry for a compose file if the project has them. Pin their base images by digest too (`node:24-slim@sha256:…`), so Dependabot updates the digest with the tag.
+Add a `docker` entry for the service's own Dockerfile and a `docker-compose` entry for a compose file if the project has them. Pin their base images by digest too (`node:26-slim@sha256:…`), so Dependabot updates the digest with the tag.
 
 ## Optional jobs
 

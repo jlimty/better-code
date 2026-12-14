@@ -286,6 +286,34 @@ for fixture in booking ci-service; do
   expect "make_test_failed_suite_still_measures_$fixture" 2 'app/booking.py 95.0% (min 95%) ok'
 done
 
+# The project's addopts apply: the tests fail without an option it sets.
+project addopts_kept
+module booking.py 20
+cat > "$d/tests/conftest.py" <<'EOF'
+def pytest_addoption(parser):
+    parser.addoption("--needed", default="")
+
+
+def pytest_collection_modifyitems(config, items):
+    assert config.getoption("--needed") == "yes", "addopts was dropped"
+EOF
+test_calling test_booking.py booking
+sed -i.bak 's/^pythonpath = .*/&\naddopts = "--needed=yes"/' "$d/pyproject.toml"
+entry app/booking.py 95 tests/test_booking.py
+gate
+expect addopts_kept 0 'app/booking.py 95.0% (min 95%) ok'
+
+# A pytest-cov floor in addopts, which one module's tests cannot meet for the
+# whole suite, does not fail the gate.
+project addopts_cov_floor
+module booking.py 20
+module other.py 20
+test_calling test_booking.py booking
+sed -i.bak 's/^pythonpath = .*/&\naddopts = "--cov=app --cov-fail-under=100"/' "$d/pyproject.toml"
+entry app/booking.py 95 tests/test_booking.py
+gate
+expect addopts_cov_floor 0 'app/booking.py 95.0% (min 95%) ok'
+
 # The fixtures carry a copy of the gate; it must match the template.
 ok=1
 for f in booking ci-service; do
