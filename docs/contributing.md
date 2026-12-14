@@ -41,14 +41,19 @@ An evaluation gives an agent a task, then checks the repository and, for some ca
 
 ### Before merging
 
-Run `make check` for every change. If you change how an agent should behave, choose from the four cases below. For shared instructions, test TypeScript and any other language where the wording differs.
+Run `make check` for every change. If you change how an agent should behave, use the table to choose which of the five cases to run. For shared instructions, test TypeScript and each other language where the wording differs.
 
 | Change | Cases to run |
 |---|---|
 | Adoption guidance, existing files or CI | TypeScript `adopt-ask` and `adopt-existing`, plus one run on a [clean copy of a real repository](#on-your-own-repository) |
 | Skill description or scope | One TypeScript adoption case and one routine Go task (`existing-repo`) |
+| The audit rule or the README's description of what an audit reports | TypeScript `audit-existing`, plus one [audit of a real repository](#audit-a-real-repository) |
 | New-project instructions | TypeScript `plain-prompt` with `EVAL_PROBE=1` |
 | Template or script | None if its test suite proves the change |
+
+**Run `audit-existing` first whenever you edit skill text.** It takes about 90 seconds. If it fails, fix the problem before you run the longer cases.
+
+The case checks for changes to the repository. It checks only one fact in the report. A pass does not tell you whether the report is complete. Run the other cases the table calls for even if this case passes.
 
 Run each required case once. It should pass. A single run usually catches frequent failures but can easily miss a failure that occurs one time in five. Report counts such as "1 of 1". One run cannot establish a fix or regression.
 
@@ -144,3 +149,13 @@ The probe works in copies. It checks that the command passes, then fails and nam
 6. Run the handoff probe with the gate command from the agent's report.
 
 Please report problems you find here. They carry more weight than fixture failures.
+
+#### Audit a real repository
+
+An audit takes two to three minutes on a real repository. Use it to quickly test changes to the audit rule or the scope table.
+
+1. Start with a clean copy at a fixed commit. Exclude secrets and installed dependencies. Keep every tracked file. The agent reports any tracked file you leave out as deleted.
+2. List every file in the copy, including files Git ignores. Record each file's checksum.
+3. Install the skill in the copy. Start one agent session there. Ask plainly, for example "Audit the quality gates, CI and review controls. Don't change anything."
+4. Remove the copied skill. List the files and their checksums again. Compare the two lists. They should match. The agent must leave nothing behind, including ignored build output and caches.
+5. Read the report. Check that it says where the agent ran the existing checks. Make sure it marks each check the agent could not run as `not run`.
