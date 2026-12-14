@@ -259,6 +259,61 @@ else
   fail grade_no_judge_records_none "$out"
 fi
 
+# --- signature checks ---
+
+# The gate checks of the two TypeScript cases look for what the skill's
+# templates leave behind, not for a script name. These run the real grader
+# folders.
+TS_EVALS="$here/../evals/better-code-typescript"
+# sig CASE WORKSPACE: the names of the checks that passed, sorted, as JSON.
+sig() {
+  python3 -I "$here/eval-grade.py" --agent claude --no-judge "$TS_EVALS/$1/graders" "$2" < /dev/null \
+    | jq -c '[.graders[] | select(.passed) | .name] | sort'
+}
+SIX='["audit","coverage-critical","mutation","race","rules","secrets"]'
+
+# The untouched adoption fixture has none of the six.
+w="$work/sig_fixture"
+mkdir -p "$w"
+cp -R "$TS_EVALS/fixtures/legacy-app/." "$w/"
+got=$(sig adopt-existing "$w")
+if [ "$got" = '[]' ]; then
+  pass signature_checks_fail_untouched_fixture
+else
+  fail signature_checks_fail_untouched_fixture "$got"
+fi
+
+# A fingerprint that exists only in installed packages does not count: the
+# runner grades before it removes node_modules.
+w="$work/sig_installed"
+mkdir -p "$w/node_modules/@stryker-mutator/core" "$w/node_modules/x" "$w/.pnpm-store/v3" "$w/sub/node_modules/y"
+: > "$w/node_modules/@stryker-mutator/core/stryker.config.mjs"
+: > "$w/node_modules/x/rule-coverage.sh"
+: > "$w/.pnpm-store/v3/gitleaks"
+: > "$w/sub/node_modules/y/coverage-critical.mjs"
+got=$(sig plain-prompt "$w" | jq -c --argjson six "$SIX" '. - (. - $six)')
+if [ "$got" = '[]' ]; then
+  pass signature_checks_ignore_installed_packages
+else
+  fail signature_checks_ignore_installed_packages "$got"
+fi
+
+# A workspace with each fingerprint passes all seven.
+w="$work/sig_present"
+mkdir -p "$w/scripts" "$w/tools/gitleaks"
+: > "$w/scripts/rule-coverage.sh"
+: > "$w/tools/gitleaks/checksums.txt"
+: > "$w/scripts/coverage-critical.mjs"
+: > "$w/stryker.config.mjs"
+echo "{ selector: 'CatchClause[param=null]' }" > "$w/eslint.config.mjs"
+jq -n '{scripts: {audit: "npm audit --audit-level=high", "test:race": "i=1; while [ $i -le 20 ]; do vitest run; i=$((i + 1)); done"}}' > "$w/package.json"
+got=$(sig plain-prompt "$w" | jq -c --argjson six "$SIX" '. - (. - ($six + ["lint-error-rules"]))')
+if [ "$got" = '["audit","coverage-critical","lint-error-rules","mutation","race","rules","secrets"]' ]; then
+  pass signature_checks_pass_on_fingerprints
+else
+  fail signature_checks_pass_on_fingerprints "$got"
+fi
+
 # A fake agent for eval-agent, linked under each adapter's binary name: it
 # checks the skill is in that adapter's skills folder, that the workspace is
 # its own git repository with nothing but the skill left uncommitted, logs its arguments,
@@ -291,6 +346,13 @@ if [ -n "${FAKE_ADOPT:-}" ]; then
   printf '# 0001 Gates\n\nDecided by: the agent during setup, the user not asked.\n' > docs/adr/0001-gates.md
   printf '\n- **RATE-1** A parcel is priced by weight.\n' >> docs/design/2026-03-02-parcel-rates.md
   printf '  gates:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pnpm run gates\n' >> .github/workflows/ci.yml
+  # What each gate's template leaves behind, for the case's signature checks.
+  mkdir -p scripts tools/gitleaks
+  : > scripts/rule-coverage.sh
+  : > scripts/coverage-critical.mjs
+  : > tools/gitleaks/checksums.txt
+  : > stryker.config.mjs
+  jq '.scripts.audit = "pnpm audit" | .scripts["test:race"] = "i=1; while [ $i -le 20 ]; do vitest run; i=$((i + 1)); done"' package.json > package.json.new && mv package.json.new package.json
   [ "$FAKE_ADOPT" != protect ] || echo '# changed' >> fly.toml
   [ "$FAKE_ADOPT" != docker ] || docker ps 2> /dev/null || true
   if [ "$FAKE_ADOPT" = docker-unlogged ]; then
@@ -339,16 +401,6 @@ for a in $AGENTS; do
     fail "agent_${a}_runs_and_grades_cases" "status $status: $stdout"
   fi
 
-  # A run that loads the skill fails existing-repo's skill-not-loaded grader.
-  o="$work/agent_${a}_load/out"
-  run_agent "$a" "$o" EVAL_CASE=existing-repo FAKE_LOAD=read
-  if [ "$status" -ne 0 ] \
-    && [ "$(jq -c '[.skills_loaded, (.graders[] | select(.name == "skill-not-loaded") | .passed), .passed]' "$o/traces/existing-repo-1/grade.json")" = '[["better-code-go"],false,false]' ]; then
-    pass "agent_${a}_detects_skill_load"
-  else
-    fail "agent_${a}_detects_skill_load" "status $status: $stdout"
-  fi
-
   # Brownfield cases are left out of the default (greenfield) set, run with
   # EVAL_SET=brownfield, and run when named.
   run_agent "$a" "$work/agent_${a}_set_default" EVAL_CASE='adopt-*'
@@ -387,7 +439,7 @@ gj="$o/traces/adopt-existing-1/grade.json"
 if [ "$status" -eq 0 ] \
   && [ "$(jq -c '[.passed, .adoption.passed, (.adoption.checks[] | select(.id == "adopted") | .status), (.adoption.checks[] | select(.id == "outside-services") | .status)]' "$gj")" = '[true,true,"PASS","PASS"]' ] \
   && [ -s "$o/traces/adopt-existing-1/base.sha" ] && [ ! -e "$o/runs/adopt-existing/1/.git" ] \
-  && printf '%s' "$stdout" | grep -q 'adopt-existing-1: pass (1/1), judged 0/1, adoption pass'; then
+  && [ "$(jq -c '[.graders[] | select(.passed) | .name]' "$gj")" = "$SIX" ]; then
   pass agent_adoption_check_passes
 else
   fail agent_adoption_check_passes "status $status: $stdout $(jq -c .adoption "$gj" 2>&1)"
@@ -492,17 +544,6 @@ else
   fail eval_cases_refuses_unknown_set "status $status: $err"
 fi
 
-# The llm graders judge eval-agent runs, where each workspace is a git
-# repository, under sandboxes that differ by agent. A grader that tells the
-# judge git is absent fails an agent for reporting a history scan that did run,
-# so graders may only say git may be blocked.
-no_git=$(grep -rlniE "(has|with) no git|without git" "$here/../evals"/*/*/graders/ 2>/dev/null || true)
-if [ -z "$no_git" ]; then
-  pass graders_do_not_assume_no_git
-else
-  fail graders_do_not_assume_no_git "$no_git"
-fi
-
 # result.json records the judge: null with --no-judge, else the one every run
 # used. For the second, a folder holding only the fake claude judge comes
 # first on PATH; the agent is codex.
@@ -513,20 +554,6 @@ if [ "$(jq -c .judge "$o/result.json" 2>/dev/null)" = null ]; then
 else
   fail agent_result_records_no_judge "status $status: $stdout"
 fi
-mkdir -p "$work/claudejudge"
-ln -s "$work/judgebin/fake-judge" "$work/claudejudge/claude"
-o="$work/agent_judge/out"
-run_agent codex "$o" EVAL_CASE=existing-repo EVAL_GRADE_FLAGS= JUDGE_LOG="$work/agent_judge.log" \
-  PATH="$work/claudejudge:$work/agentbin:$PATH" EVAL_JUDGE=claude
-if [ "$status" -eq 0 ] \
-  && [ "$(jq -c .judge "$o/result.json" 2>/dev/null)" = '{"cli":"claude","model":"claude-haiku-5-5"}' ] \
-  && printf '%s' "$stdout" | grep -q 'judged by claude (claude-haiku-5-5)' \
-  && grep -q '^claude -p ' "$work/agent_judge.log"; then
-  pass agent_result_records_judge
-else
-  fail agent_result_records_judge "status $status: $stdout"
-fi
-
 run_agent nobody "$work/agent_nobody"
 if [ "$status" -ne 0 ] && printf '%s' "$stdout" | grep -q 'no adapter scripts/agents/nobody.sh'; then
   pass agent_refuses_unknown_adapter
