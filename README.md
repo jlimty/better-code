@@ -12,7 +12,17 @@ Commit or stash your work and start a branch. Setup edits the working tree and c
 
 > Use better-code-go to add quality gates, CI and review instructions to this repository.
 
-You can also ask for just one gate. For an audit without edits, ask the agent to list missing or weaker checks with file and line references.
+You can also ask for just one gate.
+
+### Start with an audit
+
+You can ask for an audit before you make any changes. This step is optional.
+
+> Use better-code-go to audit this repository's quality gates, CI and review instructions. Don't change anything.
+
+The agent makes no edits. For each control, it tells you whether the control is present, missing or weaker than described. The report includes file and line references.
+
+An audit takes much less time than setting up better-code. Read the report. Then ask the agent to make all the changes or just the ones you want.
 
 The skills offer advice. Your project's conventions take precedence. The agent runs your checks first and reports existing failures. It keeps your toolchain, package manager, versions, commands, CI system, job names and instruction files. If your versions can't run a gate, the agent reports it as `not available`.
 

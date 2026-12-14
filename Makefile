@@ -10,7 +10,7 @@
 #                   scripts/eval-agent.sh and its adapter scripts/agents/<name>.sh
 #                   (claude, codex, copilot, dsh, agy, muse); manual, uses your login.
 #                   EVAL_SKILL picks the skill (TypeScript by default, which has
-#                   three cases; Go has one, existing-repo); EVAL_CASE names one
+#                   four cases; Go has one, existing-repo); EVAL_CASE names one
 #                   case, and without it every case of the skill runs; EVAL_RUNS
 #                   repeats each; EVAL_PROBE=1 also runs the handoff probe on a
 #                   new project, which runs code the agent wrote. The adapter's

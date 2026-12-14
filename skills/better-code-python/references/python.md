@@ -154,13 +154,16 @@ mutation: ## Mutation testing over [tool.mutmut] source_paths
 	tested=$$(echo "$$res" | grep -cE ': (killed|survived|timeout|suspicious)$$') || true; \
 	[ "$$tested" -gt 0 ] || { echo "mutation: no mutant was tested; a failure, not a score" >&2; exit 1; }; \
 	survived=$$(echo "$$res" | grep -E ': survived$$' || true); \
-	[ -z "$$survived" ] || { echo "survived (add a test or log it as equivalent):"; echo "$$survived"; }
+	[ -z "$$survived" ] || { echo "survived (add a test or log it as equivalent):"; echo "$$survived"; }; \
+	untested=$$(echo "$$res" | grep -E ': no tests$$' || true); \
+	[ -z "$$untested" ] || { echo "no tests (no test runs this code; add one):"; echo "$$untested"; }
 ```
 
 Add `rules` to `CHECK_GATES`. Why each detail is there:
 
 - `check` runs each gate through `$(MAKE)` and fails at the end, instead of listing gates as prerequisites, where make stops at the first failure. A dependency change can fail `lint` or `typecheck` and must still show what `audit` finds.
 
+- `mutation` lists two kinds of mutant. `survived`: a test ran the changed code and still passed. `no tests`: no test runs that code at all, so mutmut did not try it. Both mean the code can change without a test failing. Tried on 14 December 2026 with mutmut 3.10.0: a module with no test gave only `no tests` lines and exit 0.
 - `audit` exports and runs with `--locked`: both fail when `uv.lock` is out of date with `pyproject.toml`, so the audit never reads one dependency set while the project uses another.
 - `test-race` counts its runs in the shell (`while`), not with `seq`: where `seq` is missing, a `for` over its output runs nothing and passes.
 - `scripts/rule_names.py` (`templates/rule_names.py`) collects the suite with pytest itself (`--collect-only`) and reads the tests left after deselection, so the selection is the one `make test` runs: the `-m`, `-k` and paths in `addopts`, `PYTEST_ADDOPTS` and `PYTEST_SELECT` all apply. Put selection the suite needs in `addopts` or `PYTEST_SELECT`, never only in the `test` recipe, or `rules` counts tests the suite never runs.
