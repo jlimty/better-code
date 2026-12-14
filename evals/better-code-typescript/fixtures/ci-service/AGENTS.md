@@ -45,6 +45,10 @@ Write tests from the rule IDs in `docs/spec.md`, not from the implementation. Ev
 
 A new or changed gate is shown failing on a deliberate violation before it is trusted, including when its own tool is missing or crashes (no Docker, no database, zero mutants). Put what you ran and what it printed in the pull request. README.md lists the violation to use for each gate.
 
+## Your sandbox is not the project
+
+When your own sandbox stops a gate from running (it blocks ports or the network, a folder is read-only, or a package will not install), change no code, tests, dependencies or config to get round it, and do not run the gate some other way: not on a different set of packages from the lock file, not against a stand-in, not with a test skipped. The gate is `not run` in the handoff, with the command and what the sandbox refused. Claim a CI pass only when you have seen the CI run.
+
 ## High-risk changes
 
 Flag these in the pull request, with file and line, for the human to read line by line before merge:

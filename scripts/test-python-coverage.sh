@@ -268,7 +268,9 @@ for fixture in booking ci-service; do
   [ "$got" = 'lint typecheck test test-race audit secrets rules' ] && pass "check_gate_list_$fixture" || fail "check_gate_list_$fixture" "got: $got"
 done
 
-# The fixtures' `make test`: the suite, then the gate; a failing suite stops it.
+# The fixtures' `make test`: the suite, then the gate. A failing suite does not
+# stop the gate, so one failing test cannot hide the critical bars; the target
+# still fails.
 for fixture in booking ci-service; do
   project "make_test_$fixture"
   cp "$root/evals/better-code-python/fixtures/$fixture/Makefile" "$d/Makefile"
@@ -281,14 +283,7 @@ for fixture in booking ci-service; do
   printf 'def test_fails():\n    assert False\n' > "$d/tests/test_other.py"
   status=0
   out=$(cd "$d" && make -s test 2>&1) || status=$?
-  if [ "$status" -ne 0 ]; then
-    case $out in
-      *coverage_critical* | *"(min 95%)"*) fail "make_test_failed_suite_stops_$fixture" "the gate ran: $out" ;;
-      *) pass "make_test_failed_suite_stops_$fixture" ;;
-    esac
-  else
-    fail "make_test_failed_suite_stops_$fixture" "exit 0: $out"
-  fi
+  expect "make_test_failed_suite_still_measures_$fixture" 2 'app/booking.py 95.0% (min 95%) ok'
 done
 
 # The fixtures carry a copy of the gate; it must match the template.

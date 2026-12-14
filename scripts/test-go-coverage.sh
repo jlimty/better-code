@@ -93,15 +93,18 @@ for fixture in booking ci-service; do
   make_test 'internal/a/b:95 internal/a-b:95'
   expect "both_covered_$fixture" 0 'internal/a/b (own tests): 3 of 3 statements = 100.0%' 'internal/a-b (own tests): 1 of 1 statements = 100.0%'
 
-  # A failing test stops the recipe, and the profiles of the last good run are
-  # gone, so they cannot pass the gate afterwards.
+  # A failing test does not stop the recipe: the critical runs and the gate
+  # still report, so one failure cannot hide the critical bars, and the target
+  # still fails.
   printf 'package ab\n\nimport "testing"\n\nfunc TestG(t *testing.T) {\n\tt.Fatal("broken")\n}\n' > "$d/internal/a-b/ab_test.go"
   make_test 'internal/a/b:95 internal/a-b:95'
-  expect "failed_test_stops_$fixture" nonzero 'broken'
-  expect_absent "failed_test_stops_$fixture" 'statements ='
-  status=0
-  out=$(cd "$d" && COVERAGE_MIN=0 CRITICAL='internal/a/b:95 internal/a-b:95' sh scripts/coverage-gate.sh 2>&1) || status=$?
-  expect "stale_profiles_removed_$fixture" 1 'coverage-critical-1.out not found'
+  expect "failed_test_still_measures_$fixture" nonzero 'broken' 'internal/a/b (own tests): 3 of 3 statements = 100.0%'
+
+  # A package that does not build, or is gone, still gets a profile from go
+  # test, an empty one, so the gate never reads the last good run's numbers.
+  printf 'package ab\n\nfunc TestG( {\n' > "$d/internal/a-b/ab_test.go"
+  make_test 'internal/a/b:95 internal/a-b:95'
+  expect "broken_build_has_no_numbers_$fixture" nonzero 'FAIL: internal/a-b (own tests) has no statements in its coverage profile'
 done
 
 # The fixture `check` runs every gate after one fails (a nolintlint finding

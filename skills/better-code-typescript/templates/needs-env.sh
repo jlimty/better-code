@@ -5,7 +5,7 @@
 # command in package.json:
 #
 #   "test:race": "sh scripts/needs-env.sh test:race DATABASE_URL -- vitest run test/concurrency.test.ts"
-#   "test": "sh scripts/needs-env.sh test DATABASE_URL .env -- sh -c 'vitest run --coverage && node scripts/coverage-critical.mjs'"
+#   "test": "sh scripts/needs-env.sh test DATABASE_URL .env -- sh -c 'vitest run --coverage; s=$?; node scripts/coverage-critical.mjs || s=1; exit $s'"
 #
 #   sh scripts/needs-env.sh GATE VARIABLE [ENV-FILE...] -- COMMAND [ARGUMENT...]
 #

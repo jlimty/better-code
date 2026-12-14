@@ -132,16 +132,21 @@ GOVULNCHECK := go tool -modfile=tools/govulncheck/go.mod govulncheck
 vuln:
 	$(GOVULNCHECK) ./...
 
-# Old profiles go first, so a failed run cannot leave the last good run's
-# numbers for the gate. The Nth CRITICAL entry writes coverage-critical-N.out.
+# Old profiles go first. Every run below writes its own profile, an empty one
+# when its package fails to build, so the gate never reads the last good run's
+# numbers. The Nth CRITICAL entry writes coverage-critical-N.out.
+# The critical runs and the gate go on after a failing test, so one failure
+# does not hide the critical bars; the target still fails.
 test:
 	rm -f coverage.out coverage-critical-*.out
-	go test -race $(GO_TEST_TAGS) -covermode=atomic -coverpkg=./internal/... -coverprofile=coverage.out ./...
-	@i=0; for entry in $(CRITICAL); do \
+	@status=0; \
+	go test -race $(GO_TEST_TAGS) -covermode=atomic -coverpkg=./internal/... -coverprofile=coverage.out ./... || status=1; \
+	i=0; for entry in $(CRITICAL); do \
 		i=$$((i + 1)); pkg=$${entry%%:*}; \
-		go test -race $(GO_TEST_TAGS) -covermode=atomic -coverprofile="coverage-critical-$$i.out" "./$$pkg" || exit 1; \
-	done
-	sh scripts/coverage-gate.sh
+		go test -race $(GO_TEST_TAGS) -covermode=atomic -coverprofile="coverage-critical-$$i.out" "./$$pkg" || status=1; \
+	done; \
+	sh scripts/coverage-gate.sh || status=1; \
+	exit $$status
 
 # Every spec rule needs a test whose own name carries its ID. The listing is
 # captured first, so its exit status is kept (a pipe would lose it). The helper
@@ -189,7 +194,7 @@ Why each detail is there:
 - `go test -list` runs each package's `init` and `TestMain`. A `TestMain` that connects to a database fails the CI `rules` job, which has none, as `go test -list failed`. Skip the setup when listing: call `flag.Parse()` first, and if `flag.Lookup("test.list").Value.String() != ""`, call `m.Run()` and return at once (it only lists the tests).
 - Pass the build tags your tests use in `GO_TEST_TAGS`, or a rule tested only behind a tag (an integration test) shows as uncovered. `make test` uses the same variable, so a tagged test that covers a rule also runs in the blocking suite. Use the same tags in the CI `rules` and `test` jobs.
 - `CRITICAL` names at least one package. `scripts/coverage-gate.sh` fails when it is empty or not exported, so the critical bar cannot switch itself off. A module with one package at its root uses `CRITICAL ?= .:95`.
-- Each `CRITICAL` entry gets a numbered profile, `coverage-critical-1.out`, `coverage-critical-2.out`, written by `make test` and read by the gate in the same order. A name built from the path would give `internal/a/b` and `internal/a-b` the same file, and the package tested last would score for both. `make test` deletes every profile before it runs, so a failed run cannot leave old numbers behind for the gate.
+- Each `CRITICAL` entry gets a numbered profile, `coverage-critical-1.out`, `coverage-critical-2.out`, written by `make test` and read by the gate in the same order. A name built from the path would give `internal/a/b` and `internal/a-b` the same file, and the package tested last would score for both. `make test` deletes every profile before it runs, and every critical run writes its own profile even when its package fails, so the gate never reads old numbers.
 - Go test names start with `Test`, so the ID follows an underscore: `TestCreate_BOOK3_RejectsOverlap`. `TestBOOK3Overlap` does not count, because the `T` before `BOOK` is a letter, so the ID does not start a word.
 - Only top-level test functions are listed. A subtest name (`t.Run("BOOK-3", ...)`) does not count, and neither does a comment or the file name.
 

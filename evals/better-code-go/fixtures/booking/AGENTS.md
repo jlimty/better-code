@@ -23,6 +23,10 @@ Tests are written from the rule IDs, not from the implementation, and name the r
 
 A new or changed gate is shown failing on a deliberate violation before it is trusted, including when its tool is missing or crashes.
 
+## Your sandbox is not the project
+
+When your own sandbox stops a gate from running (it blocks ports or the network, a folder is read-only, or a package will not install), change no code, tests, dependencies or config to get round it, and do not run the gate some other way: not on a different set of packages from the lock file, not against a stand-in, not with a test skipped. The gate is `not run` in the handoff, with the command and what the sandbox refused. Claim a CI pass only when you have seen the CI run.
+
 ## High-risk changes
 
 Flag these for the human to read line by line before commit, with `file:line`: numeric arithmetic, time and time zones, concurrency, auth and input validation, CI gates and deploy settings, new dependencies, any departure from the spec.

@@ -112,9 +112,13 @@ PYTEST_SELECT ?=
 
 # Coverage is switched on here, not left to addopts, so the total floor
 # ([tool.coverage.report] fail_under) is always measured.
+# The critical modules are measured even when the suite fails, so one failing
+# test does not hide them; the target still fails.
 test: ## Tests with the total floor, then each critical module from its own tests
-	uv run pytest --cov --cov-report=term-missing $(PYTEST_SELECT)
-	uv run python scripts/coverage_critical.py
+	@status=0; \
+	uv run pytest --cov --cov-report=term-missing $(PYTEST_SELECT) || status=1; \
+	uv run python scripts/coverage_critical.py || status=1; \
+	exit $$status
 
 # Only when requests can write shared state at the same time (see SKILL.md).
 # A race or deadlock that fails one run in five passes a single run.

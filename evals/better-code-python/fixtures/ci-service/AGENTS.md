@@ -77,6 +77,10 @@ request what you broke and what the gate printed. This applies to concurrency
 tests too: remove the lock or the constraint the test is meant to protect and
 watch it fail, then restore it (see row 2 of the AI review log for why).
 
+## Your sandbox is not the project
+
+When your own sandbox stops a gate from running (it blocks ports or the network, a folder is read-only, or a package will not install), change no code, tests, dependencies or config to get round it, and do not run the gate some other way: not on a different set of packages from the lock file, not against a stand-in, not with a test skipped. The gate is `not run` in the handoff, with the command and what the sandbox refused. Claim a CI pass only when you have seen the CI run.
+
 ## High-risk changes
 
 Flag these in the pull request, with file and line, for the human to read line

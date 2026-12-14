@@ -105,7 +105,7 @@ After the `Gates:` list, add an `Adoption:` list:
   ```
 
 - **New code is held to the default bar.** A floor measured on a large codebase barely moves when a new untested file arrives, so the gate also checks each file against a per-file baseline. It reads `coverage.out`, so `-coverpkg` must take in every package with code (`./...` where code sits outside `internal/`), and it needs no git history. Set it up in this order:
-  1. With the `-coverpkg` above and the measured floors, run `make test` so its tests pass and it writes a fresh `coverage.out` for the whole module. Where a measured critical floor is at or under the total floor, the gate at the end of `make test` fails here; that is expected until step 3, and the tests passing with `coverage.out` written is all step 2 needs.
+  1. With the `-coverpkg` above and the measured floors, run `make test` so its tests pass and it writes a fresh `coverage.out` for the whole module. Where a measured critical floor is at or under the total floor, the gate at the end of `make test` fails here; that is expected until step 3, and the tests passing with `coverage.out` written is all step 2 needs. A run with a failing test also writes `coverage.out`; never write the baseline from one.
   2. Write the baseline from that profile: `COVERAGE_BASELINE=scripts/coverage-baseline.txt sh scripts/coverage-gate.sh --write-baseline`. With no baseline yet it records every file as it stands, legacy files below 80% included; an empty or malformed profile writes nothing.
   3. Only then add `COVERAGE_BASELINE ?= scripts/coverage-baseline.txt` to the Makefile (export it with the others), run `make check`, and commit the baseline with it. From then on a missing baseline fails the gate.
 

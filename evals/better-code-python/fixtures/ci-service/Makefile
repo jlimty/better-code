@@ -23,8 +23,10 @@ typecheck: ## mypy --strict over src, tests, scripts, migrations
 PYTEST_SELECT ?=
 
 test: ## Tests with the total floor, then each critical module from its own tests (needs PostgreSQL)
-	uv run pytest $(PYTEST_SELECT)
-	uv run python scripts/coverage_critical.py
+	@status=0; \
+	uv run pytest $(PYTEST_SELECT) || status=1; \
+	uv run python scripts/coverage_critical.py || status=1; \
+	exit $$status
 
 test-race: ## The concurrency tests 20 times; one failure is a bug, not noise (needs PostgreSQL)
 	@for i in $$(seq 20); do \
