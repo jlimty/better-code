@@ -21,15 +21,13 @@ The regression cases cover building a to-do API (`plain-prompt`), adding CI (`ci
 | Muse Code | `muse-wonder-1.0`, medium | Passes in TypeScript. Falls short in Go and Python¹ |
 | | `muse-spark-1.3`, medium | Falls short (Go only)¹ |
 
-¹ Marked runs covered regression cases only (steps 3 and 4 plus CI setup). Steps 1 and 2 remain untested for those combinations. Muse Code ran [all four steps](contributing.md#how-a-skill-is-tested) with `muse-wonder-1.0` in TypeScript.
-
-Claude Haiku judged the `llm` graders. Runs used the `haiku` alias before December 2026 and `claude-haiku-5-5` since then. Compare results only when the judge matches.
+¹ Marked runs covered regression cases only (steps 3 and 4 plus CI setup). Steps 1 and 2 remain untested for those combinations. Muse Code ran all four steps with `muse-wonder-1.0` in TypeScript.
 
 ## Go brownfield results
 
 The Go cases test whether agents limit a bug fix to the task and preserve existing controls during adoption.
 
-Each row shows one run per case with `make eval-agent EVAL_SET=brownfield`. Claude Code also ran through `make eval`, a runner since removed, with that set. Fractions count graders passed, including judged ones, which decided a run at the time. CI checks the generated projects separately.
+Each row shows one run per case. Fractions count the checks passed, including ones a model judged, which decided a run at the time. The last column is a CI run of the generated project's gates, a step since removed.
 
 | Agent | Model and effort | Bug fix (`existing-repo`) | Adoption (`adopt-existing`) | CI gates |
 |---|---|:-:|:-:|:-:|

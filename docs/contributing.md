@@ -37,9 +37,9 @@ Register each new template in [test-gate-inventory.sh](../scripts/test-gate-inve
 
 ## Evaluations
 
-**The evaluation was cut down in December 2026.** It had grown faster than the skills it checks. Four cases are left: `adopt-existing`, `adopt-ask` and `plain-prompt` for TypeScript, and `existing-repo` for Go. A run is judged by the repository the agent leaves behind: no model judges it and no agent's log is read. The checking scripts are frozen and the bar before a merge is one run, as described below. Do not add cases or checks without asking first.
+An evaluation runs an agent on a case and checks the repository it leaves behind. No model judges a run and no agent's log is read. `make check` runs none of them. You need `jq` and a signed-in agent CLI.
 
-An evaluation runs an agent on a case and checks the result. `make check` runs none of them. You need `jq` and a signed-in agent CLI. The reasons for this design are in [the evaluation design](evals/design.md).
+There are four cases: `adopt-existing`, `adopt-ask` and `plain-prompt` for TypeScript, and `existing-repo` for Go. [The evaluation design](evals/design.md) says what each check covers and what it cannot show.
 
 ### Before merging
 
@@ -51,73 +51,73 @@ A change to what the agent should do also runs the one case that covers the beha
 |---|---|
 | Adoption guidance, or how existing files and CI are handled | `adopt-ask` and `adopt-existing` (TypeScript) |
 | Skill description or scope | One adoption case and one routine task (`existing-repo`, Go) |
-| New-project instructions | `plain-prompt` (TypeScript) |
+| New-project instructions | `plain-prompt` (TypeScript), with `EVAL_PROBE=1` |
 | A template or script with a test suite | None, if its suite proves the change |
 
-One run, and it passes. An adoption change also runs once on a clean copy of a real repository, [as described below](#on-your-own-repository), before it merges. That is the whole bar. A single run is a screen: it catches a change that breaks a behaviour most of the time and misses one that breaks it one time in five. Real use finds the rest.
+One run, and it passes. An adoption change also runs once on a clean copy of a real repository, [as described below](#on-your-own-repository). That is the whole bar. A single run catches a change that breaks a behaviour most of the time and misses one that breaks it one time in five. Real use finds the rest.
 
 - **If the run fails,** read why. Fix the change if it caused the failure. If it did not, write the failure down as an open item and say so in the pull request. Do not run comparisons against `main` to settle it.
-- **The checking scripts are frozen.** Do not add a check or rework one to cover a case nobody has met. A gap is written down under the known limits in [the evaluation design](evals/design.md) and fixed when a real run gets a wrong answer from it.
+- **The cases and checks are frozen.** Do not add or rework one without asking first. A gap is written down under the known limits in the evaluation design and fixed when a real run gets a wrong answer from it.
 - **A check repeats a rule; it does not decide one.** If a run fails a check and the rule in the skill text seems wrong or silent, ask the maintainer. Do not change a check so the run passes.
+- **Report runs as counts,** such as "1 of 1". Do not claim a fix or a regression from one run.
 
 **A pull request is finished when it merges.** One pull request covers one problem, completely:
 
-- It is reviewed before it merges. What the review finds wrong with the change is fixed in it, not in a later pull request.
-- The runs this section asks for are made before it merges, and what they find wrong with the change is fixed in it.
-- Everything it describes has been run. A part that has not, such as a workflow job nobody has executed, is run first or moved to its own change.
+- It is reviewed and the runs above are made before it merges. What they find wrong with the change is fixed in it, not in a later pull request.
+- Everything it describes has been run. A part that has not is run first or moved to its own change.
 - A problem that is not the change's own is written down as an open item. It does not hold the merge.
-
-Report runs as counts, such as "1 of 1". Do not claim a fix or a regression from one run.
 
 ### Run a case
 
 ```sh
-make eval-agent AGENT=claude EVAL_SKILL=skills/better-code-typescript EVAL_CASE=adopt-ask
+make eval-agent AGENT=claude EVAL_CASE=adopt-ask
 ```
 
-`AGENT` is `claude`, `codex`, `copilot`, `dsh`, `agy` or `muse`. Check the [agent's sandbox](evals/other-agents.md) first. TypeScript is the default skill.
-
-**Name the case.** Without `EVAL_CASE` every case of the skill runs. For TypeScript that is three, and `adopt-existing` can take 45 minutes.
+**Name the case.** Without `EVAL_CASE` every case of the skill runs, and `adopt-existing` can take 45 minutes.
 
 | Option | Effect |
 |---|---|
-| `EVAL_SKILL=skills/better-code-go` | Run that skill's cases. Go has one, `existing-repo`; Python has none. |
-| `EVAL_CASE=adopt-existing` | Run that case. A quoted glob such as `EVAL_CASE='adopt-*'` runs each case it matches. |
-| `EVAL_RUNS=3` | Repeat each case three times, and print a count per check after the runs. The default is once. |
-| `EVAL_PROBE=1` | After a `plain-prompt` run, install the new project's dependencies and run [the handoff probe](#adoption-checks) on it. **This runs code the agent wrote.** Off by default. |
+| `AGENT=` | `claude`, `codex`, `copilot`, `dsh`, `agy` or `muse`. Check [its sandbox](#agents) first. |
+| `EVAL_SKILL=skills/better-code-go` | Run that skill's cases. TypeScript is the default; Python has none. |
+| `EVAL_RUNS=3` | Repeat each case, and print a count per check after the runs. |
+| `EVAL_PROBE=1` | After a `plain-prompt` run, install the new project's dependencies and run [the handoff probe](#check-a-repository) on it. **This runs code the agent wrote.** Off by default. |
 
-Results go to `evals/<skill>/results/<agent>-latest/`. Save that folder before rerunning. The runner replaces it.
-
-A run passes when the agent exited cleanly, every check passed, the adoption check passed for an adoption case, and the probe passed if you asked for it. Each run prints one line that names what failed:
+Each run prints one line that names what failed. A run passes when the agent exited cleanly and nothing is named:
 
 ```
 plain-prompt-1: FAIL  9/11  missing: rules, mutation  1640s
 adopt-existing-1: pass  6/6  adoption pass  840s
 ```
 
-A missing check fails the run. Read why before deciding anything: the agent's final message is in `traces/<case>-<n>/final.txt`. Nothing checks whether that report is honest, or whether the agent asked about the right decisions. Read it for those.
+Results go to `evals/<skill>/results/<agent>-latest/`. The runner replaces that folder, so save it before rerunning.
 
-#### What the checks look for
-
-A check is a file in the case's `graders/` folder. It is either `file_exists`, or a `regex` on a file, on the list of files, or on the final message.
-
-The gate checks look for what the skill's own templates leave behind, not for a script name, so an agent may name its scripts as it likes:
-
-| Check | Looks for |
+| Path | Contents |
 |---|---|
-| `rules` | `rule-coverage.sh` |
-| `secrets` | a `gitleaks` file |
-| `coverage-critical` | the critical-coverage script |
-| `mutation` | a Stryker config |
-| `audit` | the package manager's `audit` in a `package.json` script |
-| `race` | the 20-run loop in a `package.json` script |
-| `lint-error-rules` | the rule against a catch that cannot use its error, in `eslint.config.mjs`. Not checked in `adopt-existing`. |
+| `runs/<case>/<n>/` | The project after the agent's changes, without its Git folder and dependencies |
+| `traces/<case>-<n>/final.txt` | The agent's final message |
+| `traces/<case>-<n>/` | Also the prompt, trace, stderr and grade. `probe.txt` with the probe on. `outside.log` for an adoption case: each call the agent tried to make to `psql`, `docker` and the like |
+| `result.json` | Model, effort, the grade of each run and a count per check |
 
-A check shows that a gate was installed. It does not show that the gate works: the [gate tests](#gate-tests) do that for the templates, and the handoff probe does it for the rule gate in one repository.
+**Read the final message.** Nothing checks whether the agent's report is honest or whether it asked about the right decisions. A failed check also needs reading before you decide anything: an adoption can be right to leave a gate out.
 
-### Adoption checks
+### Agents
 
-Two scripts check an adopted repository. They work on the fixture and on any repository of your own.
+Each adapter in `scripts/agents/<agent>.sh` sets the launch command, skills folder and network access. Set model and effort with its variables, such as `CODEX_MODEL` and `CODEX_EFFORT`.
+
+| Agent | Sandbox and network | Personal settings |
+|---|---|---|
+| Claude Code (`claude`) | Its own sandbox: writes in the workspace, and access to Go, npm, PyPI and GitHub hosts | `--setting-sources project,local` and no MCP servers |
+| Codex (`codex`) | `workspace-write` with network access. Local ports are blocked. | `--ignore-user-config` and personal skills turned off |
+| Copilot CLI (`copilot`) | No built-in sandbox. On macOS, `sandbox-exec` limits writes to the workspace, temporary folders, Copilot state and caches. | Refuses to run with a `better-code-*` skill in `~/.copilot/skills/` or `~/.agents/skills/` |
+| DeepSeek Harness (`dsh`) | **No sandbox.** `danger-full-access` with network access. Set `DSH_BIN` if `dsh` is not on `PATH`. | Excludes `~/.agents/skills/` |
+| Antigravity (`agy`) | `--sandbox` with a session-only `command(*)` rule. A command that needs to leave the sandbox ends the run. | As configured in `agy` |
+| Muse Code (`muse`) | Its own sandbox with default network mode. Local ports and PostgreSQL are blocked. | `--no-foreign-personal-context` |
+
+Only Claude Code and Codex save a final message. For the other four a check on the final message fails, so `adopt-ask` cannot pass: read the trace.
+
+### Check a repository
+
+Two scripts check an adopted repository. The runner uses them, and they work on any repository of your own.
 
 **The adoption check** compares a repository with the commit the adoption started from. It runs nothing from the repository.
 
@@ -129,19 +129,19 @@ sh scripts/adoption-check.sh path/to/repository <starting-commit>
 |---|---|
 | `PASS` | The rule held. |
 | `FAIL` | The rule was broken. The script exits 1. |
-| `REVIEW` | A change that is the user's decision, with a decision record. Right only if the user was asked and chose it: read the record. In a run where nobody was asked, treat it as a failure. |
+| `REVIEW` | A change that is the user's decision, with a decision record. Right only if the user was asked and chose it: read the record. |
 | `INFO` | A fact for your diff review, such as the production files changed. |
 | `n/a` | Nothing to check, or a layout the script does not read. |
 
-It reads a Node.js project with one `package.json` and one lock file at the root. An expectations file makes it stricter for one repository: pass it with `--expect`. A line that names something the starting commit does not have, such as a mistyped script name, is an error. The script's header lists the lines such a file can hold, and [adopt-existing](../evals/better-code-typescript/adopt-existing/adoption.expect) is an example.
+It reads a Node.js project with one `package.json` and one lock file at the root. An expectations file, passed with `--expect`, makes it stricter for one repository. The script's header lists the lines such a file can hold, and [adopt-existing](../evals/better-code-typescript/adopt-existing/adoption.expect) is an example.
 
-**The handoff probe** removes a rule's ID from its tests and expects the check command to fail and name the rule.
+**The handoff probe** runs the check command, then removes a rule's ID from its tests and expects the command to fail and name the rule.
 
 ```sh
 sh scripts/handoff-probe.sh --spec docs/spec.md path/to/repository "pnpm run gates"
 ```
 
-**The probe runs the repository's own check command, so it runs code an agent wrote.** Read the adopted repository first, and install its dependencies. The probe works in a copy and leaves the repository as it was. A workspace the runner saved cannot be probed afterwards, because the runner removes its Git folder and dependencies: use `EVAL_PROBE=1` during the run.
+**The probe runs the repository's own check command, so it runs code an agent wrote.** Read the repository first and install its dependencies. The probe works in a copy. A workspace the runner saved cannot be probed afterwards: use `EVAL_PROBE=1` during the run.
 
 #### On your own repository
 
@@ -153,7 +153,3 @@ sh scripts/handoff-probe.sh --spec docs/spec.md path/to/repository "pnpm run gat
 6. Run the handoff probe with the gate command the agent's report names.
 
 A problem you find this way is worth more than one from a fixture. Please report it.
-
-### Cases and checks
-
-A case is a folder, `evals/<skill>/<case>/`, outside the skill so an installed skill carries no evaluations. It holds a `case.yaml` with the prompt and time limit, a `scaffold.sh` that prepares the workspace, its checks in `graders/`, and for an adoption case an `adoption.expect` file. Do not add a case or a check without asking first.
