@@ -11,6 +11,11 @@
 # second config shows as uncovered. Listing runs no test, so a config whose
 # tests need a database can be listed without one.
 #
+# The spec is docs/spec.md. Where the rules live in several documents, change
+# the specs= line below to name each current one, separated by spaces (no
+# spaces inside a path), and nothing else. A pattern such as docs/design/*.md
+# is not expanded: name each file.
+#
 # The listing comes from `vitest list --json=<file>`, so its exit status is kept:
 # a pipe would lose it, and a test file that does not compile would look like
 # "no test names". Vitest writes the JSON to the file, not to stdout, where a
@@ -67,4 +72,7 @@ for (const t of tests) {
   exit 1
 }
 
-sh scripts/rule-coverage.sh docs/spec.md < "$tmp/names.txt"
+specs="docs/spec.md"
+set -f # no globbing: each word is one file name
+# shellcheck disable=SC2086 # one word per spec file
+sh scripts/rule-coverage.sh $specs < "$tmp/names.txt"

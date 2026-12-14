@@ -143,6 +143,32 @@ rules second_not_an_array 0 "$plain" vitest.config.ts vitest.race.config.ts
 expect rules_second_not_an_array 1 'not a JSON array' 'output is not the expected JSON'
 unset VITEST_STATUS2 VITEST_JSON2 RULES_SPEC
 
+# Rules in several design notes: the adopter changes only the specs= line, and
+# both notes' rules count. The template must keep exactly one such line.
+rules design_notes 0 '[{"name":"bookings > BOOK-1: rejects an overlap"}]'
+expect rules_design_notes_default 0 'rule-coverage: 1 rules, 1 covered'
+if [ "$(grep -c '^specs="docs/spec.md"$' "$d/scripts/rules.sh")" -ne 1 ]; then
+  fail rules_specs_line "rules.sh has no single specs=\"docs/spec.md\" line to change"
+else
+  pass rules_specs_line
+fi
+mkdir -p "$d/docs/design"
+printf -- '- **RATE-1** bands\n' > "$d/docs/design/rates.md"
+printf -- '- **HOLD-1** one hold\n' > "$d/docs/design/holds.md"
+sed 's|^specs="docs/spec.md"$|specs="docs/design/rates.md docs/design/holds.md"|' "$d/scripts/rules.sh" > "$d/scripts/rules.tmp"
+mv "$d/scripts/rules.tmp" "$d/scripts/rules.sh"
+status=0
+out=$(cd "$d" && VITEST_STATUS=0 VITEST_JSON='[{"name":"rates > RATE-1: bands"}]' sh scripts/rules.sh 2>&1) || status=$?
+expect rules_design_notes_second_uncovered 1 'rule-coverage: 2 rules, 1 covered' 'HOLD-1 has no test named after it'
+status=0
+out=$(cd "$d" && VITEST_STATUS=0 VITEST_JSON='[{"name":"rates > RATE-1: bands"},{"name":"holds > HOLD-1: one hold"}]' sh scripts/rules.sh 2>&1) || status=$?
+expect rules_design_notes_covered 0 'rule-coverage: 2 rules, 2 covered'
+sed 's|^specs=.*$|specs="docs/design/*.md"|' "$d/scripts/rules.sh" > "$d/scripts/rules.tmp"
+mv "$d/scripts/rules.tmp" "$d/scripts/rules.sh"
+status=0
+out=$(cd "$d" && VITEST_STATUS=0 VITEST_JSON='[{"name":"rates > RATE-1: bands"},{"name":"holds > HOLD-1: one hold"}]' sh scripts/rules.sh 2>&1) || status=$?
+expect rules_design_notes_no_glob 1 'rule-coverage: no such file: docs/design/*.md'
+
 # --- audit-signatures.sh ---
 
 # An npm double on PATH: each call records its arguments in $NPM_LOG (with

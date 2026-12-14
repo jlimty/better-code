@@ -6,6 +6,26 @@ For example, suppose rule `BOOK-3` forbids overlapping bookings. The `rules` gat
 
 You choose how to plan, write and review code. better-code works alongside workflow skills such as Superpowers. The checks, CI, `AGENTS.md` and decision records stay in the repository and keep working when better-code isn't loaded.
 
+## Quick start
+
+1. [Install the skill](#install) for your language and agent.
+2. In your project, commit or stash your work.
+3. Create a branch.
+4. Ask the agent to audit the project first.
+
+   *"Use better-code-typescript to audit this repository's quality gates, CI and review instructions. Don't change anything."*
+
+5. Read the audit report.
+6. Ask the agent to make the changes.
+
+   *"Use better-code-typescript to add quality gates, CI and review instructions to this repository."*
+
+7. [Review the result](#review-the-result).
+8. Tell the agent what you chose for each decision it lists.
+9. Run your check command.
+
+If something goes wrong, [report it](#report-a-problem).
+
 ## Adopting better-code
 
 Commit or stash your work and start a branch. Setup edits the working tree and can commit changes in steps. After [installing the skill](#install), open your agent in the project folder. Here's a request for a Go repository.
@@ -129,4 +149,15 @@ Read the agent's report before merging.
 
 Confirm the spec rules, review the flagged changes and rotate any secrets found in Git history. Run your check command and review CI. A repository admin must require the listed jobs on the default branch before they can block merges.
 
-See [Contributing](docs/contributing.md) to change a skill or run the evaluations.
+## Report a problem
+
+[Open an issue](https://github.com/jlimty/better-code/issues/new?template=problem.md).
+
+- Name the skill, agent and model you used.
+- Include the request you typed.
+- Describe what the agent changed or reported incorrectly. For example, a gate might pass when it should fail. Or the agent might change code when no gate required it.
+- Include the agent's final message if you can share it.
+
+Don't paste secrets or private code. Describe your repository instead. List the language, package manager, test runner and CI system.
+
+See [Contributing](docs/contributing.md) to learn how to change a skill or run the evaluations.
