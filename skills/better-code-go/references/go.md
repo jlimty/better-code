@@ -158,11 +158,14 @@ secrets:
 	$(GITLEAKS) git --redact -v
 	$(GITLEAKS) dir --redact -v --config scripts/gitleaks-worktree.toml
 
-# Report only, not part of check. gremlins takes one directory at a time (not
-# ./...), and prints "No results to report" with exit 0 when it finds nothing
-# to mutate, so each run must show a "Test efficacy" line. It times each
-# mutant at its first coverage run times the coefficient; a fast suite runs
-# quicker than one compile, so the default makes every mutant "time out".
+# Report only, not part of check. gremlins exits 0 when it finds nothing to
+# mutate (0.8.0 prints "No mutants in scope: nothing was tested."), so each
+# run must show a "Test efficacy" line. The loop runs one directory at a time
+# so that the line is checked for each; gremlins 0.7.0 and later also accept
+# ./... . It times each mutant at its first coverage run times the
+# coefficient. On gremlins 0.6.0 the default made every mutant of a fast
+# suite "time out"; 50 is harmless on later versions. gremlins 0.7.0 and
+# later need Go 1.27 to build: on an older Go, list mutation as not available.
 GREMLINS := go tool -modfile=tools/gremlins/go.mod gremlins
 MUTATION_DIRS ?= internal/<critical package with logic>
 mutation:

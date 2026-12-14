@@ -70,7 +70,9 @@ mutation: ## Mutation testing over [tool.mutmut] source_paths (needs PostgreSQL)
 	tested=$$(echo "$$res" | grep -cE ': (killed|survived|timeout|suspicious)$$') || true; \
 	[ "$$tested" -gt 0 ] || { echo "mutation: no mutant was tested; a failure, not a score" >&2; exit 1; }; \
 	survived=$$(echo "$$res" | grep -E ': survived$$' || true); \
-	[ -z "$$survived" ] || { echo "survived (add a test or log it as equivalent):"; echo "$$survived"; }
+	[ -z "$$survived" ] || { echo "survived (add a test or log it as equivalent):"; echo "$$survived"; }; \
+	untested=$$(echo "$$res" | grep -E ': no tests$$' || true); \
+	[ -z "$$untested" ] || { echo "no tests (no test runs this code; add one):"; echo "$$untested"; }
 
 db-up: ## Start the local PostgreSQL from compose.yaml and wait until it is healthy
 	docker compose up -d --wait db

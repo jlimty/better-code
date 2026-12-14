@@ -11,7 +11,7 @@
 # manager. There, use that manager's own signature check where it has one, and
 # list this half of the gate as `not available` where it has none. Read from
 # the official pages on 13 December 2026: pnpm documents `pnpm audit
-# signatures` (registry signatures), and neither `yarn npm audit` nor
+# signatures` (registry signatures, added in pnpm 11.1), and neither `yarn npm audit` nor
 # `bun audit` documents one. A pnpm without the command (11.0.0 and earlier,
 # tried the same day) runs a plain `pnpm audit` and exits 0, so go by its
 # output: it must end with a count of verified signatures.

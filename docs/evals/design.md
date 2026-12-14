@@ -120,7 +120,7 @@ We reran the audit once on each repository and once on the fixture. Claude left 
 
 ## Open: lint on TypeScript 7
 
-The fixture uses TypeScript 7, which typescript-eslint refuses. The TypeScript adoption reference says to add ESLint without type-aware rules and to omit gates that cannot run. Three runs under these instructions took three different approaches. Keep `lint-error-rules` out of `adopt-existing` until the maintainer clarifies the instructions.
+The fixture uses TypeScript 7, which typescript-eslint refuses. Until 14 December 2026 the TypeScript adoption reference said to add ESLint without type-aware rules. Three runs under those instructions took three different approaches. That instruction could not be followed: the typescript-eslint parser stops on TypeScript 7 with any rule set. The reference now says to list the `lint` gate as `not available`. Keep `lint-error-rules` out of `adopt-existing`. The maintainer has not yet decided whether to offer another linter on TypeScript 7.
 
 ## The published marks
 

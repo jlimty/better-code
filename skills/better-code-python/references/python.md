@@ -52,7 +52,7 @@ Merge into the project's ruff config (it usually already selects `E`, `F`, `B`, 
 ```toml
 [tool.ruff.lint]
 extend-select = [
-    "BLE",  # `except Exception:` / bare except that does not re-raise
+    "BLE",  # `except Exception:` that does not re-raise (a bare `except:` is E722)
     "PGH",  # blanket `# type: ignore` and `# noqa`
     "TID",  # banned APIs, below
     "B",    # B904: `raise ... from` inside except
@@ -67,7 +67,7 @@ extend-select = [
 "scripts/**" = ["T201", "S603"]  # gate scripts print results and run fixed commands
 ```
 
-Show `BLE001` and `TID251` failing once (`except Exception: return None`, `with contextlib.suppress(OSError):`); neither is on by default.
+Show `BLE001` and `TID251` failing once (`except Exception: return None`, `with contextlib.suppress(OSError):`); Keep `BLE` in `extend-select`: Ruff 0.17.7 has `BLE001` on by default (tried on 14 December 2026), but an older Ruff does not, and a project that sets `select` turns the defaults off. `TID251` flags nothing until its banned list is set.
 
 ## Tool pinning
 
@@ -154,13 +154,16 @@ mutation: ## Mutation testing over [tool.mutmut] source_paths
 	tested=$$(echo "$$res" | grep -cE ': (killed|survived|timeout|suspicious)$$') || true; \
 	[ "$$tested" -gt 0 ] || { echo "mutation: no mutant was tested; a failure, not a score" >&2; exit 1; }; \
 	survived=$$(echo "$$res" | grep -E ': survived$$' || true); \
-	[ -z "$$survived" ] || { echo "survived (add a test or log it as equivalent):"; echo "$$survived"; }
+	[ -z "$$survived" ] || { echo "survived (add a test or log it as equivalent):"; echo "$$survived"; }; \
+	untested=$$(echo "$$res" | grep -E ': no tests$$' || true); \
+	[ -z "$$untested" ] || { echo "no tests (no test runs this code; add one):"; echo "$$untested"; }
 ```
 
 Add `rules` to `CHECK_GATES`. Why each detail is there:
 
 - `check` runs each gate through `$(MAKE)` and fails at the end, instead of listing gates as prerequisites, where make stops at the first failure. A dependency change can fail `lint` or `typecheck` and must still show what `audit` finds.
 
+- `mutation` lists two kinds of mutant. `survived`: a test ran the changed code and still passed. `no tests`: no test runs that code at all, so mutmut did not try it. Both mean the code can change without a test failing. Tried on 14 December 2026 with mutmut 3.10.0: a module with no test gave only `no tests` lines and exit 0.
 - `audit` exports and runs with `--locked`: both fail when `uv.lock` is out of date with `pyproject.toml`, so the audit never reads one dependency set while the project uses another.
 - `test-race` counts its runs in the shell (`while`), not with `seq`: where `seq` is missing, a `for` over its output runs nothing and passes.
 - `scripts/rule_names.py` (`templates/rule_names.py`) collects the suite with pytest itself (`--collect-only`) and reads the tests left after deselection, so the selection is the one `make test` runs: the `-m`, `-k` and paths in `addopts`, `PYTEST_ADDOPTS` and `PYTEST_SELECT` all apply. Put selection the suite needs in `addopts` or `PYTEST_SELECT`, never only in the `test` recipe, or `rules` counts tests the suite never runs.

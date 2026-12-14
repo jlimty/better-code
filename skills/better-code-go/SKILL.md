@@ -83,7 +83,7 @@ Details, commands and tool pinning: [references/go.md](references/go.md).
 - CI installs Go from `go-version-file: go.mod`, so the `go` line in go.mod names the Go you build and format with (`go version`): keep the line `go mod init` wrote, and raise it when you upgrade. A lower line puts an older gofmt in CI, which can align code differently and fail the formatting gate there while it passes locally.
 - Tools are built from source through the Go module proxy and pinned in go.mod files (no GitHub release downloads, which fail during outages and skip checksum verification).
 - Dependabot covers the root module, every `tools/*` module, and `github-actions`.
-- Optional, by situation: SonarQube/SonarCloud when an organisation and token exist; Semgrep, report-only, for security patterns and custom rules from AGENTS.md (no account needed); Trivy with an SBOM, report-only, when licences or a supply-chain inventory matter (govulncheck stays the blocking vulnerability gate); browser tests, report-only until stable, when there is a UI.
+- Optional, by situation: SonarQube Server or SonarQube Cloud when an organisation and token exist; Semgrep, report-only, for security patterns and custom rules from AGENTS.md (no account needed); Trivy with an SBOM, report-only, when licences or a supply-chain inventory matter (govulncheck stays the blocking vulnerability gate); browser tests, report-only until stable, when there is a UI.
 
 Snippets for the report-only job, the secrets job and deploy gating: [references/ci-cd.md](references/ci-cd.md).
 
