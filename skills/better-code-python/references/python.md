@@ -137,6 +137,8 @@ secrets: ## gitleaks over git history and the working tree
 
 # Every spec rule needs a test whose own name carries its ID. The listing goes
 # to a temporary file, and its status is checked before the names are read.
+# Where the rules live in several documents, name each current one in place of
+# docs/spec.md: sh scripts/rule-coverage.sh docs/design/rates.md docs/design/holds.md
 rules: ## Every rule in docs/spec.md has a test named after it, and no test names a missing rule
 	@names=$$(mktemp "$${TMPDIR:-/tmp}/rules.XXXXXX") || exit 1; trap 'rm -f "$$names"' EXIT; \
 	uv run python scripts/rule_names.py "$$names" $(PYTEST_SELECT) || { echo "rules: pytest listing failed" >&2; exit 1; }; \

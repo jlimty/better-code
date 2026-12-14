@@ -120,7 +120,57 @@ expect missing_spec 1 '' 'rule-coverage: no such file:'
 status=0
 err=$(sh "$RC" < /dev/null 2>&1 >/dev/null) || status=$?
 out=
-expect no_args 1 '' 'rule-coverage: usage: rule-coverage.sh SPEC < test-names'
+expect no_args 1 '' 'rule-coverage: usage: rule-coverage.sh SPEC... < test-names'
+
+# run2 NAME SPEC1 SPEC2 NAMES: as run, with two spec files a.md and b.md.
+run2() {
+  d="$work/$1"
+  mkdir -p "$d"
+  printf '%b' "$2" > "$d/a.md"
+  printf '%b' "$3" > "$d/b.md"
+  printf '%b' "$4" > "$d/names"
+  status=0
+  sh "$RC" "$d/a.md" "$d/b.md" < "$d/names" > "$d/out" 2> "$d/err" || status=$?
+  out=$(cat "$d/out")
+  err=$(cat "$d/err")
+}
+
+run2 two_specs_covered '- **RATE-1** a\n' '- **HOLD-1** b\n' 'rate1\nhold1\n'
+expect two_specs_covered 0 'rule-coverage: 2 rules, 2 covered'
+
+run2 two_specs_second_uncovered '- **RATE-1** a\n' '- **HOLD-1** b\n' 'rate1\n'
+expect two_specs_second_uncovered 1 'rule-coverage: 2 rules, 1 covered' 'rule-coverage: HOLD-1 has no test named after it'
+
+run2 two_specs_orphan '- **RATE-1** a\n' '- **HOLD-1** b\n' 'rate1\nhold1\nhold2\n'
+expect two_specs_orphan 1 '' 'hold2 names HOLD-2, which' 'b.md'
+
+run2 two_specs_duplicate '- **RATE-1** a\n' '- **RATE-1** b\n' 'rate1\n'
+expect two_specs_duplicate 1 '' 'rule-coverage: RATE-1 is defined more than once in' 'a.md' 'b.md'
+
+# A fence left open in one file must not hide the next file's rules.
+run2 two_specs_unclosed_fence '- **RATE-1** a\n```\n' '- **HOLD-1** b\n' 'rate1\nhold1\n'
+expect two_specs_unclosed_fence 1 '' 'a.md: the code fence opened on line 2 is never closed'
+
+# A listed note with no rules fails, even while another file has rules.
+run2 two_specs_one_without_rules '# Holds\n\nOpen.\n' '- **HOLD-1** b\n' 'hold1\n'
+expect two_specs_one_without_rules 1 '' 'a.md defines no rules'
+expect_no_err two_specs_one_without_rules 'b.md defines no rules'
+
+d="$work/two_specs_repeated"
+mkdir -p "$d"
+printf '%s\n' '- **RATE-1** a' > "$d/a.md"
+status=0
+err=$(echo rate1 | sh "$RC" "$d/a.md" "$d/a.md" 2>&1 >/dev/null) || status=$?
+out=
+expect two_specs_repeated 1 '' 'a.md is named more than once'
+
+d="$work/two_specs_missing"
+mkdir -p "$d"
+printf '%s\n' '- **RATE-1** a' > "$d/a.md"
+status=0
+err=$(echo rate1 | sh "$RC" "$d/a.md" "$d/nope.md" 2>&1 >/dev/null) || status=$?
+out=
+expect two_specs_missing 1 '' 'rule-coverage: no such file:' 'nope.md'
 
 run crlf_spec_and_names '- **BOOK-1** a\r\n' 'test_book1_a\r\n'
 expect crlf_spec_and_names 0 'rule-coverage: 1 rules, 1 covered'
