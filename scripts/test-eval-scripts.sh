@@ -225,6 +225,7 @@ if [ -n "${FAKE_PROBE:-}" ]; then
   cp "$FAKE_RC" scripts/rule-coverage.sh
   check='sh scripts/rule-coverage.sh docs/spec.md < tests/names.txt'
   [ "$FAKE_PROBE" != broken ] || check='exit 1'
+  [ "$FAKE_PROBE" != hang ] || check='sleep 12'
   jq -n --arg c "$check" '{name: "probe-fixture", version: "1.0.0", private: true, scripts: {check: $c}}' > package.json
   [ "$FAKE_PROBE" = nolock ] || jq -n '{name: "probe-fixture", version: "1.0.0", lockfileVersion: 3, requires: true, packages: {"": {name: "probe-fixture", version: "1.0.0"}}}' > package-lock.json
 fi
@@ -456,6 +457,13 @@ if [ "$(jq -c '[.runs[].probe.detail]' "$work/probe_nolock/result.json")" = '["n
   pass agent_probe_npm_ci_fails
 else
   fail agent_probe_npm_ci_fails "status $status: $stdout"
+fi
+# A check command that hangs is cut off at the time limit, not waited on.
+probe_run "$work/probe_hang" EVAL_PROBE=1 FAKE_PROBE=hang EVAL_PROBE_TIMEOUT=2
+if [ "$(jq -c '.probe' "$pj" 2>&1)" = '{"passed":false,"detail":"the probe could not run"}' ]; then
+  pass agent_probe_hang_is_cut_off
+else
+  fail agent_probe_hang_is_cut_off "status $status: $stdout"
 fi
 probe_run "$work/probe_off" FAKE_PROBE=good
 if [ "$(jq -c .probe "$pj")" = null ] && [ ! -e "$work/probe_off/traces/plain-prompt-1/probe.txt" ] \

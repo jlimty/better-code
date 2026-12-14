@@ -30,7 +30,8 @@
 #   agent has finished. Its result is "adoption" in the grade.
 # - The probe. EVAL_PROBE=1 runs scripts/handoff-probe.sh on a plain-prompt
 #   workspace after `npm ci`. It runs the project's own check command, which
-#   is code the agent wrote, so it is off by default. Its result is "probe".
+#   is code the agent wrote, so it is off by default. Each step is cut off at
+#   the case's time limit (EVAL_PROBE_TIMEOUT overrides). Its result is "probe".
 # - Output. One line a run, naming the checks that failed; with EVAL_RUNS above
 #   1, a count per check after the runs. OUT_DIR/result.json holds every run's
 #   grade and those counts.
@@ -161,7 +162,9 @@ if [ "$1" = --one ]; then
   # its dependencies installed. It runs the project's own check command, which
   # is code the agent wrote, so it is off unless asked for. Only plain-prompt:
   # an adopted project picks its own gate command. A step that cannot finish
-  # is a failed probe, and the other runs go on.
+  # is a failed probe, and the other runs go on. Each step gets the case's
+  # time limit (EVAL_PROBE_TIMEOUT seconds overrides it), so a check command
+  # that hangs is cut off.
   echo null > "$td/probe.json"
   probe_note=
   if [ "${EVAL_PROBE:-}" = 1 ]; then
@@ -169,8 +172,9 @@ if [ "$1" = --one ]; then
       probe_note=skipped
     elif [ "$status" -eq 0 ]; then
       pstatus=0
-      if (cd "$ws" && npm ci) > "$td/probe.txt" 2>&1; then
-        sh "$here/handoff-probe.sh" "$ws" "npm run check" >> "$td/probe.txt" 2>&1 || pstatus=$?
+      ptmo=${EVAL_PROBE_TIMEOUT:-$tmo}
+      if (cd "$ws" && timeout "$ptmo" npm ci) > "$td/probe.txt" 2>&1; then
+        timeout "$ptmo" sh "$here/handoff-probe.sh" "$ws" "npm run check" >> "$td/probe.txt" 2>&1 || pstatus=$?
         case "$pstatus" in
           0 | 1) pdetail=$(grep '^handoff-probe: ' "$td/probe.txt" | tail -1) ;;
           *) pdetail="the probe could not run" ;;

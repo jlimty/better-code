@@ -234,7 +234,7 @@ The evaluation has one job: show that an agent uses the skill reliably, well eno
 - **Checks judged by a model.** They gave a different answer from run to run, so they could only advise, and they needed a judge set up for each agent. The maintainer reads the final message for what they covered.
 - **Checks on the inside of a template**, such as a lint plugin's setup or an exact version. A template's own test suite covers a change to it.
 
-**Gates are checked by signature.** Each check looks for what the skill's template leaves behind (`rule-coverage.sh`, a `gitleaks` file, a Stryker config), not for a script name. An adopting agent picks its own names, so name checks could not be written for adoption at all. Tried on the saved runs of 13 December, every Claude run showed the six adoption signatures and the untouched fixture showed none.
+**Gates are checked by signature.** Each check looks for what the skill's template leaves behind (`rule-coverage.sh`, a `gitleaks` file, a Stryker config), not for a script name. An adopting agent picks its own names, so name checks could not be written for adoption at all. Tried on 14 December on the runs saved between 5 and 13 December, all 15 adoption runs showed the six adoption signatures, all 3 Claude new-project runs showed the seven, and the untouched fixture showed none.
 
 Two alternatives were turned down:
 
@@ -249,6 +249,7 @@ Two alternatives were turned down:
 - Whether a gate is part of the check command is not read.
 - No reason is given for a missing gate. A gate an adoption rightly left out fails the run and has to be read.
 - Signatures follow the templates. A template that changes its tool or a file name needs its check changed with it.
+- The secrets check passes on any path that contains `gitleaks`, including a document named after it.
 - Three checks each name one file: `package.json` twice and `eslint.config.mjs`. A project that keeps its race loop in a script file, or names its lint config `eslint.config.js`, fails falsely.
 - The race test is conditional in the skill. Both cases write shared state, so it is expected in them.
 - Only TypeScript has cases that set up gates.
