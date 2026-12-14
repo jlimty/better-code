@@ -40,12 +40,14 @@ lint:
 # numbers for the gate. The Nth CRITICAL entry writes coverage-critical-N.out.
 test:
 	rm -f coverage.out coverage-critical-*.out
-	go test -race -covermode=atomic -coverpkg=./internal/... -coverprofile=coverage.out ./...
-	@i=0; for entry in $(CRITICAL); do \
+	@status=0; \
+	go test -race -covermode=atomic -coverpkg=./internal/... -coverprofile=coverage.out ./... || status=1; \
+	i=0; for entry in $(CRITICAL); do \
 		i=$$((i + 1)); pkg=$${entry%%:*}; \
-		go test -race -covermode=atomic -coverprofile="coverage-critical-$$i.out" "./$$pkg" || exit 1; \
-	done
-	sh scripts/coverage-gate.sh
+		go test -race -covermode=atomic -coverprofile="coverage-critical-$$i.out" "./$$pkg" || status=1; \
+	done; \
+	sh scripts/coverage-gate.sh || status=1; \
+	exit $$status
 
 vuln:
 	$(GOVULNCHECK) ./...

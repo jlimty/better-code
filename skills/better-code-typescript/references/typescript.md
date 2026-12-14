@@ -78,7 +78,7 @@ curl -fsSL -o tools/gitleaks/checksums.txt \
     "check": "sh scripts/check.sh format:check lint typecheck test test:race audit secrets rules",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --coverage && node scripts/coverage-critical.mjs",
+    "test": "vitest run --coverage; s=$?; node scripts/coverage-critical.mjs || s=1; exit $s",
     "test:race": "i=1; while [ $i -le 20 ]; do vitest run --coverage.enabled=false test/concurrency.test.ts || { echo \"test:race: failed on run $i\" >&2; exit 1; }; i=$((i + 1)); done",
     "audit": "npm audit --omit=dev --audit-level=moderate && npm audit --audit-level=high && sh scripts/audit-signatures.sh",
     "secrets": "sh scripts/secrets.sh",
@@ -87,6 +87,8 @@ curl -fsSL -o tools/gitleaks/checksums.txt \
   }
 }
 ```
+
+`test` runs the critical-module coverage even when the full run fails, and fails if either did: with `&&`, one failing test anywhere would mean the critical bars were never measured, and nothing would say so.
 
 `check` goes through `scripts/check.sh` (`templates/check.sh`), with the gates as its arguments. A chain of `&&` stops at the first failure, so one failing test hides what `audit`, `secrets` and `rules` would report. The script runs every gate, in order, with the package manager that started it (npm, pnpm, yarn or bun), and exits 1 when any failed. Its last lines name them:
 
@@ -102,7 +104,7 @@ A gate is listed as not run when it exited 0 after writing a line to the file na
 Where a gate's tests need a service of the project's own (a PostgreSQL database, a local Supabase), put `scripts/needs-env.sh` (`templates/needs-env.sh`) in front of its command. It takes the gate's name, the variable that configures the service, any env files the tests load themselves, then `--` and the command:
 
 ```json
-"test": "sh scripts/needs-env.sh test DATABASE_URL -- sh -c 'vitest run --coverage && node scripts/coverage-critical.mjs'",
+"test": "sh scripts/needs-env.sh test DATABASE_URL -- sh -c 'vitest run --coverage; s=$?; node scripts/coverage-critical.mjs || s=1; exit $s'",
 "test:race": "sh scripts/needs-env.sh test:race DATABASE_URL -- sh -c 'i=1; while [ $i -le 20 ]; do vitest run --coverage.enabled=false test/concurrency.test.ts || { echo \"test:race: failed on run $i\" >&2; exit 1; }; i=$((i + 1)); done'"
 ```
 
