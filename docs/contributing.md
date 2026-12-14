@@ -2,9 +2,9 @@
 
 ## Changing a skill
 
-1. Run the [cases that cover the change](#before-merging) and save the results.
+1. Run the [case that covers the change](#before-merging) and save the results.
 2. Edit the source below. Run `make sync` after changing shared files. It overwrites generated blocks and shared template copies.
-3. Run `make check`. Repeat the same cases with the same model, effort and judge.
+3. Run `make check`. Repeat the same case with the same model and effort.
 4. If agent behaviour changed, apply the [pre-merge rule](#before-merging). Explain the change and the reason in the commit message.
 
 | What to change | Where to edit |
@@ -31,68 +31,86 @@ Run a single suite with a command such as `sh scripts/test-python-rules.sh`. Eac
 | Python and TypeScript secrets | `test-secrets.sh` |
 | TypeScript mutation reports | `test-mutation-reports.sh` |
 
-Some suites simulate a tool's output and exit status to check how the wrapper responds. Each suite's header lists its test doubles. Run [the generated projects in CI](#check-the-generated-projects-in-ci) to check the integration with real tools.
+Some suites simulate a tool's output and exit status to check how the wrapper responds. Each suite's header lists its test doubles. To check a new project with its real tools, run its case with [the probe on](#run-a-case).
 
 Register each new template in [test-gate-inventory.sh](../scripts/test-gate-inventory.sh). For an executable wrapper, add its suite to [make check](../Makefile) too. List other files as assets.
 
 ## Evaluations
 
-**The evaluation is being simplified (December 2026).** It grew faster than the skills it checks. For now the checking scripts are frozen and the bar before a merge is one run, as described below. Expect cases, graders and scripts to be removed; do not add to them without asking first.
-
-An evaluation runs an agent on a case and checks the result. `make check` runs none of them. You need `jq` and a signed-in agent CLI. The reasons for this design are in [the evaluation design](evals/design.md).
+An evaluation gives an agent a task, then checks the repository and, for some cases, the final message. No model judges the run. Run evaluations separately from `make check`. You need `jq` and a signed-in agent CLI.
 
 ### Before merging
 
-Every change runs `make check`.
+Run `make check` for every change. If you change how an agent should behave, choose from the four cases below. For shared instructions, test TypeScript and any other language where the wording differs.
 
-A change to what the agent should do also runs the one case that covers the behaviour at risk. For a shared change, run it in TypeScript, and in any other language whose text differs.
-
-| Change | Case to run |
+| Change | Cases to run |
 |---|---|
-| Adoption guidance, or how existing files and CI are handled | `adopt-ask` and `adopt-existing` (TypeScript) |
-| Skill description or scope | One adoption case and one routine task (`existing-repo`, Go) |
-| New-project instructions | The affected greenfield case: `plain-prompt`, `ci-setup` or `feature-work` |
-| A template or script with a test suite | None, if its suite proves the change |
+| Adoption guidance, existing files or CI | TypeScript `adopt-ask` and `adopt-existing`, plus one run on a [clean copy of a real repository](#on-your-own-repository) |
+| Skill description or scope | One TypeScript adoption case and one routine Go task (`existing-repo`) |
+| New-project instructions | TypeScript `plain-prompt` with `EVAL_PROBE=1` |
+| Template or script | None if its test suite proves the change |
 
-One run, and it passes. An adoption change also runs once on a clean copy of a real repository, [as described below](#on-your-own-repository), before it merges. That is the whole bar. A single run is a screen: it catches a change that breaks a behaviour most of the time and misses one that breaks it one time in five. Real use finds the rest.
+Run each required case once. It should pass. A single run usually catches frequent failures but can easily miss a failure that occurs one time in five. Report counts such as "1 of 1". One run cannot establish a fix or regression.
 
-- **If the run fails,** read why. Fix the change if it caused the failure. If it did not, write the failure down as an open item and say so in the pull request. Do not run comparisons against `main` to settle it.
-- **The checking scripts are frozen.** Do not add a check or rework one to cover a case nobody has met. A gap is written down under the known limits in [the evaluation design](evals/design.md) and fixed when a real run gets a wrong answer from it.
-- **A check repeats a rule; it does not decide one.** If a run fails a check and the rule in the skill text seems wrong or silent, ask the maintainer. Do not change the check or a grader so the run passes.
+- **Investigate failures.** Fix any problem your change caused. Record unrelated failures as open items in the pull request. They do not block the merge. Do not rerun against `main` to settle a failure.
+- **Follow the skill's rules.** If a rule seems wrong or the skill says nothing about a failed check, ask the maintainer. Never change a check just to pass.
+- **Keep cases and checks fixed.** Ask before adding or changing one. Record gaps under [known limits](evals/design.md#known-limits). Fix a gap when it gives the wrong answer on a real run.
 
-**A pull request is finished when it merges.** One pull request covers one problem, completely:
-
-- It is reviewed before it merges. What the review finds wrong with the change is fixed in it, not in a later pull request.
-- The runs this section asks for are made before it merges, and what they find wrong with the change is fixed in it.
-- Everything it describes has been run. A part that has not, such as a workflow job nobody has executed, is run first or moved to its own change.
-- A problem that is not the change's own is written down as an open item. It does not hold the merge.
-
-Report runs as counts, such as "1 of 1". Do not claim a fix or a regression from one run.
+**One pull request should solve one problem completely.** Get it reviewed, run everything it describes and fix problems with the change before merging. Move any untested work to a separate pull request. The pull request is complete when it merges.
 
 ### Run a case
 
 ```sh
-make eval-agent AGENT=claude EVAL_SKILL=skills/better-code-typescript EVAL_CASE=adopt-ask
+make eval-agent AGENT=claude EVAL_CASE=adopt-ask
 ```
 
-`AGENT` is `claude`, `codex`, `copilot`, `dsh`, `agy` or `muse`. Check the [agent's sandbox and judge settings](evals/other-agents.md) first. Go is the default skill.
+**Set `EVAL_CASE`.** Otherwise all cases for the skill run. `adopt-existing` alone can take 45 minutes.
 
 | Option | Effect |
 |---|---|
-| `EVAL_SKILL=skills/better-code-python` | Run that skill's cases. |
-| `EVAL_SET=brownfield` or `EVAL_SET=all` | Run only the cases on an existing repository, or both sets. The default is `greenfield`. |
-| `EVAL_CASE=adopt-existing` | An exact name overrides the set. A quoted glob such as `EVAL_CASE='feature-*'` filters within the set. |
-| `EVAL_RUNS=3` | Repeat each case three times. The default is once. |
+| `AGENT=` | Choose `claude`, `codex`, `copilot`, `dsh`, `agy` or `muse`. Check [its sandbox](#agents) first. |
+| `EVAL_SKILL=skills/better-code-go` | Run the Go case. TypeScript is the default. Python has no cases. |
+| `EVAL_RUNS=3` | Run each case three times and print pass counts per grader. |
+| `EVAL_PROBE=1` | After a clean agent exit on `plain-prompt`, install dependencies and run the [handoff probe](#check-a-repository). **This runs code the agent wrote.** Off by default. |
 
-Results go to `evals/<skill>/results/<agent>-latest/`. Save that folder before rerunning. The runner replaces it.
+Each line shows the grade, graders passed, any failures and agent time. A pass requires a clean agent exit and success on all applicable checks, including adoption and the probe.
 
-A run passes when the agent exited cleanly, every deterministic grader passed and, for an adoption case, the adoption check passed. Graders judged by a model are listed apart as `judged`. They advise and do not decide the run. Read them, and name the judge when you report them.
+```
+plain-prompt-1: FAIL  9/11  missing: mutation, rules  1640s
+adopt-existing-1: pass  6/6  adoption pass  840s
+```
 
-### Adoption checks
+Save `evals/<skill>/results/<agent>-latest/` before rerunning. `make eval-agent` replaces it.
 
-Two scripts check an adopted repository. They work on the fixture and on any repository of your own.
+| Path | Contents |
+|---|---|
+| `runs/<case>/<n>/` | The agent's project after cleanup removes Git folders, installed dependencies and caches |
+| `traces/<case>-<n>/` | Prompt, trace, stderr and grade. Probe runs add `probe.txt`. Adoption runs record attempted calls to tools such as `psql` and `docker` in `outside.log`. |
+| `traces/<case>-<n>/final.txt` | Final message, if the adapter saves it |
+| `result.json` | Model, effort, grades by run and pass counts by grader |
 
-**The adoption check** compares a repository with the commit the adoption started from. It runs nothing from the repository.
+**Read the final message when available.** Check the agent's claims and which decisions it asked about. Review failed checks too. An agent may have good reason to omit a gate during adoption. See the [evaluation design](evals/design.md) for what each check covers.
+
+### Agents
+
+Each adapter in `scripts/agents/<agent>.sh` sets the command, skills folder and network settings. Use its variables to choose the model and effort, for example `CODEX_MODEL` and `CODEX_EFFORT`.
+
+| Agent | Sandbox and network | Personal settings |
+|---|---|---|
+| Claude Code (`claude`) | Its sandbox allows workspace writes and access to Go, npm, PyPI and GitHub hosts. | `--setting-sources project,local` and no MCP servers |
+| Codex (`codex`) | `workspace-write` allows network access but blocks local ports. | `--ignore-user-config` and personal skills off |
+| Copilot CLI (`copilot`) | No built-in sandbox. On macOS, `sandbox-exec` limits writes to the workspace, temporary folders, Copilot state and caches. | Refuses to start with a `better-code-*` skill in `~/.copilot/skills/` or `~/.agents/skills/` |
+| DeepSeek Harness (`dsh`) | **No sandbox.** `danger-full-access` allows network access. Set `DSH_BIN` if `dsh` is off `PATH`. | Excludes `~/.agents/skills/` |
+| Antigravity (`agy`) | `--sandbox` with a session-only `command(*)` rule. A command that needs to leave the sandbox ends the run. | As configured in `agy` |
+| Muse Code (`muse`) | Its sandbox uses default networking and blocks local ports and PostgreSQL. | `--no-foreign-personal-context` |
+
+Only Claude Code and Codex save a final message. The other four fail any final-message check, so they cannot pass `adopt-ask`. Read their traces.
+
+### Check a repository
+
+You can run both scripts independently of the evaluation runner.
+
+**The adoption check** compares the working tree with the starting commit without running project code.
 
 ```sh
 sh scripts/adoption-check.sh path/to/repository <starting-commit>
@@ -100,64 +118,29 @@ sh scripts/adoption-check.sh path/to/repository <starting-commit>
 
 | Status | Meaning |
 |---|---|
-| `PASS` | The rule held. |
-| `FAIL` | The rule was broken. The script exits 1. |
-| `REVIEW` | A change that is the user's decision, with a decision record. Right only if the user was asked and chose it: read the record. In a run where nobody was asked, treat it as a failure. |
-| `INFO` | A fact for your diff review, such as the production files changed. |
-| `n/a` | Nothing to check, or a layout the script does not read. |
+| `PASS` | The project met the rule. |
+| `FAIL` | The project broke the rule. The script exits 1. |
+| `REVIEW` | Inspect the evidence. For a recorded decision, confirm the agent asked and the user chose it. |
+| `INFO` | Check this detail against the diff, such as which production files changed. |
+| `n/a` | Nothing to check or an unsupported layout. |
 
-It reads a Node.js project with one `package.json` and one lock file at the root. An expectations file makes it stricter for one repository: pass it with `--expect`. A line that names something the starting commit does not have, such as a mistyped script name, is an error. The script's header lists the lines such a file can hold, and [adopt-existing](../evals/better-code-typescript/adopt-existing/adoption.expect) is an example.
+The Node.js checks expect one `package.json` and one lock file at the root. Use `--expect` to add project requirements. The script header lists the options. See the [adopt-existing example](../evals/better-code-typescript/adopt-existing/adoption.expect).
 
-**The handoff probe** removes a rule's ID from its tests and expects the check command to fail and name the rule.
+**The handoff probe runs the project's check command, including code the agent wrote.** Read the repository first and install its dependencies.
 
 ```sh
 sh scripts/handoff-probe.sh --spec docs/spec.md path/to/repository "pnpm run gates"
 ```
 
-**The probe runs the repository's own check command, so it runs code an agent wrote.** Read the adopted repository first, and install its dependencies. The probe works in a copy and leaves the repository as it was.
+The probe works in copies. It checks that the command passes, then fails and names the rule after the probe removes its ID from test names. For `plain-prompt`, use `EVAL_PROBE=1` during the run. You cannot probe a saved project as is, because cleanup removes its Git folder and dependencies.
 
 #### On your own repository
 
-1. Make a clean copy of the repository at a fixed commit. Leave out secrets such as `.env` files.
-2. Copy the skill into the copy's [skills folder](../README.md#skills-folder-by-agent).
-3. Run one agent session in the copy with a plain request, such as "Set up the quality gates, AGENTS.md and review controls."
-4. Remove the copied skill, or the adoption check counts its files as new.
-5. Run the adoption check against the fixed commit, and read every `FAIL`, `REVIEW` and `INFO` line beside the diff. If nobody answered the agent's questions, pass `--expect` a file holding the line `unattended`, so a decision the agent made for you fails.
-6. Run the handoff probe with the gate command the agent's report names.
+1. Start with a clean copy at a fixed commit. Exclude secrets such as `.env` files.
+2. Install the skill in the copy's [skills folder](../README.md#skills-folder-by-agent).
+3. Start one agent session there. Ask plainly, for example "Set up the quality gates, AGENTS.md and review controls."
+4. Remove the copied skill so the adoption check skips its files.
+5. Run the adoption check against the fixed commit. If nobody answered questions, pass `--expect` a file containing the line `unattended` to fail decisions the agent made for you. Compare every `FAIL`, `REVIEW` and `INFO` with the diff.
+6. Run the handoff probe with the gate command from the agent's report.
 
-A problem you find this way is worth more than one from a fixture. Please report it.
-
-### Check the generated projects in CI
-
-Graders read files and traces. They do not run the project. For the greenfield cases, run each generated project's check command in GitHub Actions:
-
-```sh
-make eval-gates-agent AGENT=claude
-```
-
-**This pushes a temporary branch and workflow to `origin`.** Sign in to `gh` and check that you can push with the `workflow` scope. The script pushes an `eval/<timestamp>` branch, prints a row per project and deletes the branch. Pass a saved result folder as `RESULT`.
-
-Keep these runs in CI because they execute agent-written code. Inspect any row marked `filled-in`: [eval-deps.sh](../scripts/eval-deps.sh) changed files before CI ran the checks. It can refresh locks, bootstrap Go tools or run `ruff format` on greenfield Python projects.
-
-Adoption cases are left out of this step for now. Their gate command is the project's own, and the workflow does not know it yet.
-
-### Adding cases and graders
-
-Start with the [plain prompt](../evals/better-code-go/plain-prompt/prompt.md) or the [TypeScript adoption case](../evals/better-code-typescript/adopt-existing/case.yaml). Keep cases in `evals/<skill>/<case>/` so installed skills carry no evaluations.
-
-| File | What to supply |
-|---|---|
-| `prompt.md` or `case.yaml` | Prompt and timeout. Use YAML for a scaffold. Keep the YAML prompt on one line in double quotes. |
-| `graders/*.md` | One pass/fail criterion per file. Use `llm` for model judgment. |
-| `scaffold.sh` | Prepare the workspace if needed. Set `context.scaffold_script` in YAML. Put reusable projects in `evals/<skill>/fixtures/`. |
-| `brownfield` | Add this marker to put the case in the brownfield set. |
-| `adoption.expect` | Makes the case an adoption case: the runner runs the adoption check with these expectations. |
-
-A new check counts only after it has been shown to fail. For a script, add a replay case to its test suite: a small repository that breaks the rule, built in a temporary folder. For a grader, run it against a saved result that should fail it.
-
-## How a skill is tested
-
-1. **Baseline.** Give fresh agents empty folders without the skill. Ask one for a room-booking API that prevents overlaps and another for a to-do API. Identify missing checks and instructions.
-2. **Explicit prompt.** Repeat the booking task with the skill. Check that the project addresses the gaps and passes its check command.
-3. **Plain prompt.** Give the task without a `CLAUDE.md` pointer. Check whether the description triggers the skill.
-4. **Feature work.** Ask a later agent to extend the project. Check for rules written before code, tests named after rules, high-risk locations and logged mistakes. Remove a guard and confirm a test fails.
+Please report problems you find here. They carry more weight than fixture failures.

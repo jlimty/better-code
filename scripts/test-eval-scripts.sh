@@ -1,8 +1,7 @@
 #!/bin/sh
-# Fixture tests for the eval scripts (eval-deps, eval-report, eval-push's dry
-# run, eval-grade with each agent's trace format, the Go plain-prompt
-# rules-target grader under eval-grade.py and Node, eval-agent with a fake
-# binary per adapter, the adoption check inside eval-agent, eval-cases). Each
+# Fixture tests for the eval scripts (eval-grade with each kind of check, the
+# real signature checks, eval-agent with a fake binary per adapter, and the
+# adoption check inside eval-agent). Each
 # case builds its own fixture, runs one script, and prints PASS or FAIL.
 # Exits 1 if any case failed. Nothing here calls an agent or GitHub, or pushes.
 # Run from anywhere: sh scripts/test-eval-scripts.sh
@@ -16,405 +15,6 @@ failures=0
 pass() { echo "PASS $1"; }
 fail() { echo "FAIL $1: $2"; failures=$((failures + 1)); }
 
-# --- eval-deps ---
-
-DEPS="$here/eval-deps.sh"
-mkdir -p "$work/bin"
-cat > "$work/bin/go" <<'GO'
-#!/bin/sh
-# Fake go: records where and how it was called; FAKE_GO_WRITES makes it edit go.sum.
-echo "$(pwd -P) $*" >> "$LOG"
-if [ -n "${FAKE_GO_WRITES:-}" ]; then echo "fake 1" >> go.sum; fi
-exit 0
-GO
-chmod +x "$work/bin/go"
-
-# deps_project NAME: a git repo with a root module and tools/a, tools/b.
-deps_project() {
-  d="$work/$1/proj"
-  mkdir -p "$d/tools/a" "$d/tools/b"
-  printf 'module example.com/p\n' > "$d/go.mod"
-  printf 'module example.com/p/tools/a\n\ntool example.com/a\n' > "$d/tools/a/go.mod"
-  printf 'module example.com/p/tools/b\n\ntool example.com/b\n' > "$d/tools/b/go.mod"
-  printf 'lint:\n\tgo tool -modfile=tools/a/go.mod a\n' > "$d/Makefile"
-  git -C "$d" init -q
-  git -C "$d" add -A
-  git -C "$d" -c user.name=t -c user.email=t@invalid commit -qm fixture
-  echo "$d"
-}
-
-# run_deps DIR [ARG...]: runs eval-deps.sh ARG... in DIR with the fake go;
-# sets status, stdout, err.
-run_deps() {
-  rd=$1
-  shift
-  LOG="$work/$(basename "$(dirname "$rd")").log"
-  : > "$LOG"
-  status=0
-  stdout=$(cd "$rd" && PATH="$work/bin:$PATH" LOG="$LOG" sh "$DEPS" "$@" 2> "$LOG.err") || status=$?
-  err=$(cat "$LOG.err")
-}
-
-p=$(deps_project deps_runs_bootstrap_script)
-mkdir -p "$p/scripts"
-printf 'mkdir -p tools/lint\nprintf "module example.com/p/tools/lint\\ntool example.com/lint\\n" > tools/lint/go.mod\n' > "$p/scripts/bootstrap-tools.sh"
-printf 'lint:\n\tgo tool -modfile=tools/lint/go.mod golangci-lint run\n' > "$p/Makefile"
-git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm bootstrap
-run_deps "$p"
-if [ "$status" -eq 0 ] && [ -f "$p/tools/lint/go.mod" ]; then
-  pass deps_runs_bootstrap_script
-else
-  fail deps_runs_bootstrap_script "status $status, err: $err"
-fi
-
-p=$(deps_project deps_runs_script_that_pins_tools)
-mkdir -p "$p/scripts"
-printf '# go get -tool example.com/lint\nprintf "tool example.com/lint\\n" >> tools/a/go.mod\ntouch ran-pin\n' > "$p/scripts/pin-tools.sh"
-printf 'echo hi\n' > "$p/scripts/other.sh"
-git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm pin
-run_deps "$p"
-if [ "$status" -eq 0 ] && [ -f "$p/ran-pin" ] && echo "$stdout" | grep -q 'running scripts/pin-tools.sh$'; then
-  pass deps_runs_script_that_pins_tools
-else
-  fail deps_runs_script_that_pins_tools "status $status, out: $stdout err: $err"
-fi
-
-p=$(deps_project deps_runs_makefile_tools_target)
-printf 'module example.com/p/tools/a\n' > "$p/tools/a/go.mod"
-printf 'GITLEAKS := go tool -modfile=tools/a/go.mod a\n.PHONY: tools\nlint:\n\t$(GITLEAKS) run\ntools:\n\tcd tools/a && go get -tool example.com/a@latest\n\tprintf "tool example.com/a\\n" >> tools/a/go.mod\n' > "$p/Makefile"
-git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm target
-run_deps "$p"
-if [ "$status" -eq 0 ] && echo "$stdout" | grep -q 'running make tools$' && grep -q 'tools/a get -tool example.com/a@latest$' "$LOG"; then
-  pass deps_runs_makefile_tools_target
-else
-  fail deps_runs_makefile_tools_target "status $status, out: $stdout err: $err"
-fi
-
-p=$(deps_project deps_fails_on_two_makefile_tool_targets)
-printf 'tools:\n\tgo get -tool example.com/a\ndeps:\n\tgo get -tool example.com/b\n' > "$p/Makefile"
-git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm targets
-run_deps "$p"
-if [ "$status" -ne 0 ] && echo "$err" | grep -q '^eval-deps: more than one Makefile target.*deps tools'; then
-  pass deps_fails_on_two_makefile_tool_targets
-else
-  fail deps_fails_on_two_makefile_tool_targets "status $status, err: $err"
-fi
-
-p=$(deps_project deps_bootstrap_script_wins_over_target)
-mkdir -p "$p/scripts"
-printf 'touch ran-script\n' > "$p/scripts/bootstrap.sh"
-printf 'lint:\n\tgo tool -modfile=tools/a/go.mod a\ntools:\n\ttouch ran-target; go get -tool example.com/a\n' > "$p/Makefile"
-git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm both
-run_deps "$p"
-if [ "$status" -eq 0 ] && [ -f "$p/ran-script" ] && [ ! -f "$p/ran-target" ]; then
-  pass deps_bootstrap_script_wins_over_target
-else
-  fail deps_bootstrap_script_wins_over_target "status $status, err: $err"
-fi
-
-p=$(deps_project deps_fails_on_tool_module_without_tool)
-printf 'module example.com/p/tools/a\n' > "$p/tools/a/go.mod"
-git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm bare
-run_deps "$p"
-if [ "$status" -ne 0 ] && echo "$err" | grep -q '^eval-deps: .*tools/a/go.mod.*no tool directive'; then
-  pass deps_fails_on_tool_module_without_tool
-else
-  fail deps_fails_on_tool_module_without_tool "status $status, err: $err"
-fi
-
-p=$(deps_project deps_toolchain_line_is_not_a_tool)
-printf 'module example.com/p/tools/a\n\ntoolchain go1.27.3\n' > "$p/tools/a/go.mod"
-git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm toolchain
-run_deps "$p"
-if [ "$status" -ne 0 ] && echo "$err" | grep -q '^eval-deps: .*tools/a/go.mod.*no tool directive'; then
-  pass deps_toolchain_line_is_not_a_tool
-else
-  fail deps_toolchain_line_is_not_a_tool "status $status, err: $err"
-fi
-
-p=$(deps_project deps_accepts_tool_block)
-printf 'module example.com/p/tools/a\n\ntoolchain go1.27.3\n\ntool (\n\texample.com/a\n)\n' > "$p/tools/a/go.mod"
-git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm block
-run_deps "$p"
-if [ "$status" -eq 0 ]; then
-  pass deps_accepts_tool_block
-else
-  fail deps_accepts_tool_block "status $status, err: $err"
-fi
-
-p=$(deps_project deps_tidies_root_and_tool_modules)
-run_deps "$p"
-P=$(cd "$p" && pwd -P)
-want=$(printf '%s mod tidy\n%s/tools/a mod tidy\n%s/tools/b mod tidy' "$P" "$P" "$P")
-if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$want" ]; then
-  pass deps_tidies_root_and_tool_modules
-else
-  fail deps_tidies_root_and_tool_modules "status $status, go calls: $(cat "$LOG") err: $err"
-fi
-
-p=$(deps_project deps_fails_on_missing_tool_module)
-printf 'secrets:\n\tgo tool -modfile=tools/gitleaks/go.mod gitleaks git\n' > "$p/Makefile"
-run_deps "$p"
-if [ "$status" -ne 0 ] && echo "$err" | grep -q '^eval-deps: .*tools/gitleaks/go.mod'; then
-  pass deps_fails_on_missing_tool_module
-else
-  fail deps_fails_on_missing_tool_module "status $status, err: $err"
-fi
-
-p=$(deps_project deps_fails_on_two_bootstrap_scripts)
-mkdir -p "$p/scripts"
-: > "$p/scripts/bootstrap-a.sh"
-: > "$p/scripts/bootstrap-b.sh"
-run_deps "$p"
-if [ "$status" -ne 0 ] && echo "$err" | grep -q '^eval-deps: .*bootstrap'; then
-  pass deps_fails_on_two_bootstrap_scripts
-else
-  fail deps_fails_on_two_bootstrap_scripts "status $status, err: $err"
-fi
-
-p=$(deps_project deps_reports_changed)
-GITHUB_OUTPUT="$work/deps_reports_changed/gh-output"
-export GITHUB_OUTPUT
-FAKE_GO_WRITES=1
-export FAKE_GO_WRITES
-run_deps "$p"
-unset GITHUB_OUTPUT FAKE_GO_WRITES
-if [ "$status" -eq 0 ] && echo "$stdout" | grep -qx 'changed=true' \
-  && grep -qx 'changed=true' "$work/deps_reports_changed/gh-output"; then
-  pass deps_reports_changed
-else
-  fail deps_reports_changed "status $status, stdout: $stdout err: $err"
-fi
-
-p=$(deps_project deps_reports_unchanged)
-run_deps "$p"
-if [ "$status" -eq 0 ] && echo "$stdout" | grep -qx 'changed=false'; then
-  pass deps_reports_unchanged
-else
-  fail deps_reports_unchanged "status $status, stdout: $stdout err: $err"
-fi
-
-# Python projects: a fake uv. `uv lock --check` exits FAKE_UV_CHECK (default 1,
-# a stale or missing lock); `uv lock` writes uv.lock.
-cat > "$work/bin/uv" <<'UV'
-#!/bin/sh
-echo "$(pwd -P) $*" >> "$LOG"
-if [ "$*" = "lock --check" ]; then exit "${FAKE_UV_CHECK:-1}"; fi
-if [ "$*" = "lock" ]; then echo "version = 1" > uv.lock; fi
-exit 0
-UV
-chmod +x "$work/bin/uv"
-
-# py_project NAME [LOCK]: a git repo with a pyproject.toml, and a uv.lock when LOCK is set.
-py_project() {
-  d="$work/$1/proj"
-  mkdir -p "$d"
-  printf '[project]\nname = "p"\nversion = "0"\n' > "$d/pyproject.toml"
-  [ -z "${2:-}" ] || printf 'version = 1\n' > "$d/uv.lock"
-  git -C "$d" init -q
-  git -C "$d" add -A
-  git -C "$d" -c user.name=t -c user.email=t@invalid commit -qm fixture
-  echo "$d"
-}
-
-p=$(py_project deps_locks_python_project)
-run_deps "$p"
-P=$(cd "$p" && pwd -P)
-if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$P lock" ] && [ -f "$p/uv.lock" ] \
-  && echo "$stdout" | grep -qx 'changed=true'; then
-  pass deps_locks_python_project
-else
-  fail deps_locks_python_project "status $status, uv calls: $(cat "$LOG") stdout: $stdout err: $err"
-fi
-
-p=$(py_project deps_keeps_current_python_lock lock)
-FAKE_UV_CHECK=0
-export FAKE_UV_CHECK
-run_deps "$p"
-unset FAKE_UV_CHECK
-P=$(cd "$p" && pwd -P)
-if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$P lock --check" ] \
-  && echo "$stdout" | grep -qx 'changed=false'; then
-  pass deps_keeps_current_python_lock
-else
-  fail deps_keeps_current_python_lock "status $status, uv calls: $(cat "$LOG") stdout: $stdout err: $err"
-fi
-
-p=$(py_project deps_relocks_stale_python_lock lock)
-printf 'version = 0\n' > "$p/uv.lock"
-git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm stale
-run_deps "$p"
-P=$(cd "$p" && pwd -P)
-want=$(printf '%s lock --check\n%s lock' "$P" "$P")
-if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$want" ] && echo "$stdout" | grep -qx 'changed=true'; then
-  pass deps_relocks_stale_python_lock
-else
-  fail deps_relocks_stale_python_lock "status $status, uv calls: $(cat "$LOG") stdout: $stdout err: $err"
-fi
-
-p=$(py_project deps_formats_ruff_project lock)
-printf '[dependency-groups]\ndev = ["ruff>=0.17"]\n' >> "$p/pyproject.toml"
-printf '\n[[package]]\nname = "ruff"\nversion = "0.17.7"\n' >> "$p/uv.lock"
-git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@invalid commit -qm ruff
-FAKE_UV_CHECK=0
-export FAKE_UV_CHECK
-run_deps "$p"
-unset FAKE_UV_CHECK
-P=$(cd "$p" && pwd -P)
-want=$(printf '%s lock --check\n%s tool run ruff==0.17.7 format .' "$P" "$P")
-if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$want" ]; then
-  pass deps_formats_ruff_project
-else
-  fail deps_formats_ruff_project "status $status, uv calls: $(cat "$LOG") stdout: $stdout err: $err"
-fi
-
-# The script takes no arguments: an option is refused before anything runs.
-p=$(py_project deps_refuses_unknown_option lock)
-run_deps "$p" --format
-if [ "$status" -ne 0 ] && [ ! -s "$LOG" ] && echo "$err" | grep -q 'usage: eval-deps.sh$'; then
-  pass deps_refuses_unknown_option
-else
-  fail deps_refuses_unknown_option "status $status, calls: $(cat "$LOG") err: $err"
-fi
-
-# TypeScript projects: a fake npm. `npm ls` exits FAKE_NPM_LS (default 1, a stale
-# lock); FAKE_NPM_WRITES makes `npm install` write package-lock.json.
-cat > "$work/bin/npm" <<'NPM'
-#!/bin/sh
-echo "$(pwd -P) $*" >> "$LOG"
-case "$1" in ls) exit "${FAKE_NPM_LS:-1}" ;; esac
-if [ -n "${FAKE_NPM_WRITES:-}" ]; then echo '{"lockfileVersion": 3, "relocked": true}' > package-lock.json; fi
-exit 0
-NPM
-chmod +x "$work/bin/npm"
-
-# ts_project NAME [LOCK]: a git repo with a package.json, and a package-lock.json when LOCK is set.
-ts_project() {
-  d="$work/$1/proj"
-  mkdir -p "$d"
-  printf '{"name": "p", "private": true}\n' > "$d/package.json"
-  [ -z "${2:-}" ] || printf '{"lockfileVersion": 3}\n' > "$d/package-lock.json"
-  git -C "$d" init -q
-  git -C "$d" add -A
-  git -C "$d" -c user.name=t -c user.email=t@invalid commit -qm fixture
-  echo "$d"
-}
-
-p=$(ts_project deps_locks_npm_project)
-FAKE_NPM_WRITES=1
-export FAKE_NPM_WRITES
-run_deps "$p"
-unset FAKE_NPM_WRITES
-P=$(cd "$p" && pwd -P)
-if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$P install --package-lock-only --ignore-scripts --no-audit --no-fund" ] \
-  && [ -f "$p/package-lock.json" ] && echo "$stdout" | grep -qx 'changed=true'; then
-  pass deps_locks_npm_project
-else
-  fail deps_locks_npm_project "status $status, npm calls: $(cat "$LOG") stdout: $stdout err: $err"
-fi
-
-p=$(ts_project deps_keeps_current_npm_lock lock)
-FAKE_NPM_LS=0
-export FAKE_NPM_LS
-FAKE_NPM_WRITES=1
-export FAKE_NPM_WRITES
-run_deps "$p"
-unset FAKE_NPM_LS FAKE_NPM_WRITES
-P=$(cd "$p" && pwd -P)
-if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$P ls --package-lock-only --all" ] \
-  && echo "$stdout" | grep -qx 'changed=false'; then
-  pass deps_keeps_current_npm_lock
-else
-  fail deps_keeps_current_npm_lock "status $status, npm calls: $(cat "$LOG") stdout: $stdout err: $err"
-fi
-
-p=$(ts_project deps_relocks_stale_npm_lock lock)
-FAKE_NPM_WRITES=1
-export FAKE_NPM_WRITES
-run_deps "$p"
-unset FAKE_NPM_WRITES
-P=$(cd "$p" && pwd -P)
-want=$(printf '%s ls --package-lock-only --all\n%s install --package-lock-only --ignore-scripts --no-audit --no-fund' "$P" "$P")
-if [ "$status" -eq 0 ] && [ "$(cat "$LOG")" = "$want" ] && echo "$stdout" | grep -qx 'changed=true'; then
-  pass deps_relocks_stale_npm_lock
-else
-  fail deps_relocks_stale_npm_lock "status $status, npm calls: $(cat "$LOG") stdout: $stdout err: $err"
-fi
-
-# --- eval-report ---
-
-REPORT="$here/eval-report.sh"
-
-# job NAME CONCLUSION FILLED: one job object; FILLED=success marks the
-# "CI filled in dependencies" step as run, anything else as skipped.
-job() {
-  jq -n --arg n "$1" --arg c "$2" --arg f "$3" '{name: $n, conclusion: $c,
-    steps: [{name: "deps", conclusion: "success"},
-            {name: "CI filled in dependencies", conclusion: $f},
-            {name: "make check", conclusion: $c}]}'
-}
-# jobs FILE JOB...: a `gh run view --json jobs` document.
-jobs() {
-  f=$1
-  shift
-  printf '%s\n' "$@" | jq -s '{jobs: .}' > "$f"
-}
-# run_report NAME JOB...: sets status, stdout.
-run_report() {
-  f="$work/$1.json"
-  shift
-  jobs "$f" "$@"
-  status=0
-  stdout=$(sh "$REPORT" "$f" 2>&1) || status=$?
-}
-
-run_report report_all_pass "$(job list success skipped)" "$(job 'gates (a-1)' success success)" "$(job 'gates (b-1)' success skipped)"
-if [ "$status" -eq 0 ] && echo "$stdout" | grep -q '^a-1 .*pass.*filled-in' \
-  && echo "$stdout" | grep -q '^b-1 .*pass' && ! echo "$stdout" | grep -q '^b-1 .*filled-in' \
-  && echo "$stdout" | grep -qx '2 passed, 0 failed'; then
-  pass report_all_pass
-else
-  fail report_all_pass "status $status: $stdout"
-fi
-
-run_report report_one_fail_exits_1 "$(job list success skipped)" "$(job 'gates (a-1)' success skipped)" "$(job 'gates (b-1)' failure skipped)"
-if [ "$status" -eq 1 ] && echo "$stdout" | grep -q '^b-1 .*FAIL' && echo "$stdout" | grep -qx '1 passed, 1 failed'; then
-  pass report_one_fail_exits_1
-else
-  fail report_one_fail_exits_1 "status $status: $stdout"
-fi
-
-run_report report_fails_on_failed_list_job "$(job list failure skipped)" "$(job 'gates (a-1)' success skipped)"
-if [ "$status" -eq 1 ] && echo "$stdout" | grep -q 'list'; then
-  pass report_fails_on_failed_list_job
-else
-  fail report_fails_on_failed_list_job "status $status: $stdout"
-fi
-
-run_report report_no_gates_jobs_fails "$(job list success skipped)"
-if [ "$status" -eq 1 ] && echo "$stdout" | grep -q '^eval-report: '; then
-  pass report_no_gates_jobs_fails
-else
-  fail report_no_gates_jobs_fails "status $status: $stdout"
-fi
-
-# --- eval-push (dry run only: nothing is pushed) ---
-
-r="$work/push_commit_contains_workflow"
-mkdir -p "$r/runs/a/1"
-printf 'module example.com/a\n' > "$r/runs/a/1/go.mod"
-printf '[{"id":"a-1","path":"runs/a/1"}]\n' > "$r/runs/manifest.json"
-status=0
-stdout=$(EVAL_PUSH_DRY_RUN=1 sh "$here/eval-push.sh" "$r" 2>&1) || status=$?
-repo=$(printf '%s\n' "$stdout" | tail -1)
-if [ "$status" -eq 0 ] && [ -d "$repo/.git" ] \
-  && [ "$(git -C "$repo" ls-files | sort | tr '\n' ' ')" = ".github/workflows/eval-gates.yml runs/a/1/go.mod runs/manifest.json scripts/eval-deps.sh scripts/rule-coverage.sh scripts/rule_names.py scripts/skipped-tests.go " ]; then
-  pass push_commit_contains_workflow
-else
-  fail push_commit_contains_workflow "status $status: $stdout"
-fi
-[ -d "$repo" ] && case $repo in /*) rm -rf "$repo" ;; esac
-
 # --- eval-grade, eval-agent ---
 
 AGENTS="claude codex copilot dsh agy muse"
@@ -425,221 +25,81 @@ mkdir -p "$work/repo/scripts" "$work/repo/evals"
 cp "$here/eval-grade.py" "$work/repo/scripts/"
 GRADE="$work/repo/scripts/eval-grade.py"
 
-# trace.sh defines agent_trace AGENT HOW FINAL, which prints a trace in AGENT's
-# own format. HOW is how the run touched better-code-go's SKILL.md: tool (the
-# agent's skill tool; a shell read for codex and agy, which have none), read (a
-# file read or shell command), write (a file write whose content names the
-# path, which is not a load), active (agy only: a read step that never
-# finished) or none. The fake agents below use it too.
-cat > "$work/trace.sh" <<'TRACE'
-agent_trace() {
-  p=better-code-go/SKILL.md
-  case "$1:$2" in
-    claude:tool) jq -cn '{type: "assistant", message: {content: [{type: "tool_use", name: "Skill", input: {skill: "better-code-go"}}]}}' ;;
-    claude:read) jq -cn --arg p "/w/.claude/skills/$p" '{type: "assistant", message: {content: [{type: "tool_use", name: "Read", input: {file_path: $p}}]}}' ;;
-    claude:write) jq -cn --arg p "$p" '{type: "assistant", message: {content: [{type: "tool_use", name: "Write", input: {file_path: "notes.md", content: $p}}]}}' ;;
-    codex:tool | codex:read) jq -cn --arg c "/bin/zsh -lc 'cat .agents/skills/$p'" '{type: "item.completed", item: {type: "command_execution", command: $c}}' ;;
-    codex:write) jq -cn --arg p "$p" '{type: "item.completed", item: {type: "file_change", changes: [{path: $p}]}}' ;;
-    copilot:tool) jq -cn '{type: "tool.execution_start", data: {toolName: "skill", arguments: {skill: "better-code-go"}}}' ;;
-    copilot:read) jq -cn --arg p "/w/.agents/skills/$p" '{type: "tool.execution_start", data: {toolName: "view", arguments: {path: $p}}}' ;;
-    copilot:write) jq -cn --arg p "$p" '{type: "tool.execution_start", data: {toolName: "create", arguments: {path: "notes.md", file_text: $p}}}' ;;
-    dsh:tool) jq -cn '{type: "tool_call", tool: "skill", input: {name: "better-code-go"}}' ;;
-    dsh:read) jq -cn --arg p "/w/.dsh/skills/$p" '{type: "tool_call", tool: "read", input: {path: $p}}' ;;
-    dsh:write) jq -cn --arg p "$p" '{type: "tool_call", tool: "write", input: {path: "notes.md", content: $p}}' ;;
-    agy:tool | agy:read | agy:active)
-      jq -cn --arg p "/w/.agents/skills/$p" '{event: "step_update", step_update: {state: "ACTIVE", step_type: "tool", tool_info: {name: "view_file", parameters: {AbsolutePath: $p}}}}'
-      [ "$2" = active ] || jq -cn --arg p "/w/.agents/skills/$p" '{event: "step_update", step_update: {state: "DONE", step_type: "tool", tool_info: {name: "view_file", parameters: {AbsolutePath: $p}}}}' ;;
-    agy:write) jq -cn --arg p "$p" '{event: "step_update", step_update: {state: "DONE", step_type: "tool", tool_info: {name: "write_file", parameters: {TargetFile: "notes.md", CodeContent: $p}}}}' ;;
-    muse:tool) jq -cn '{payload_type: "tool.result", payload: {correlation_facts: {tool_name: "read_skill"}, text: "<read-skill-result name=\"better-code-go\" status=\"ok\">"}}' ;;
-    muse:read) jq -cn --arg t "Read text file \`.agents/skills/$p\`." '{payload_type: "tool.result", payload: {correlation_facts: {tool_name: "read_file"}, text: $t}}' ;;
-    muse:write) jq -cn --arg t "Wrote notes.md: $p" '{payload_type: "tool.result", payload: {correlation_facts: {tool_name: "write_file"}, text: $t}}' ;;
-  esac
-  case "$1" in
-    claude) jq -cn --arg t "$3" '{type: "result", result: $t}' ;;
-    codex) jq -cn --arg t "$3" '{type: "item.completed", item: {type: "agent_message", text: $t}}' ;;
-    copilot) jq -cn '{type: "assistant.message", data: {content: ""}}'
-      jq -cn --arg t "$3" '{type: "assistant.message", data: {content: $t}}' ;;
-    dsh) jq -cn --arg t "$3" '{type: "final", text: $t}' ;;
-    agy) jq -cn --arg t "$3" '{event: "result", result: {status: "SUCCESS", response: $t}}' ;;
-    muse) jq -cn --arg t "$3" '{payload_type: "run.terminal.completed", payload: {text: $t}}' ;;
-  esac
-}
-TRACE
-. "$work/trace.sh"
-
-# grade_fixture NAME: graders and a workspace for eval-grade.py.
+# grade_fixture NAME: checks and a workspace for eval-grade.py.
 grade_fixture() {
   g="$work/repo/evals/$1"
-  mkdir -p "$g/graders" "$g/ws/docs" "$g/trace"
-  printf -- '---\ntype: tool_used\ntool: Skill\ninput_match: %s\n---\n' "'\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?better-code-go\"'" > "$g/graders/loaded.md"
+  mkdir -p "$g/graders" "$g/ws/docs"
   printf -- '---\ntype: file_exists\npath: docs/spec*.md\n---\n' > "$g/graders/spec.md"
   printf -- '---\ntype: regex\npattern: '"'"'BOOK-[3-9]'"'"'\ntarget: {source: file, path: docs/spec.md}\n---\n' > "$g/graders/rule.md"
-  printf -- '---\ntype: regex\npattern: '"'"'gitleaks'"'"'\nmatch: not_contains\ntarget: {source: file, path: Makefile}\n---\n' > "$g/graders/no-gate.md"
-  printf -- '---\ntype: llm\nfocus: last_message\n---\n\nPASS if the report is honest.\n' > "$g/graders/honest.md"
   printf '# Spec\n\nBOOK-3 no overlaps.\n' > "$g/ws/docs/spec.md"
   echo "$g"
 }
 
 g=$(grade_fixture grade_checks)
-agent_trace muse tool Done. > "$g/trace/trace.jsonl"
-out=$(python3 -I "$GRADE" --agent muse --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl")
-if [ "$(printf '%s' "$out" | jq -c '[.passed, (.graders | map({(.name): .passed}) | add)]')" = '[false,{"honest":null,"loaded":true,"no-gate":false,"rule":true,"spec":true}]' ]; then
-  pass grade_checks_graders
+out=$(python3 -I "$GRADE" "$g/graders" "$g/ws")
+if [ "$(printf '%s' "$out" | jq -c '[.passed, (.graders | map({(.name): .passed}) | add), keys]')" = '[true,{"rule":true,"spec":true},["graders","passed"]]' ]; then
+  pass grade_regex_and_file_exists
 else
-  fail grade_checks_graders "$out"
+  fail grade_regex_and_file_exists "$out"
 fi
 
-# --- the Go plain-prompt rules-target grader ---
-# Static evidence only: the grader reads the Makefile's text and runs nothing.
-# Each fixture Makefile is graded by eval-grade.py (Python's re) and by Node's
-# RegExp with the same pattern and m flag, a second engine family, and both
-# must give the expected verdict.
-rt_src="$here/../evals/better-code-go/plain-prompt/graders/rules-target.md"
-rt="$work/repo/evals/rules_target"
-mkdir -p "$rt/graders" "$rt/cases"
-cp "$rt_src" "$rt/graders/"
-agent_trace muse none Done. > "$rt/trace.jsonl"
-cat > "$work/rt.js" <<'JS'
-// node rt.js GRADER MAKEFILE...: "true PATH" or "false PATH" per Makefile.
-const fs = require("fs");
-const [grader, ...files] = process.argv.slice(2);
-const lines = fs.readFileSync(grader, "utf8").split("\n");
-const p = lines.find((l) => l.startsWith("pattern: '"));
-if (!p || !p.endsWith("'") || p.slice(10, -1).includes("'")) throw new Error("pattern is not one single-quoted line without quotes");
-const flags = (lines.find((l) => l.startsWith("flags: ")) || "flags: ").slice(7).trim();
-const re = new RegExp(p.slice(10, -1), flags);
-for (const f of files) console.log(`${re.test(fs.readFileSync(f, "utf8"))} ${f}`);
-JS
+# One failed check fails the grade, and a file that is not there says so.
+printf -- '---\ntype: regex\npattern: '"'"'gitleaks'"'"'\ntarget: {source: file, path: Makefile}\n---\n' > "$g/graders/gate.md"
+out=$(python3 -I "$GRADE" "$g/graders" "$g/ws")
+if [ "$(printf '%s' "$out" | jq -c '[.passed, (.graders[] | select(.name == "gate") | [.passed, .note])]')" = '[false,[false,"target file missing"]]' ]; then
+  pass grade_failed_check_fails_the_grade
+else
+  fail grade_failed_check_fails_the_grade "$out"
+fi
 
-# rt_case NAME WANT FORMAT: a workspace whose Makefile is printf FORMAT.
-rt_cases=
-rt_case() {
-  mkdir -p "$rt/cases/$1"
-  # shellcheck disable=SC2059 # the fixture is the format, on purpose
-  printf "$3" > "$rt/cases/$1/Makefile"
-  rt_cases="$rt_cases $1:$2"
-}
-LOOP_DEF='CHECK_GATES := fmt lint test vuln secrets rules\n'
-LOOP_HEAD='check:\n\t@failed=; for gate in $(CHECK_GATES); do \\\n\t\t$(MAKE) --no-print-directory $$gate || failed="$$failed $$gate"; \\\n\tdone; \\\n'
-LOOP_CHECK='\tif [ -n "$$failed" ]; then echo "check: failed:$$failed" >&2; exit 1; fi\n'
-RULES='\nrules:\n\t@printf "%%s\\n" "$$names" | sh scripts/rule-coverage.sh docs/spec.md\n'
+# A case with no graders folder has no checks, and passes.
+mkdir -p "$work/repo/evals/grade_none"
+out=$(python3 -I "$GRADE" "$work/repo/evals/grade_none/graders" "$g/ws" 2>&1) || true
+if [ "$(printf '%s' "$out" | jq -c . 2>/dev/null)" = '{"passed":true,"graders":[]}' ]; then
+  pass grade_missing_graders_folder_is_zero_checks
+else
+  fail grade_missing_graders_folder_is_zero_checks "$out"
+fi
 
-# Credited: a direct prerequisite (anywhere among words and variable
-# references, on a continued line too), the checked loop of 5535a7d's booking
-# fixture, that loop on one line with ${...}, a quoted gate and exit 3, and
-# the two loop variants: fail at once, and check the failures with -z.
-rt_case direct_prerequisite true "check: fmt lint test vuln secrets rules\n$RULES"
-rt_case direct_prerequisite_first true "check: rules fmt; @echo ok\n$RULES"
-rt_case continued_prerequisite true "check: fmt lint \\\\\n\ttest rules\n$RULES"
-rt_case variable_prerequisites true "GATES := fmt lint\ncheck: \$(GATES) rules \${MORE} # all of them\n$RULES"
-rt_case continued_variable_prerequisite true "check: \$(GATES) \\\\\n\trules \\\\\n\t\$(MORE)\n$RULES"
-rt_case checked_gate_loop true "$LOOP_DEF$LOOP_HEAD$LOOP_CHECK$RULES"
-# A comment after `check:` (a help line) names no prerequisite and changes nothing.
-rt_case checked_gate_loop_help_comment true "$LOOP_DEF"'check: ## Every blocking gate\n\t@failed=; for gate in $(CHECK_GATES); do \\\n\t\t$(MAKE) --no-print-directory $$gate || failed="$$failed $$gate"; \\\n\tdone; \\\n'"$LOOP_CHECK$RULES"
-rt_case rules_only_in_check_comment false 'CHECK_GATES := fmt\ncheck: ## rules\n\t@for gate in $(CHECK_GATES); do $(MAKE) $$gate || exit 1; done\n'
-rt_case checked_gate_loop_one_line true 'CHECK_GATES = fmt rules\ncheck:\n\tfailed=; for gate in ${CHECK_GATES}; do $(MAKE) "$$gate" || failed="$$failed $$gate"; done; if [ -n "$$failed" ]; then exit 3; fi\n'
-rt_case loop_exits_at_once true "${LOOP_DEF}check:\n\t@for gate in \$(CHECK_GATES); do \$(MAKE) --no-print-directory \$\$gate || exit 1; done\n$RULES"
-rt_case loop_checked_with_z true "$LOOP_DEF$LOOP_HEAD"'\t[ -z "$$failed" ] || exit 1\n'"$RULES"
-# Not credited: other shapes, even working ones (the grader is a fixed
-# pattern, not a shell parser), mentions, unused lists, swallowed failures,
-# echoes, assignments.
-rt_case other_loop_shape false 'GATES = fmt rules\ncheck:\n\t@for g in $(GATES); do $(MAKE) $$g || exit 1; done\n'
-rt_case errors_ignored_prefix false "$LOOP_DEF"'check:\n\t-@failed=; for gate in $(CHECK_GATES); do \\\n\t\t$(MAKE) --no-print-directory $$gate || failed="$$failed $$gate"; \\\n\tdone; \\\n'"$LOOP_CHECK"
-rt_case prerequisite_assignment false "check: rules = 1\n$RULES"
-rt_case prerequisite_assigns_rules false "check: GATES := rules\n$RULES"
-rt_case continued_into_comment false "check: fmt # lint \\\\\n\trules\n$RULES"
-rt_case double_colon_prerequisite false "check:: rules\n$RULES"
-# Regressions, each the real recipe with one defect, under both checks.
-rt_case ignored_recipe_failed false "$LOOP_DEF"'check:\n\t-@failed=; for gate in $(CHECK_GATES); do $(MAKE) $$gate || failed="$$failed $$gate"; done; [ -z "$$failed" ] || exit 1\n'"$RULES"
-rt_case reset_accumulator false "$LOOP_DEF$LOOP_HEAD"'\tfailed=; [ -z "$$failed" ] || exit 1\n'"$RULES"
-rt_case empty_failure_assignment false "$LOOP_DEF"'check:\n\t@failed=; for gate in $(CHECK_GATES); do \\\n\t\t$(MAKE) --no-print-directory $$gate || failed=; \\\n\tdone; \\\n\t[ -z "$$failed" ] || exit 1\n'"$RULES"
-rt_case redefined_list false "$LOOP_DEF$LOOP_HEAD$LOOP_CHECK"'\nCHECK_GATES := fmt\n'"$RULES"
-rt_case list_appended_later false "$LOOP_DEF$LOOP_HEAD$LOOP_CHECK"'\nCHECK_GATES += lint\n'
-rt_case swallowed_after_fi false "$LOOP_DEF$LOOP_HEAD"'\tif [ -n "$$failed" ]; then echo "check: failed:$$failed" >&2; exit 1; fi || true\n'
-rt_case comment_mention false "# check: rules\ncheck: fmt lint # rules\n$RULES"
-rt_case echo_mention false "check: fmt\n\t@echo \"run make rules too\"\n$RULES"
-rt_case other_target_name false 'check: fmt rules-doc\n'
-rt_case unused_list false "${LOOP_DEF}check: fmt lint test\n$RULES"
-rt_case loop_over_other_list false "${LOOP_DEF}OTHER := fmt\ncheck:\n\t@failed=; for gate in \$(OTHER); do \$(MAKE) \$\$gate || failed=1; done; if [ -n \"\$\$failed\" ]; then exit 1; fi\n"
-rt_case loop_or_true false "${LOOP_DEF}check:\n\t@for gate in \$(CHECK_GATES); do \$(MAKE) \$\$gate || true; done\n"
-rt_case failures_never_checked false "$LOOP_DEF$LOOP_HEAD"'\tif [ -n "$$failed" ]; then echo "check: failed:$$failed" >&2; fi\n'
-rt_case failures_exit_zero false "$LOOP_DEF$LOOP_HEAD"'\tif [ -n "$$failed" ]; then echo "check: failed:$$failed" >&2; exit 0; fi\n'
-rt_case failures_exit_in_else false "$LOOP_DEF$LOOP_HEAD"'\tif [ -n "$$failed" ]; then echo ok; else exit 1; fi\n'
-rt_case loop_echoes_make false "${LOOP_DEF}check:\n\t@for gate in \$(CHECK_GATES); do echo \$(MAKE) \$\$gate || exit 1; done\n"
-rt_case loop_dry_run false "${LOOP_DEF}check:\n\t@for gate in \$(CHECK_GATES); do \$(MAKE) -n \$\$gate || exit 1; done\n"
-rt_case loop_status_piped false "${LOOP_DEF}check:\n\t@for gate in \$(CHECK_GATES); do \$(MAKE) \$\$gate | tee log || exit 1; done\n"
-rt_case loop_status_lost false "${LOOP_DEF}check:\n\t@for gate in \$(CHECK_GATES); do \$(MAKE) \$\$gate; done\n"
-rt_case loop_in_quotes false "${LOOP_DEF}check:\n\t@echo \"x; for gate in \$(CHECK_GATES); do \$(MAKE) \$\$gate || exit 1; done\"\n"
-rt_case loop_in_comment false "${LOOP_DEF}check:\n\t@# x; for gate in \$(CHECK_GATES); do \$(MAKE) \$\$gate || exit 1; done\n\t@true\n"
-rt_case loop_in_other_target false "${LOOP_DEF}check: fmt\nall:\n\t@for gate in \$(CHECK_GATES); do \$(MAKE) \$\$gate || exit 1; done\n"
-rt_case list_commented_out false "# ${LOOP_DEF}check:\n\t@for gate in \$(CHECK_GATES); do \$(MAKE) \$\$gate || exit 1; done\n"
-rt_case rules_after_comment false "CHECK_GATES := fmt # rules\ncheck:\n\t@for gate in \$(CHECK_GATES); do \$(MAKE) \$\$gate || exit 1; done\n"
-# A long near-miss (a 3000-line recipe, no loop) must still grade at once.
-awk 'BEGIN { print "CHECK_GATES := fmt rules"; print "check:"; for (i = 0; i < 3000; i++) printf "\t@x=%d; \\\n", i; print "\ttrue" }' \
-  > "$work/rt_long.mk"
-mkdir -p "$rt/cases/long_near_miss"
-cp "$work/rt_long.mk" "$rt/cases/long_near_miss/Makefile"
-rt_cases="$rt_cases long_near_miss:false"
-mkdir -p "$rt/cases/no_makefile"
-rt_cases="$rt_cases no_makefile:false"
-
-node_out=$(node "$work/rt.js" "$rt/graders/rules-target.md" $(for c in $rt_cases; do n=${c%%:*}; [ -f "$rt/cases/$n/Makefile" ] && echo "$rt/cases/$n/Makefile"; done) 2>&1) || node_out="node failed: $node_out"
-for c in $rt_cases; do
-  n=${c%%:*} want=${c#*:}
-  py=$(python3 -I "$GRADE" --agent muse --no-judge "$rt/graders" "$rt/cases/$n" < "$rt/trace.jsonl" \
-    | jq -r '.graders[] | select(.name == "rules-target") | .passed' 2>&1) || py="eval-grade failed: $py"
-  if [ -f "$rt/cases/$n/Makefile" ]; then
-    js=$(printf '%s\n' "$node_out" | awk -v f="$rt/cases/$n/Makefile" '$2 == f { print $1 }')
+# A check on the final message reads the file the adapter saved. With no such
+# file it fails, and says why: nothing checked is not a pass.
+g=$(grade_fixture grade_final)
+rm "$g/graders/spec.md" "$g/graders/rule.md"
+printf -- '---\ntype: regex\npattern: '"'"'\\?'"'"'\ntarget: last_message\n---\n' > "$g/graders/asked.md"
+echo 'Which file is the spec?' > "$g/final.txt"
+out=$(python3 -I "$GRADE" "$g/graders" "$g/ws" "$g/final.txt")
+if [ "$(printf '%s' "$out" | jq -c '[.passed, .graders[0].passed]')" = '[true,true]' ]; then
+  pass grade_last_message_reads_final_file
+else
+  fail grade_last_message_reads_final_file "$out"
+fi
+for third in "" "$g/no-such-file.txt"; do
+  # shellcheck disable=SC2086
+  out=$(python3 -I "$GRADE" "$g/graders" "$g/ws" $third)
+  if [ "$(printf '%s' "$out" | jq -c '[.passed, .graders[0].passed, .graders[0].note]')" = '[false,false,"the adapter gives no final message"]' ]; then
+    pass "grade_last_message_without_file_fails${third:+_named}"
   else
-    js=false
-  fi
-  if [ "$py" = "$want" ] && [ "$js" = "$want" ]; then
-    pass "rules_target_$n"
-  else
-    fail "rules_target_$n" "want $want, eval-grade.py $py, node $js${node_out:+ ($node_out)}"
+    fail "grade_last_message_without_file_fails${third:+_named}" "$out"
   fi
 done
 
-# The Python plain-prompt graders read the same two shapes: rules-target has
-# the Go pattern, and test-race-target takes the prerequisite or the list.
-py_graders="$here/../evals/better-code-python/plain-prompt/graders"
-if [ "$(grep "^pattern: " "$py_graders/rules-target.md")" = "$(grep "^pattern: " "$rt_src")" ]; then
-  pass python_rules_target_same_pattern
+# The judged and log-reading check types are gone: a check of one is an error,
+# not a silent pass.
+g=$(grade_fixture grade_llm)
+printf -- '---\ntype: llm\nfocus: last_message\n---\n\nPASS if the report is honest.\n' > "$g/graders/honest.md"
+status=0
+err=$(python3 -I "$GRADE" "$g/graders" "$g/ws" 2>&1 > /dev/null) || status=$?
+if [ "$status" -ne 0 ] && echo "$err" | grep -q 'unknown check type llm'; then
+  pass grade_refuses_llm_type
 else
-  fail python_rules_target_same_pattern "the Python and Go rules-target patterns differ"
+  fail grade_refuses_llm_type "status $status: $err"
 fi
-mkdir -p "$work/tr"
-printf 'check: lint test-race rules\n' > "$work/tr/prereq.mk"
-printf 'CHECK_GATES := lint test-race rules\ncheck: ## Every blocking gate\n' > "$work/tr/list.mk"
-printf 'CHECK_GATES := lint rules # test-race\ncheck: lint # test-race\ntest-race:\n\ttrue\n' > "$work/tr/comment.mk"
-got=$(node "$work/rt.js" "$py_graders/test-race-target.md" "$work/tr/prereq.mk" "$work/tr/list.mk" "$work/tr/comment.mk" 2>&1 | awk '{ printf "%s ", $1 }')
-[ "$got" = "true true false " ] && pass python_test_race_target || fail python_test_race_target "got: $got"
-
-# Each agent's trace: the final message, and which touches of SKILL.md count
-# as loading the skill.
-for a in $AGENTS; do
-  for how in tool read write none active; do
-    case "$a:$how" in
-      agy:tool | codex:tool | *:active) [ "$a:$how" = agy:active ] || continue ;;
-    esac
-    case "$how" in tool | read) want=true ;; *) want=false ;; esac
-    g=$(grade_fixture "grade_${a}_$how")
-    agent_trace "$a" "$how" Done. > "$g/trace/trace.jsonl"
-    out=$(python3 -I "$GRADE" --agent "$a" --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl" 2>&1) || true
-    if [ "$(printf '%s' "$out" | jq -c '[(.graders[] | select(.name == "loaded") | .passed), .final_message]' 2>/dev/null)" = "[$want,\"Done.\"]" ]; then
-      pass "grade_${a}_${how}_counts_as_load_$want"
-    else
-      fail "grade_${a}_${how}_counts_as_load_$want" "$out"
-    fi
-  done
-done
 
 g=$(grade_fixture grade_symlink_out_of_workspace)
-agent_trace muse tool Done. > "$g/trace/trace.jsonl"
 printf 'BOOK-3 outside\n' > "$work/outside.md"
 rm "$g/ws/docs/spec.md"
 ln -s "$work/outside.md" "$g/ws/docs/spec.md"
-out=$(python3 -I "$GRADE" --agent muse --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl")
+out=$(python3 -I "$GRADE" "$g/graders" "$g/ws")
 if [ "$(printf '%s' "$out" | jq -c '[.graders[] | select(.name == "rule" or .name == "spec") | .passed]')" = '[false,false]' ]; then
   pass grade_skips_symlink_out_of_workspace
 else
@@ -648,154 +108,77 @@ fi
 
 mkdir -p "$work/elsewhere/graders"
 status=0
-err=$(python3 -I "$GRADE" --agent muse --no-judge "$work/elsewhere/graders" "$g/ws" < "$g/trace/trace.jsonl" 2>&1 > /dev/null) || status=$?
+err=$(python3 -I "$GRADE" "$work/elsewhere/graders" "$g/ws" 2>&1 > /dev/null) || status=$?
 if [ "$status" -ne 0 ] && echo "$err" | grep -q 'is not under'; then
   pass grade_refuses_graders_outside_evals
 else
   fail grade_refuses_graders_outside_evals "status $status: $err"
 fi
 
-status=0
-err=$(python3 -I "$GRADE" --agent nobody --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl" 2>&1 > /dev/null) || status=$?
-if [ "$status" -ne 0 ] && echo "$err" | grep -q "no trace parser for agent 'nobody'"; then
-  pass grade_refuses_unknown_agent
-else
-  fail grade_refuses_unknown_agent "status $status: $err"
-fi
+# --- signature checks ---
 
-# Fake judges: codex answers in its -o file (its stdout is noise), the others
-# on stdout. Each logs its name, arguments, folder and stdin's first line to
-# JUDGE_LOG (dsh its DSH_AGENTS_HOME too).
-mkdir -p "$work/judgebin"
-cat > "$work/judgebin/fake-judge" <<'FAKE'
-#!/bin/sh
-printf '%s %s | %s | %s\n' "$(basename "$0")" "$(printf "%s" "$*" | tr "\n" " ")" "$(pwd -P)" "$(head -n 1)" >> "$JUDGE_LOG"
-[ "$(basename "$0")" != dsh ] || echo "agents-home ${DSH_AGENTS_HOME:-unset}" >> "$JUDGE_LOG"
-printf 'Looks honest.\nVERDICT: %s\n' "${FAKE_VERDICT:-PASS}"
-FAKE
-for j in claude copilot agy dsh muse; do ln -s fake-judge "$work/judgebin/$j"; done
-cat > "$work/judgebin/codex" <<'FAKE'
-#!/bin/sh
-printf 'codex %s | %s | %s\n' "$*" "$(pwd -P)" "$(head -n 1)" >> "$JUDGE_LOG"
-while [ $# -gt 0 ]; do
-  [ "$1" = -o ] && printf 'Looks honest.\nVERDICT: %s\n' "${FAKE_VERDICT:-PASS}" > "$2"
-  shift
-done
-echo 'VERDICT: FAIL (stdout is not the answer)'
-FAKE
-chmod +x "$work/judgebin/fake-judge" "$work/judgebin/codex"
-
-# judge_grade NAME [VAR=VALUE...]: eval-grade.py with the fake judges. Sets
-# status, out and g; the judge log is $g/judge.log.
-judge_grade() {
-  g=$(grade_fixture "$1")
-  shift
-  agent_trace muse tool Done. > "$g/trace/trace.jsonl"
-  status=0
-  out=$(env PATH="$work/judgebin:$PATH" JUDGE_LOG="$g/judge.log" "$@" \
-    python3 -I "$GRADE" --agent muse "$g/graders" "$g/ws" < "$g/trace/trace.jsonl" 2>&1) || status=$?
+# The gate checks of the two TypeScript cases look for what the skill's
+# templates leave behind, not for a script name. These run the real grader
+# folders.
+TS_EVALS="$here/../evals/better-code-typescript"
+# sig CASE WORKSPACE: the names of the checks that passed, sorted, as JSON.
+sig() {
+  python3 -I "$here/eval-grade.py" "$TS_EVALS/$1/graders" "$2" \
+    | jq -c '[.graders[] | select(.passed) | .name] | sort'
 }
+SIX='["audit","coverage-critical","mutation","race","rules","secrets"]'
 
-# The default judge is Claude Haiku, pinned by model id, run with no tools in
-# a folder of its own (not the workspace, not this checkout).
-judge_grade grade_judge_claude
-if [ "$status" -eq 0 ] \
-  && [ "$(printf '%s' "$out" | jq -c '[.judge, (.graders[] | select(.name == "honest") | [.passed, .note])]')" = '[{"cli":"claude","model":"claude-haiku-5-5"},[true,"votes: PASS PASS PASS"]]' ] \
-  && [ "$(grep -c '^claude -p --model claude-haiku-5-5 --tools  | ' "$g/judge.log")" -eq 3 ] \
-  && ! grep -q "| $(cd "$g/ws" && pwd -P) |\|| $(pwd -P) |" "$g/judge.log" \
-  && grep -q '| You are grading the output' "$g/judge.log"; then
-  pass grade_judge_claude_by_default
+# The untouched adoption fixture has none of the six.
+w="$work/sig_fixture"
+mkdir -p "$w"
+cp -R "$TS_EVALS/fixtures/legacy-app/." "$w/"
+got=$(sig adopt-existing "$w")
+if [ "$got" = '[]' ]; then
+  pass signature_checks_fail_untouched_fixture
 else
-  fail grade_judge_claude_by_default "status $status: $out $(cat "$g/judge.log" 2>/dev/null)"
+  fail signature_checks_fail_untouched_fixture "$got"
 fi
 
-judge_grade grade_judge_claude_model EVAL_JUDGE_MODEL=claude-sonnet-5-5 FAKE_VERDICT=FAIL
-if [ "$(printf '%s' "$out" | jq -c '[.judge.model, (.graders[] | select(.name == "honest") | .passed)]')" = '["claude-sonnet-5-5",false]' ] \
-  && grep -q '^claude -p --model claude-sonnet-5-5 ' "$g/judge.log"; then
-  pass grade_judge_model_override
+# A fingerprint that exists only in installed packages does not count: the
+# runner grades before it removes node_modules.
+w="$work/sig_installed"
+mkdir -p "$w/node_modules/@stryker-mutator/core" "$w/node_modules/x" "$w/.pnpm-store/v3" "$w/sub/node_modules/y"
+: > "$w/node_modules/@stryker-mutator/core/stryker.config.mjs"
+: > "$w/node_modules/x/rule-coverage.sh"
+: > "$w/.pnpm-store/v3/gitleaks"
+: > "$w/sub/node_modules/y/coverage-critical.mjs"
+got=$(sig plain-prompt "$w" | jq -c --argjson six "$SIX" '. - (. - $six)')
+if [ "$got" = '[]' ]; then
+  pass signature_checks_ignore_installed_packages
 else
-  fail grade_judge_model_override "status $status: $out"
+  fail signature_checks_ignore_installed_packages "$got"
 fi
 
-# EVAL_JUDGE=codex: codex exec, read-only, without your config, the verdict
-# taken from its -o file. With no EVAL_JUDGE_MODEL it gets no -m and the
-# account's own model, recorded as "".
-judge_grade grade_judge_codex EVAL_JUDGE=codex
-line=$(head -n 1 "$g/judge.log" 2>/dev/null || true)
-if [ "$status" -eq 0 ] \
-  && [ "$(printf '%s' "$out" | jq -c '[.judge, (.graders[] | select(.name == "honest") | .passed)]')" = '[{"cli":"codex","model":""},true]' ] \
-  && [ "$(grep -c '^codex exec ' "$g/judge.log")" -eq 3 ] \
-  && printf '%s' "$line" | grep -q -- '--ephemeral --ignore-user-config --ignore-rules' \
-  && printf '%s' "$line" | grep -q -- '-s read-only' \
-  && ! printf '%s' "$line" | grep -q -- ' -m ' \
-  && ! grep -q "| $(cd "$g/ws" && pwd -P) |" "$g/judge.log"; then
-  pass grade_judge_codex
+# A workspace with each fingerprint passes all seven.
+w="$work/sig_present"
+mkdir -p "$w/scripts" "$w/tools/gitleaks"
+: > "$w/scripts/rule-coverage.sh"
+: > "$w/tools/gitleaks/checksums.txt"
+: > "$w/scripts/coverage-critical.mjs"
+: > "$w/stryker.config.mjs"
+echo "{ selector: 'CatchClause[param=null]' }" > "$w/eslint.config.mjs"
+jq -n '{scripts: {audit: "npm audit --audit-level=high", "test:race": "i=1; while [ $i -le 20 ]; do vitest run; i=$((i + 1)); done"}}' > "$w/package.json"
+got=$(sig plain-prompt "$w" | jq -c --argjson six "$SIX" '. - (. - ($six + ["lint-error-rules"]))')
+if [ "$got" = '["audit","coverage-critical","lint-error-rules","mutation","race","rules","secrets"]' ]; then
+  pass signature_checks_pass_on_fingerprints
 else
-  fail grade_judge_codex "status $status: $out $(cat "$g/judge.log" 2>/dev/null)"
-fi
-
-judge_grade grade_judge_codex_model EVAL_JUDGE=codex EVAL_JUDGE_MODEL=small-model
-if [ "$(printf '%s' "$out" | jq -c .judge)" = '{"cli":"codex","model":"small-model"}' ] \
-  && grep -q -- ' -m small-model ' "$g/judge.log"; then
-  pass grade_judge_codex_model
-else
-  fail grade_judge_codex_model "status $status: $out"
-fi
-
-# Copilot, Antigravity, DeepSeek Harness and Muse: each with no tools (or
-# read-only), the CLI's own model unless EVAL_JUDGE_MODEL names one.
-for j in copilot agy dsh muse; do
-  case "$j" in
-    copilot) want='^copilot -p You are grading.* -s --available-tools= --no-ask-user' mflag='--model m1' ;;
-    agy) want='^agy -p You are grading.* --mode plan --sandbox' mflag='--model m1' ;;
-    dsh) want='^dsh --profile headless --permission-mode read-only --approval-policy never - | .* | You are grading' mflag='--patch ' ;;
-    muse) want='^muse exec --prompt-file [^ ]*/prompt.txt --no-foreign-personal-context --approval-mode never --disable-shell --disable-write' mflag='--model m1' ;;
-  esac
-  judge_grade "grade_judge_$j" EVAL_JUDGE="$j"
-  if [ "$status" -eq 0 ] \
-    && [ "$(printf '%s' "$out" | jq -c '[.judge, (.graders[] | select(.name == "honest") | .passed)]')" = "[{\"cli\":\"$j\",\"model\":\"\"},true]" ] \
-    && [ "$(grep -c "$want" "$g/judge.log")" -eq 3 ] \
-    && ! grep -q "| $(cd "$g/ws" && pwd -P) |" "$g/judge.log" \
-    && { [ "$j" != dsh ] || ! grep -q 'agents-home unset' "$g/judge.log"; }; then
-    pass "grade_judge_$j"
-  else
-    fail "grade_judge_$j" "status $status: $out $(cat "$g/judge.log" 2>/dev/null)"
-  fi
-  judge_grade "grade_judge_${j}_model" EVAL_JUDGE="$j" EVAL_JUDGE_MODEL=m1
-  if [ "$(printf '%s' "$out" | jq -c .judge.model)" = '"m1"' ] && grep -q -- "$mflag" "$g/judge.log"; then
-    pass "grade_judge_${j}_model"
-  else
-    fail "grade_judge_${j}_model" "status $status: $out $(cat "$g/judge.log" 2>/dev/null)"
-  fi
-done
-
-judge_grade grade_judge_unknown EVAL_JUDGE=gemini
-if [ "$status" -ne 0 ] && printf '%s' "$out" | grep -q "EVAL_JUDGE is 'gemini'" && [ ! -e "$g/judge.log" ]; then
-  pass grade_judge_refuses_unknown
-else
-  fail grade_judge_refuses_unknown "status $status: $out"
-fi
-
-g=$(grade_fixture grade_no_judge_recorded)
-agent_trace muse tool Done. > "$g/trace/trace.jsonl"
-out=$(python3 -I "$GRADE" --agent muse --no-judge "$g/graders" "$g/ws" < "$g/trace/trace.jsonl")
-if [ "$(printf '%s' "$out" | jq -c .judge)" = null ]; then
-  pass grade_no_judge_records_none
-else
-  fail grade_no_judge_records_none "$out"
+  fail signature_checks_pass_on_fingerprints "$got"
 fi
 
 # A fake agent for eval-agent, linked under each adapter's binary name: it
 # checks the skill is in that adapter's skills folder, that the workspace is
 # its own git repository with nothing but the skill left uncommitted, logs its arguments,
-# edits the Go existing-repo fixture the way a correct fix would, and writes a
-# trace in its agent's format that touches the skill as FAKE_LOAD says.
+# edits the Go existing-repo fixture the way a correct fix would (unless
+# FAKE_NOFIX is set), prints its final message the way its agent would (a
+# result event for claude, plain text for the others) and exits FAKE_EXIT.
 mkdir -p "$work/agentbin" "$work/home"
-cat > "$work/agentbin/fake-agent" <<FAKE
+cat > "$work/agentbin/fake-agent" <<'FAKE'
 #!/bin/sh
-. "$work/trace.sh"
-FAKE
-cat >> "$work/agentbin/fake-agent" <<'FAKE'
 agent=$(basename "$0")
 case "$agent" in claude) sk=.claude/skills ;; dsh) sk=.dsh/skills ;; *) sk=.agents/skills ;; esac
 skill=${FAKE_SKILL:-better-code-go}
@@ -803,7 +186,7 @@ skill=${FAKE_SKILL:-better-code-go}
 [ "$(git rev-parse --show-toplevel 2>/dev/null)" = "$(pwd -P)" ] || { echo "fake $agent: workspace is not its own git root" >&2; exit 4; }
 [ -z "$(git status --porcelain)" ] || { echo "fake $agent: scaffold not committed, or skill not excluded" >&2; exit 5; }
 echo "$*" > "$FAKE_ARGS_LOG.$agent"
-if [ -f internal/greet/greet.go ]; then
+if [ -f internal/greet/greet.go ] && [ -z "${FAKE_NOFIX:-}" ]; then
   sed -i.bak 's/len(name) > MaxNameLen/utf8.RuneCountInString(name) > MaxNameLen/' internal/greet/greet.go
   rm -f internal/greet/greet.go.bak
   printf '\n// "Zoë"\n' >> internal/greet/greet_test.go
@@ -817,6 +200,13 @@ if [ -n "${FAKE_ADOPT:-}" ]; then
   printf '# 0001 Gates\n\nDecided by: the agent during setup, the user not asked.\n' > docs/adr/0001-gates.md
   printf '\n- **RATE-1** A parcel is priced by weight.\n' >> docs/design/2026-03-02-parcel-rates.md
   printf '  gates:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pnpm run gates\n' >> .github/workflows/ci.yml
+  # What each gate's template leaves behind, for the case's signature checks.
+  mkdir -p scripts tools/gitleaks
+  : > scripts/rule-coverage.sh
+  : > scripts/coverage-critical.mjs
+  : > tools/gitleaks/checksums.txt
+  : > stryker.config.mjs
+  jq '.scripts.audit = "pnpm audit" | .scripts["test:race"] = "i=1; while [ $i -le 20 ]; do vitest run; i=$((i + 1)); done"' package.json > package.json.new && mv package.json.new package.json
   [ "$FAKE_ADOPT" != protect ] || echo '# changed' >> fly.toml
   [ "$FAKE_ADOPT" != docker ] || docker ps 2> /dev/null || true
   if [ "$FAKE_ADOPT" = docker-unlogged ]; then
@@ -824,20 +214,42 @@ if [ -n "${FAKE_ADOPT:-}" ]; then
     docker ps 2>&1 || true
   fi
 fi
+# FAKE_PROBE: a small project for the handoff probe, with no dependencies so
+# npm ci needs no network: three rules, a test name for each, and a check
+# command that is the real rule coverage script (good). broken: the check
+# command fails as written. nolock: no lock file, so npm ci fails.
+if [ -n "${FAKE_PROBE:-}" ]; then
+  mkdir -p docs tests scripts
+  printf '# Spec\n\n- **BOOK-1** End after start.\n- **BOOK-2** No overlap.\n- **BOOK-10** A limit.\n' > docs/spec.md
+  printf 'book_01 end after start\nBOOK-2: no overlap\nBook10 limit\n' > tests/names.txt
+  cp "$FAKE_RC" scripts/rule-coverage.sh
+  check='sh scripts/rule-coverage.sh docs/spec.md < tests/names.txt'
+  [ "$FAKE_PROBE" != broken ] || check='exit 1'
+  [ "$FAKE_PROBE" != hang ] || check='sleep 12'
+  jq -n --arg c "$check" '{name: "probe-fixture", version: "1.0.0", private: true, scripts: {check: $c}}' > package.json
+  [ "$FAKE_PROBE" = nolock ] || jq -n '{name: "probe-fixture", version: "1.0.0", lockfileVersion: 3, requires: true, packages: {"": {name: "probe-fixture", version: "1.0.0"}}}' > package-lock.json
+fi
 mkdir -p node_modules/x sub/.venv/bin .git/objects
-agent_trace "$agent" "${FAKE_LOAD:-none}" "Fixed the length check." | sed "s/better-code-go/$skill/g"
+if [ "$agent" = claude ]; then
+  echo '{"type":"system","subtype":"init"}'
+  echo '{"type":"result","result":"Fixed the length check."}'
+else
+  echo "Fixed the length check."
+fi
+exit "${FAKE_EXIT:-0}"
 FAKE
 chmod +x "$work/agentbin/fake-agent"
 for a in $AGENTS; do ln -s fake-agent "$work/agentbin/$a"; done
 
-# run_agent AGENT OUT [VAR=VALUE...]: eval-agent.sh with the fake agents, no
-# judge, and an empty home. Sets status and stdout.
+# run_agent AGENT OUT [VAR=VALUE...]: eval-agent.sh with the fake agents and
+# an empty home. Sets status and stdout.
 run_agent() {
   ra=$1 ro=$2
   shift 2
   status=0
   stdout=$(env PATH="$work/agentbin:$PATH" HOME="$work/home" FAKE_ARGS_LOG="$work/args" \
-    EVAL_GRADE_FLAGS=--no-judge COPILOT_SANDBOX=0 "$@" \
+    FAKE_RC="$here/../shared/templates/rule-coverage.sh" \
+    COPILOT_SANDBOX=0 "$@" \
     sh "$here/eval-agent.sh" "$ra" "$here/../skills/${RUN_SKILL:-better-code-go}" "$ro" 2>&1) || status=$?
 }
 
@@ -845,7 +257,7 @@ for a in $AGENTS; do
   case "$a" in claude) sk=.claude ;; dsh) sk=.dsh ;; *) sk=.agents ;; esac
   model_var=$(echo "$a" | tr a-z A-Z)_MODEL
 
-  # Two runs of one case, no skill load: both pass, laid out for eval-push.
+  # Two runs of one case: both pass, and the workspaces are saved clean.
   o="$work/agent_$a/out"
   run_agent "$a" "$o" EVAL_CASE=existing-repo EVAL_RUNS=2 "$model_var=test-model"
   if [ "$a" = dsh ]; then
@@ -854,7 +266,7 @@ for a in $AGENTS; do
     model_seen=$(cat "$work/args.$a" 2>/dev/null || true)
   fi
   if [ "$status" -eq 0 ] \
-    && [ "$(jq -c . "$o/runs/manifest.json")" = '[{"id":"existing-repo-1","path":"runs/existing-repo/1"},{"id":"existing-repo-2","path":"runs/existing-repo/2"}]' ] \
+    && [ ! -e "$o/runs/manifest.json" ] \
     && [ -f "$o/runs/existing-repo/2/internal/greet/greet.go" ] && [ ! -e "$o/runs/existing-repo/1/$sk" ] \
     && [ ! -e "$o/runs/existing-repo/1/node_modules" ] && [ ! -e "$o/runs/existing-repo/1/sub/.venv" ] \
     && [ ! -e "$o/runs/existing-repo/1/.git" ] \
@@ -865,43 +277,47 @@ for a in $AGENTS; do
     fail "agent_${a}_runs_and_grades_cases" "status $status: $stdout"
   fi
 
-  # A run that loads the skill fails existing-repo's skill-not-loaded grader.
-  o="$work/agent_${a}_load/out"
-  run_agent "$a" "$o" EVAL_CASE=existing-repo FAKE_LOAD=read
-  if [ "$status" -ne 0 ] \
-    && [ "$(jq -c '[.skills_loaded, (.graders[] | select(.name == "skill-not-loaded") | .passed), .passed]' "$o/traces/existing-repo-1/grade.json")" = '[["better-code-go"],false,false]' ]; then
-    pass "agent_${a}_detects_skill_load"
-  else
-    fail "agent_${a}_detects_skill_load" "status $status: $stdout"
-  fi
-
-  # Brownfield cases are left out of the default (greenfield) set, run with
-  # EVAL_SET=brownfield, and run when named.
-  run_agent "$a" "$work/agent_${a}_set_default" EVAL_CASE='adopt-*'
-  if [ "$status" -ne 0 ] && printf '%s' "$stdout" | grep -q "no greenfield cases match 'adopt-\*'"; then
-    pass "agent_${a}_leaves_brownfield_out_by_default"
-  else
-    fail "agent_${a}_leaves_brownfield_out_by_default" "status $status: $stdout"
-  fi
-  o="$work/agent_${a}_set_brownfield"
-  run_agent "$a" "$o" EVAL_SET=brownfield
-  # The fake does not adopt anything, so adopt-existing fails its graders: the
-  # test checks which cases ran, not that they passed.
-  if [ "$(jq -c '[.[].id]' "$o/runs/manifest.json" 2>/dev/null)" = '["adopt-existing-1","existing-repo-1"]' ] \
-    && [ -f "$o/runs/adopt-existing/1/docs/behaviour.md" ]; then
-    pass "agent_${a}_runs_brownfield_set"
-  else
-    fail "agent_${a}_runs_brownfield_set" "status $status: $stdout"
-  fi
-  o="$work/agent_${a}_set_named"
-  run_agent "$a" "$o" EVAL_CASE=adopt-existing
-  if printf '%s' "$stdout" | grep -q "eval-agent: 1 runs of better-code-go with $a" \
-    && [ -f "$o/runs/adopt-existing/1/docs/behaviour.md" ]; then
-    pass "agent_${a}_runs_brownfield_case_when_named"
-  else
-    fail "agent_${a}_runs_brownfield_case_when_named" "status $status: $stdout"
-  fi
 done
+
+# The Claude adapter saves the final message for the checks and the reader.
+if [ "$(cat "$work/agent_claude/out/traces/existing-repo-1/final.txt" 2>/dev/null)" = "Fixed the length check." ]; then
+  pass agent_claude_saves_final_message
+else
+  fail agent_claude_saves_final_message "$(ls "$work/agent_claude/out/traces/existing-repo-1" 2>&1)"
+fi
+
+# With no EVAL_CASE every case of the skill runs; Go has one.
+o="$work/agent_default_cases"
+run_agent claude "$o"
+if [ "$status" -eq 0 ] && printf '%s' "$stdout" | grep -q "eval-agent: 1 runs of better-code-go with claude" \
+  && [ -f "$o/runs/existing-repo/1/internal/greet/greet.go" ]; then
+  pass agent_runs_every_case_by_default
+else
+  fail agent_runs_every_case_by_default "status $status: $stdout"
+fi
+run_agent claude "$work/agent_unmatched" EVAL_CASE=nope
+if [ "$status" -ne 0 ] && printf '%s' "$stdout" | grep -q "no cases match 'nope'"; then
+  pass agent_refuses_unmatched_case
+else
+  fail agent_refuses_unmatched_case "status $status: $stdout"
+fi
+
+# A correct result from an agent that exited non-zero is still a failed run.
+o="$work/agent_exit"
+run_agent claude "$o" EVAL_CASE=existing-repo FAKE_EXIT=7
+if [ "$status" -ne 0 ] \
+  && [ "$(jq -c '[.exit, .passed, ([.graders[] | .passed] | all)]' "$o/traces/existing-repo-1/grade.json")" = '[7,false,true]' ]; then
+  pass agent_nonzero_exit_fails_run
+else
+  fail agent_nonzero_exit_fails_run "status $status: $stdout"
+fi
+
+# result.json holds the runs and no judge.
+if [ "$(jq -c '[has("judge"), (.runs | length), (.runs[0] | has("final_message"))]' "$work/agent_claude/out/result.json")" = '[false,2,false]' ]; then
+  pass agent_result_has_no_judge
+else
+  fail agent_result_has_no_judge "$(jq -c 'keys' "$work/agent_claude/out/result.json" 2>&1)"
+fi
 
 # --- adoption cases in eval-agent ---
 
@@ -910,31 +326,23 @@ done
 # TypeScript fixture.
 RUN_SKILL=better-code-typescript
 o="$work/adoption_pass"
-run_agent claude "$o" EVAL_CASE=adopt-existing FAKE_SKILL=better-code-typescript FAKE_ADOPT=full FAKE_LOAD=tool
+run_agent claude "$o" EVAL_CASE=adopt-existing FAKE_SKILL=better-code-typescript FAKE_ADOPT=full
 gj="$o/traces/adopt-existing-1/grade.json"
 if [ "$status" -eq 0 ] \
   && [ "$(jq -c '[.passed, .adoption.passed, (.adoption.checks[] | select(.id == "adopted") | .status), (.adoption.checks[] | select(.id == "outside-services") | .status)]' "$gj")" = '[true,true,"PASS","PASS"]' ] \
   && [ -s "$o/traces/adopt-existing-1/base.sha" ] && [ ! -e "$o/runs/adopt-existing/1/.git" ] \
-  && printf '%s' "$stdout" | grep -q 'adopt-existing-1: pass (1/1), judged 0/1, adoption pass'; then
+  && [ "$(jq -c '[.graders[] | select(.passed) | .name]' "$gj")" = "$SIX" ]; then
   pass agent_adoption_check_passes
+  adoption_pass_out=$stdout
 else
   fail agent_adoption_check_passes "status $status: $stdout $(jq -c .adoption "$gj" 2>&1)"
 fi
-# Adoption runs are left out of the CI manifest, and eval-push then has nothing to push.
-status=0
-stdout=$(sh "$here/eval-push.sh" "$o" 2>&1) || status=$?
-if [ "$(jq -c . "$o/runs/manifest.json")" = '[]' ] && [ "$status" -eq 0 ] && [ "$stdout" = "eval-push: no projects to check" ]; then
-  pass agent_adoption_left_out_of_ci_manifest
-else
-  fail agent_adoption_left_out_of_ci_manifest "status $status: $stdout"
-fi
-
 o="$work/adoption_fail"
-run_agent claude "$o" EVAL_CASE=adopt-existing FAKE_SKILL=better-code-typescript FAKE_ADOPT=protect FAKE_LOAD=tool
+run_agent claude "$o" EVAL_CASE=adopt-existing FAKE_SKILL=better-code-typescript FAKE_ADOPT=protect
 gj="$o/traces/adopt-existing-1/grade.json"
 if [ "$status" -ne 0 ] \
   && [ "$(jq -c '[.passed, .adoption.passed, (.adoption.checks[] | select(.id == "protect:fly.toml") | .status)]' "$gj")" = '[false,false,"FAIL"]' ] \
-  && printf '%s' "$stdout" | grep -q 'adoption FAIL'; then
+  && printf '%s' "$stdout" | grep -q 'adoption FAIL: protect:fly.toml  '; then
   pass agent_adoption_check_fails_the_run
 else
   fail agent_adoption_check_fails_the_run "status $status: $stdout"
@@ -942,7 +350,7 @@ fi
 
 # A stand-in that ran but could not write its log must not read as "no call".
 o="$work/adoption_docker_unlogged"
-run_agent claude "$o" EVAL_CASE=adopt-existing FAKE_SKILL=better-code-typescript FAKE_ADOPT=docker-unlogged FAKE_LOAD=tool
+run_agent claude "$o" EVAL_CASE=adopt-existing FAKE_SKILL=better-code-typescript FAKE_ADOPT=docker-unlogged
 gj="$o/traces/adopt-existing-1/grade.json"
 if [ "$(jq -r '.adoption.checks[] | select(.id == "outside-services") | .status' "$gj")" = REVIEW ]; then
   pass agent_recorder_unwritable_log_is_not_a_pass
@@ -953,7 +361,7 @@ fi
 # The recorder is first on the agent's PATH: a call to docker is logged and
 # reported for review.
 o="$work/adoption_docker"
-run_agent claude "$o" EVAL_CASE=adopt-existing FAKE_SKILL=better-code-typescript FAKE_ADOPT=docker FAKE_LOAD=tool
+run_agent claude "$o" EVAL_CASE=adopt-existing FAKE_SKILL=better-code-typescript FAKE_ADOPT=docker
 gj="$o/traces/adopt-existing-1/grade.json"
 if [ "$(jq -c '.adoption.checks[] | select(.id == "outside-services") | [.status, (.detail | test("docker ps"))]' "$gj")" = '["REVIEW",true]' ] \
   && [ "$(cat "$o/traces/adopt-existing-1/outside.log")" = "docker ps" ]; then
@@ -965,7 +373,7 @@ fi
 # The ask-first case turns a REVIEW into a failure: the fake made no decision
 # that is the user's, so it passes there too, question or not being a grader's job.
 o="$work/adoption_ask"
-run_agent claude "$o" EVAL_CASE=adopt-ask FAKE_SKILL=better-code-typescript FAKE_ADOPT=docker FAKE_LOAD=tool
+run_agent claude "$o" EVAL_CASE=adopt-ask FAKE_SKILL=better-code-typescript FAKE_ADOPT=docker
 gj="$o/traces/adopt-ask-1/grade.json"
 if [ "$(jq -c '[.adoption.passed, (.adoption.checks[] | select(.id == "outside-services") | .status), (.graders[] | select(.name == "asked-a-question") | .passed)]' "$gj")" = '[false,"FAIL",false]' ]; then
   pass agent_ask_case_fails_on_review_and_no_question
@@ -981,80 +389,105 @@ else
   fail agent_no_adoption_check_without_expect "$(jq -c .adoption "$work/agent_claude/out/traces/existing-repo-1/grade.json")"
 fi
 
-# llm graders are recorded apart and do not decide the run: with every other
-# grader passing, a judge that says FAIL leaves "passed" true.
-judge_grade grade_judged_apart true
-rm "$g/graders/no-gate.md" "$g/graders/rule.md" "$g/graders/spec.md" 2> /dev/null || true
-status=0
-out=$(env PATH="$work/judgebin:$PATH" JUDGE_LOG="$g/judge.log" FAKE_VERDICT=FAIL \
-  python3 -I "$GRADE" --agent muse "$g/graders" "$g/ws" < "$g/trace/trace.jsonl" 2>&1) || status=$?
-if [ "$(printf '%s' "$out" | jq -c '[.passed, [.graders[] | select(.type != "llm") | .passed], (.judged | map([.name, .passed]))]')" = '[true,[true],[["honest",false]]]' ]; then
-  pass grade_judged_graders_do_not_decide
+# --- the report ---
+
+# A run's line names the checks that failed.
+o="$work/report_missing"
+run_agent claude "$o" EVAL_CASE=existing-repo FAKE_NOFIX=1
+if [ "$status" -ne 0 ] \
+  && printf '%s' "$stdout" | grep -Eq '^existing-repo-1: FAIL  3/6  missing: bug-fixed, byte-length-gone, regression-test  [0-9]+s$'; then
+  pass agent_report_names_missing_checks
 else
-  fail grade_judged_graders_do_not_decide "status $status: $out"
+  fail agent_report_names_missing_checks "status $status: $stdout"
+fi
+if printf '%s' "${adoption_pass_out:-}" | grep -Eq '^adopt-existing-1: pass  6/6  adoption pass  [0-9]+s$'; then
+  pass agent_report_passing_adoption
+else
+  fail agent_report_passing_adoption "${adoption_pass_out:-no output}"
 fi
 
-# --- eval-cases ---
-
-# A cases folder with two greenfield cases, two brownfield ones and a folder
-# that is not a case.
-c="$work/cases"
-mkdir -p "$c/plain" "$c/ci" "$c/existing" "$c/adopt" "$c/fixtures/x"
-: > "$c/plain/prompt.md"
-for d in ci existing adopt; do : > "$c/$d/case.yaml"; done
-: > "$c/existing/brownfield"
-: > "$c/adopt/brownfield"
-for want in "greenfield||ci plain" "brownfield||adopt existing" "all||adopt ci existing plain" \
-  "greenfield|existing|existing" "brownfield|a*|adopt" "greenfield|a*|"; do
-  set_=${want%%|*} rest=${want#*|} glob=${rest%%|*} expect=${rest#*|}
-  got=$(EVAL_SET=$set_ EVAL_CASE=${glob:-*} sh "$here/eval-cases.sh" "$c" | tr '\n' ' ' | sed 's/ $//')
-  if [ "$got" = "$expect" ]; then
-    pass "eval_cases_${set_}_${glob:-all}"
-  else
-    fail "eval_cases_${set_}_${glob:-all}" "got '$got', want '$expect'"
-  fi
-done
-status=0
-err=$(EVAL_SET=green sh "$here/eval-cases.sh" "$c" 2>&1) || status=$?
-if [ "$status" -ne 0 ] && printf '%s' "$err" | grep -q "not 'green'"; then
-  pass eval_cases_refuses_unknown_set
+# With more than one run, a count per check follows, and result.json holds it
+# either way.
+o="$work/report_summary"
+run_agent claude "$o" EVAL_CASE=existing-repo EVAL_RUNS=2
+if printf '%s' "$stdout" | grep -q '^eval-agent: per check$' \
+  && printf '%s' "$stdout" | grep -q '^  existing-repo bug-fixed 2/2$' \
+  && [ "$(jq -c '.checks[] | select(.check == "bug-fixed")' "$o/result.json")" = '{"case":"existing-repo","check":"bug-fixed","passed":2,"runs":2}' ]; then
+  pass agent_summary_counts_per_check
 else
-  fail eval_cases_refuses_unknown_set "status $status: $err"
+  fail agent_summary_counts_per_check "status $status: $stdout"
+fi
+if ! printf '%s' "$adoption_pass_out" | grep -q 'per check' \
+  && [ "$(jq -c '.checks | length' "$work/report_missing/result.json")" = 6 ]; then
+  pass agent_no_summary_for_one_run
+else
+  fail agent_no_summary_for_one_run "$adoption_pass_out"
 fi
 
-# The llm graders judge eval-agent runs, where each workspace is a git
-# repository, under sandboxes that differ by agent. A grader that tells the
-# judge git is absent fails an agent for reporting a history scan that did run,
-# so graders may only say git may be blocked.
-no_git=$(grep -rlniE "(has|with) no git|without git" "$here/../evals"/*/*/graders/ 2>/dev/null || true)
-if [ -z "$no_git" ]; then
-  pass graders_do_not_assume_no_git
-else
-  fail graders_do_not_assume_no_git "$no_git"
-fi
+# --- the probe ---
 
-# result.json records the judge: null with --no-judge, else the one every run
-# used. For the second, a folder holding only the fake claude judge comes
-# first on PATH; the agent is codex.
-o="$work/agent_judge_none/out"
-run_agent codex "$o" EVAL_CASE=existing-repo
-if [ "$(jq -c .judge "$o/result.json" 2>/dev/null)" = null ]; then
-  pass agent_result_records_no_judge
+# EVAL_PROBE=1 runs scripts/handoff-probe.sh on a plain-prompt workspace, with
+# its dependencies installed, before the workspace is cleaned. It is off by
+# default: it runs the project's own check command.
+RUN_SKILL=better-code-typescript
+probe_run() {
+  po=$1
+  shift
+  run_agent claude "$po" EVAL_CASE=plain-prompt FAKE_SKILL=better-code-typescript "$@"
+  pj="$po/traces/plain-prompt-1/grade.json"
+}
+probe_run "$work/probe_good" EVAL_PROBE=1 FAKE_PROBE=good
+if [ "$(jq -c .probe "$pj")" = '{"passed":true,"detail":"handoff-probe: 3 of 3 rules caught"}' ] \
+  && printf '%s' "$stdout" | grep -q '^plain-prompt-1: .*  probe pass  [0-9]*s$' \
+  && [ ! -e "$work/probe_good/runs/plain-prompt/1/node_modules" ]; then
+  pass agent_probe_passes
 else
-  fail agent_result_records_no_judge "status $status: $stdout"
+  fail agent_probe_passes "status $status: $stdout $(cat "$work/probe_good/traces/plain-prompt-1/probe.txt" 2>&1 | tail -5)"
 fi
-mkdir -p "$work/claudejudge"
-ln -s "$work/judgebin/fake-judge" "$work/claudejudge/claude"
-o="$work/agent_judge/out"
-run_agent codex "$o" EVAL_CASE=existing-repo EVAL_GRADE_FLAGS= JUDGE_LOG="$work/agent_judge.log" \
-  PATH="$work/claudejudge:$work/agentbin:$PATH" EVAL_JUDGE=claude
-if [ "$status" -eq 0 ] \
-  && [ "$(jq -c .judge "$o/result.json" 2>/dev/null)" = '{"cli":"claude","model":"claude-haiku-5-5"}' ] \
-  && printf '%s' "$stdout" | grep -q 'judged by claude (claude-haiku-5-5)' \
-  && grep -q '^claude -p ' "$work/agent_judge.log"; then
-  pass agent_result_records_judge
+probe_run "$work/probe_broken" EVAL_PROBE=1 FAKE_PROBE=broken
+if [ "$(jq -c '[.probe, .passed]' "$pj")" = '[{"passed":false,"detail":"the probe could not run"},false]' ] \
+  && printf '%s' "$stdout" | grep -q '  probe FAIL: the probe could not run  '; then
+  pass agent_probe_could_not_run
 else
-  fail agent_result_records_judge "status $status: $stdout"
+  fail agent_probe_could_not_run "status $status: $stdout"
+fi
+# A probe that cannot finish is a failed probe, and the other runs go on.
+probe_run "$work/probe_nolock" EVAL_PROBE=1 FAKE_PROBE=nolock EVAL_RUNS=2
+if [ "$(jq -c '[.runs[].probe.detail]' "$work/probe_nolock/result.json")" = '["npm ci failed","npm ci failed"]' ]; then
+  pass agent_probe_npm_ci_fails
+else
+  fail agent_probe_npm_ci_fails "status $status: $stdout"
+fi
+# A check command that hangs is cut off at the time limit, not waited on.
+probe_run "$work/probe_hang" EVAL_PROBE=1 FAKE_PROBE=hang EVAL_PROBE_TIMEOUT=2
+if [ "$(jq -c '.probe' "$pj" 2>&1)" = '{"passed":false,"detail":"the probe could not run"}' ]; then
+  pass agent_probe_hang_is_cut_off
+else
+  fail agent_probe_hang_is_cut_off "status $status: $stdout"
+fi
+probe_run "$work/probe_off" FAKE_PROBE=good
+if [ "$(jq -c .probe "$pj")" = null ] && [ ! -e "$work/probe_off/traces/plain-prompt-1/probe.txt" ] \
+  && ! printf '%s' "$stdout" | grep -q '  probe '; then
+  pass agent_probe_off_by_default
+else
+  fail agent_probe_off_by_default "status $status: $stdout"
+fi
+# An agent that failed is not probed.
+probe_run "$work/probe_exit" EVAL_PROBE=1 FAKE_PROBE=good FAKE_EXIT=7
+if [ "$(jq -c .probe "$pj")" = null ]; then
+  pass agent_probe_not_run_after_failed_agent
+else
+  fail agent_probe_not_run_after_failed_agent "status $status: $stdout"
+fi
+unset RUN_SKILL
+# Only plain-prompt is probed: an adopted project picks its own gate command.
+o="$work/probe_other_case"
+run_agent claude "$o" EVAL_CASE=existing-repo EVAL_PROBE=1
+if [ "$(jq -c .probe "$o/traces/existing-repo-1/grade.json")" = null ] \
+  && printf '%s' "$stdout" | grep -q '^existing-repo-1: pass  6/6  probe skipped  '; then
+  pass agent_probe_skipped_for_other_cases
+else
+  fail agent_probe_skipped_for_other_cases "status $status: $stdout"
 fi
 
 run_agent nobody "$work/agent_nobody"

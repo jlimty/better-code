@@ -1,15 +1,14 @@
 # Codex adapter for scripts/eval-agent.sh (sourced; see that script).
 # `codex exec --json` in the workspace-write sandbox with approvals off, from
 # `codex exec --help` (codex-cli 0.175.0). The sandbox's network access is
-# turned on, as for the README's Codex Python results, so the agent can
+# turned on, as for the December 2026 Codex Python results, so the agent can
 # download dependencies like the other agents here; its sandbox still blocks
 # local ports. --ignore-user-config and --ignore-rules leave out your
 # config.toml and rules; plugins, apps, hooks and memories are disabled, and
 # every skill in ~/.agents/skills and ~/.codex/skills (system skills included)
-# is turned off through skills.config. Codex has no skill tool: a skill load is
-# a shell command that names SKILL.md (parse_codex in eval-grade.py).
+# is turned off through skills.config.
 # CODEX_MODEL is passed only when set: on a ChatGPT account in December 2026
-# Codex refused gpt-6.2-sol (the README's model) and gpt-6.1-terra, so the
+# Codex refused gpt-6.2-sol (the model in docs/results.md) and gpt-6.1-terra, so the
 # default is the account's own model.
 AGENT_BIN=codex
 AGENT_SKILLS=.agents/skills

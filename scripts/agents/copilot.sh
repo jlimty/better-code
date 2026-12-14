@@ -1,7 +1,7 @@
 # GitHub Copilot CLI adapter for scripts/eval-agent.sh (sourced; see that
 # script). `copilot -p --output-format json`, from `copilot --help` (1.0.73).
 # Copilot CLI has no sandbox of its own, so on macOS the run is wrapped in
-# sandbox-exec, as the README's later Copilot rounds were: writes kept to the
+# sandbox-exec, as the later December 2026 Copilot runs were: writes kept to the
 # workspace, temp folders, Copilot's own state and the usual package caches,
 # network on. COPILOT_SANDBOX=0 turns the wrapper off. The default model is
 # `auto` (the one Copilot Free offers); for `deepseek-flash` through bring-your-
@@ -9,9 +9,7 @@
 # `copilot help providers` says and COPILOT_MODEL=deepseek-flash. COPILOT_EFFORT
 # is passed only when set. Copilot has no switch to leave out personal skills
 # (~/.copilot/skills, ~/.agents/skills); a better-code skill there would make
-# the run meaningless, so the run refuses to start with one. Skill loads: its
-# skill tool, or a view or bash call that names SKILL.md (parse_copilot in
-# eval-grade.py).
+# the run meaningless, so the run refuses to start with one.
 AGENT_BIN=copilot
 AGENT_SKILLS=.agents/skills
 AGENT_MODEL=${COPILOT_MODEL:-auto}

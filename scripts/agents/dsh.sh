@@ -2,11 +2,10 @@
 # Runs the CLI the desktop app bundles, `dsh --profile headless --json`, from
 # its --help (0.2.2-rc.5). The headless profile's workspace-write preset asks
 # for approval and nobody can answer, so the run uses danger-full-access, as
-# the README's DeepSeek Harness results did: no sandbox, network on. Model and
+# the December 2026 DeepSeek Harness results did: no sandbox, network on. Model and
 # effort go in a --patch overlay written to the trace folder; your profile is
 # not changed. DSH_AGENTS_HOME points at an empty folder so your personal
-# ~/.agents/skills/ is left out. Skill loads: its skill tool, or a read or
-# bash call that names SKILL.md (parse_dsh in eval-grade.py).
+# ~/.agents/skills/ is left out.
 AGENT_BIN=${DSH_BIN:-dsh}
 if ! command -v "$AGENT_BIN" > /dev/null && [ -x "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" ]; then
   AGENT_BIN="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"

@@ -5,8 +5,7 @@
 # your personal skills (~/.claude/skills) and plugins; --strict-mcp-config
 # leaves out your MCP servers. Bash runs in Claude Code's sandbox, writes kept
 # to the workspace, with the package registries the skills use allowed.
-# Skill loads: its Skill tool, or a Read or Bash call that opens SKILL.md
-# (parse_claude in eval-grade.py).
+# agent_final gives the final message from the result event.
 AGENT_BIN=claude
 AGENT_SKILLS=.claude/skills
 # Claude Code's own record of the files it wrote.
@@ -24,4 +23,9 @@ agent_run() {
     --model "$AGENT_MODEL" --effort "$AGENT_EFFORT" \
     --setting-sources project,local --strict-mcp-config \
     --permission-mode bypassPermissions --settings "$CLAUDE_SANDBOX" < "$1"
+}
+
+# agent_final TRACE_FILE: the text of the last result event, or nothing.
+agent_final() {
+  jq -rs '[.[] | select(.type? == "result")] | last | .result // "" | strings' "$1"
 }
