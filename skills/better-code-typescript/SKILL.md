@@ -142,6 +142,8 @@ Report what you ran and what each printed. Then give a `Gates:` list with one li
 - `not available`: an existing repository's versions cannot run it, so it was left out; say what would make it available and what goes unchecked.
 
 Leave no gate off the list, so the reviewer can see exactly what still needs checking.
+
+**Your sandbox is not the project.** When your own sandbox stops a gate from running (it blocks ports or the network, or a folder is read-only), do not change code, tests, dependencies or config to get round it. That includes picking another test library or an in-process stand-in because the real one cannot run here, and skipping a test. The gate is `not run`, with the command you ran and what the sandbox refused. Do not say it will pass in CI unless you saw a CI run.
 <!-- /shared:verify-report -->
 
 ## Common mistakes
