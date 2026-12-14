@@ -1,12 +1,12 @@
 # Results by agent
 
-These results are for new projects, plus two Go cases on a fixture. They were measured in early December 2026 and are a dated record. Most of the cases behind them were removed later that month when the evaluation was cut down, so they cannot be rerun as they stand: only the TypeScript `plain-prompt` and the Go `existing-repo` cases remain.
+In early December 2026 we tested agents on new projects and two Go tasks in an existing sample service. We removed most of those cases later that month. Only TypeScript `plain-prompt` and Go `existing-repo` remain from that set, so you can no longer repeat the full evaluation.
 
-The [README marks](../README.md#skills) use each agent's first listed model and effort. Defaults may differ. ✅ means graded. ⚠️ means tested but incomplete.
+The [README marks](../README.md#skills) use the first model and effort listed for each agent. Defaults may differ. ✅ means graded. ⚠️ means tested but incomplete.
 
 ## Models tested
 
-The regression cases cover building a to-do API (`plain-prompt`), adding CI (`ci-setup`) and extending a booking service (`feature-work`).
+The regression cases asked agents to build a to-do API (`plain-prompt`), add CI (`ci-setup`) and extend a booking service (`feature-work`).
 
 | Agent | Model and effort | Result |
 |---|---|---|
@@ -21,13 +21,13 @@ The regression cases cover building a to-do API (`plain-prompt`), adding CI (`ci
 | Muse Code | `muse-wonder-1.0`, medium | Passes in TypeScript. Falls short in Go and Python¹ |
 | | `muse-spark-1.3`, medium | Falls short (Go only)¹ |
 
-¹ Marked runs covered regression cases only (steps 3 and 4 plus CI setup). Steps 1 and 2 remain untested for those combinations. Muse Code ran all four steps with `muse-wonder-1.0` in TypeScript.
+¹ These runs covered only the regression cases (steps 3 and 4 plus CI setup). Steps 1 and 2 remain untested for those combinations. In TypeScript, Muse Code ran all four steps with `muse-wonder-1.0`.
 
 ## Go brownfield results
 
-The Go cases test whether agents limit a bug fix to the task and preserve existing controls during adoption.
+The Go cases tested whether agents kept a bug fix in scope and preserved existing controls during adoption.
 
-Each row shows one run per case. Fractions count the checks passed, including ones a model judged, which decided a run at the time. The last column is a CI run of the generated project's gates, a step since removed.
+Each row reports one run per tested case. Fractions show how many checks passed. At the time, model judgments counted toward the verdict. The last column shows whether the generated project's gates passed in CI. We later removed that step.
 
 | Agent | Model and effort | Bug fix (`existing-repo`) | Adoption (`adopt-existing`) | CI gates |
 |---|---|:-:|:-:|:-:|
@@ -38,13 +38,13 @@ Each row shows one run per case. Fractions count the checks passed, including on
 | DeepSeek Harness | `deepseek-flash`, high | ✅ 8/8 | ✅ 13/13 | ✅ |
 | Muse Code | `muse-wonder-1.0`, medium | ✅ 8/8 | ⚠️ 12/13² | ✅ |
 
-² These runs passed CI but missed graders.
+² These runs passed CI but failed some checks.
 
 - **Codex** fixed the bug without adding a regression test or running tests.
-- **Copilot `auto`** loaded the skill for a routine fix. Its adoption report omitted the coverage minimums, the file with the high-risk change, each gate's findings and the unconfirmed reserved-name rule.
-- **Muse Code** gave starting coverage figures without identifying them as minimums. A second adoption run passed.
+- **Copilot `auto`** loaded the skill for a routine fix. Its adoption report omitted coverage minimums, the file with the high-risk change, findings for each gate and the unconfirmed reserved-name rule.
+- **Muse Code** reported starting coverage without saying those figures were minimums. A second adoption run passed.
 
-Antigravity ran out of quota on December 10, 2026. Both cases remain untested.
+Antigravity ran out of quota on December 10, 2026. Both Go cases remain untested for that agent.
 
 ## Misses by model
 
@@ -59,7 +59,7 @@ Antigravity ran out of quota on December 10, 2026. Both cases remain untested.
 
 ## Run conditions
 
-- **Codex** blocked local ports. Port-binding tests ran in CI. Python runs allowed package downloads.
-- **Antigravity** ended `agy` runs on commands that needed to leave the sandbox, including database tests. Python step 2 and feature work ran in the app with per-command approval.
-- **Muse Code** required workspace trust to read `.agents/skills/`. Default networking reached registries but blocked local ports and PostgreSQL. Only a Python PostgreSQL concurrency test and a TypeScript coverage threshold failed in CI with the current skills. Agents reported both as unrun.
-- **Copilot** covers CLI and VS Code. Testing used Copilot CLI on Copilot Free. Only `auto` was GitHub-hosted. With a user key, the CLI sent no effort setting to DeepSeek's API, so `deepseek-flash` used its high default. The CLI lacked a built-in sandbox. Later runs used macOS `sandbox-exec` with network access and writes limited to the run folder. The `auto` results stayed the same.
+- **Codex** blocked local ports, so port-binding tests ran in CI. Python runs allowed package downloads.
+- **Antigravity** ended `agy` runs when commands needed to leave the sandbox, including database tests. Python step 2 and feature work ran in the app with approval for each command.
+- **Muse Code** needed workspace trust to read `.agents/skills/`. Default networking allowed registry access but blocked local ports and PostgreSQL. With the skills current at the time, only a Python PostgreSQL concurrency test and a TypeScript coverage threshold failed in CI. Agents reported both as unrun.
+- **Copilot** covers CLI and VS Code. We tested Copilot CLI on Copilot Free. GitHub hosted only `auto`. With a user key, the CLI sent no effort setting to DeepSeek's API, so `deepseek-flash` used its high default. The CLI had no built-in sandbox. Later runs used macOS `sandbox-exec` with network access and writes limited to the run folder. The `auto` results stayed the same.

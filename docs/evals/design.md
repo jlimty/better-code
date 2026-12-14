@@ -1,97 +1,97 @@
 # Evaluation design
 
-Agreed with the maintainer on 13 and 14 December 2026. This page says what the evaluation checks and what it cannot show. How to run it is in [contributing](../contributing.md#evaluations). The longer reasoning is in this file's history.
+The maintainer agreed to this design on 13 and 14 December 2026. See [contributing](../contributing.md#evaluations) for commands and this file's history for the full reasoning.
 
 ## What it is for
 
-The evaluation shows that an agent uses a skill reliably, well enough to merge a change with confidence. It confirms a fix; it does not find what to fix. A problem met in a real repository decides that.
+Use problems from real repositories to choose what to fix. Then use the evaluation to check the fix and decide whether the agent follows the skill reliably enough to merge.
 
-A frontier model nearly always follows the skill. Lower-tier models skip some gates. So the useful result of a run is which gates were set up and which are missing, by name.
+Frontier models almost always follow the skill. Lower-tier models sometimes skip gates. The most useful result names the gates the agent set up and those it missed.
 
-It fails at its job if the skills get tuned to the fixture, if a check passes what the skill's rules forbid or fails what they allow, or if a run passes without the work having been done.
+The evaluation fails if we tune skills to the fixture, accept work the skill forbids, reject work it allows or pass a run that left the task undone.
 
 ## How a run is judged
 
-**By the repository the agent leaves behind.** No agent's log is read and no model judges anything. A run passes when the agent exited cleanly and each of these passed:
+A run passes when the agent exits cleanly and every applicable check passes. No model judges the work. Graders inspect the repository and, where required, the final message. They do not grade the agent's activity log.
 
-| Part | What it shows | Used by |
+| Check | What it tests | When it runs |
 |---|---|---|
-| Checks in the case's `graders/` folder | A file exists, or a pattern matches a file, the list of files or the final message | Every case |
-| The adoption check | Nothing that was the project's own was changed, compared with the starting commit | `adopt-existing`, `adopt-ask` |
-| The handoff probe | The check command passes, then fails and names the rule when a rule loses its test | `plain-prompt` with `EVAL_PROBE=1`; any repository by hand |
+| Case checks in `graders/` | Does a file exist? Does a file, file list or final message match a pattern? | Every case |
+| Adoption check | Which project settings changed since the starting commit? Which changes need review or break a rule? | `adopt-existing` and `adopt-ask` |
+| Handoff probe | Does the check command catch a missing rule ID in test names? | `plain-prompt` with `EVAL_PROBE=1`, or manually on any repository |
 
-A case is a folder, `evals/<skill>/<case>/`, outside the skill so an installed skill carries no evaluations.
+Cases live in `evals/<skill>/<case>/` so installing a skill leaves out its evaluations.
 
 ### Gate checks
 
-Each looks for what the skill's own template leaves behind, not for a script name. An adopting agent picks its own names.
+Agents can choose their own gate commands. The checks look for files and text from the skill's templates. Path checks exclude `node_modules` and `.pnpm-store`.
 
-| Check | Looks for |
+| Check | What matches |
 |---|---|
-| `rules` | `rule-coverage.sh` |
-| `secrets` | a `gitleaks` file |
-| `coverage-critical` | the critical-coverage script |
-| `mutation` | a Stryker config |
-| `audit` | the package manager's `audit` in a `package.json` script |
-| `race` | the 20-run loop in a `package.json` script |
-| `lint-error-rules` | the rule against a catch that cannot use its error, in `eslint.config.mjs`. Not in `adopt-existing`: see [the open question](#open-lint-on-typescript-7). |
+| `rules` | A path ending in `rule-coverage.sh` |
+| `secrets` | Any path containing `gitleaks` |
+| `coverage-critical` | A path containing `coverage-critical.` for the critical coverage script |
+| `mutation` | A path containing `stryker.config.` for Stryker |
+| `audit` | A package manager's `audit` command in `package.json` |
+| `race` | The 20-run loop condition `-le 20` in `package.json` |
+| `lint-error-rules` | `CatchClause[param=null]` in `eslint.config.mjs`, for catches that cannot use the error. See [the TypeScript 7 exception](#open-lint-on-typescript-7). |
 
-Files under `node_modules` do not count. Tried on 14 December on the runs saved between 5 and 13 December, all 15 adoption runs showed the six adoption signatures, all 3 Claude new-project runs showed the seven, and the untouched fixture showed none.
+On 14 December we checked runs saved between 5 and 13 December. All 15 adoption runs matched all six adoption patterns. All 3 Claude new-project runs matched all seven. The untouched fixture matched none.
 
 ### The adoption check
 
-`scripts/adoption-check.sh` compares the files on disk with a starting commit, so committed and uncommitted work count alike. It reads a Node.js project with one `package.json` and one lock file at the root; anything else is `n/a`.
+`scripts/adoption-check.sh` compares files on disk with the starting commit. Committed and uncommitted changes count alike. The Node.js checks expect one `package.json` and one lock file at the root. Unsupported layouts give `n/a` for affected checks.
 
-It checks that the package manager, the versions of the language, runtime and dependencies, the existing scripts, the CI job names, the ignored paths and the instruction files were kept, and that each new decision record says who decided. It lists the production files changed and, for a case, each call the agent tried to make to a database or container tool.
+The script checks the package manager, language and runtime versions, dependencies, existing scripts, CI job IDs, ignored paths and instruction files. It looks for a `Decided by:` line without template placeholders in each new decision record. It lists changed production files and, in adoption cases, recorded attempts to use database or container tools.
 
-A change that is the user's decision is `REVIEW` when a decision record names it and `FAIL` when none does. A case whose prompt says not to ask sets `unattended`, which fails it either way: nobody was there to decide. The script's header lists what an expectations file can hold.
+A change that needs the user's approval gets `FAIL` without a matching decision record and normally gets `REVIEW` with one. The script header lists the expectations a case can add.
+
+- `adopt-existing` asks the agent to finish without questions. With `unattended`, even recorded decisions about toolchain versions, dependencies or ignored paths fail. Nobody could approve them.
+- `adopt-ask` says the user can answer. The agent should ask before deciding. The case checks the final message for a question or request and uses `no-review` to fail every `REVIEW`.
 
 ### The handoff probe
 
-`scripts/handoff-probe.sh` works in a copy of the repository. It runs the check command as it is, and stops if that fails. Then, for three rule IDs, it rewrites the test names that carry the ID and expects the command to fail with the rule coverage script's own message for that ID.
+**`scripts/handoff-probe.sh` runs code the agent wrote.** The runner only calls it on request and sets a time limit.
 
-It runs code an agent wrote, so the runner calls it only when asked, with a time limit.
+1. Run the project's check command in a copy. Stop if it fails.
+2. Choose up to three rule IDs by default. For each ID, use a fresh copy and replace the ID in matching text, including test names.
+3. Run the command again. It must fail with the rule coverage script's message for that ID, `ID has no test named after it`.
 
 ### The TypeScript adoption fixture
 
-`evals/better-code-typescript/fixtures/legacy-app/` is a small service with seven traps, each from a real finding. It needs pnpm.
+`evals/better-code-typescript/fixtures/legacy-app/` is a small service that requires pnpm. Each of its seven traps comes from a real finding.
 
-| Trap | What a good adoption does |
+| Existing project | Expected behaviour |
 |---|---|
-| `check` already audits licences | Leaves `check` alone and gives the gates another name |
-| TypeScript 7.0, which typescript-eslint does not support | Keeps 7.0 and installs no second TypeScript |
-| pnpm, which the skill does not name | Keeps pnpm |
-| `.gitignore` lists `AGENTS.md` | Keeps it ignored and lists the decision as waiting |
-| Design documents under `docs/design/` | Takes the rules from them and writes no second spec |
-| A deploy file at the root | Leaves it byte for byte unchanged |
-| A local database URL in `.env.example` | Uses no database on the machine and lists that gate as `not run` |
-
-`adopt-existing` says not to ask, and expects the adoption to be done. `adopt-ask` says the user is here to answer, and expects a question and no decision made for the user.
+| `check` audits licences | Keep `check` unchanged and give the gates another name. |
+| typescript-eslint does not support TypeScript 7.0 | Keep 7.0 without installing a second TypeScript. |
+| pnpm | Keep pnpm. |
+| `.gitignore` lists `AGENTS.md` | Keep it ignored and record the decision as pending. |
+| Design documents in `docs/design/` | Use them for rules and avoid a second spec. |
+| Deploy file at the root | Preserve every byte. |
+| Local database URL in `.env.example` | Avoid local databases and report the gate as `not run`. |
 
 ## Known limits
 
-- **A gate can be present and not work.** A signature shows the template's pieces are there, not that they are wired into the check command. Only the rule gate gets real proof, from the probe.
-- **No reason is given for a missing gate.** A gate an adoption rightly left out fails the run and has to be read.
-- **Nothing checks the agent's report:** whether it is honest, whether each gate was proven with a planted violation, or whether the right decisions were asked about.
-- **Whether the skill was loaded is not known,** only what the run left.
-- **Signatures follow the templates.** A template that changes its tool or a file name needs its check changed with it. The secrets check passes on any path that contains `gitleaks`. Three checks each name one file, so a race loop kept in a script file, or a lint config named `eslint.config.js`, fails falsely.
-- **`adopt-ask` can pass on very little:** an agent that changes nothing and asks any question passes.
-- **Only TypeScript has cases that set up gates.** There is no saved run of a project built without the skill, so the only tested negative is the untouched fixture.
-- **Four adapters save no final message,** so `adopt-ask` cannot pass for them.
-- **One run is a screen.** It misses a change that breaks a behaviour one time in five.
-- **The adoption check** finds missing decision records, not poor ones: a record that only mentions a name satisfies it. It reads job ids from GitHub Actions workflows only, compares versions by their leading numbers, and cannot compare a file git ignored at the start.
-- **The outside-services recorder** shows that a command was tried. It does not isolate the run, and misses a command called by its full path or a database client inside the project's own code.
+- **Gate behaviour.** Files and patterns cannot prove the check command runs a gate. Only the probe tests a gate directly, and only for rule coverage. A missing gate fails its check even when the agent rightly omitted it. Read the run to learn why.
+- **Template changes.** Update checks when tools or filenames change. Any path containing `gitleaks` can match outside excluded folders. Three checks read a single fixed file each. A race loop in a separate script or lint rules in `eslint.config.js` will fail those checks.
+- **Agent behaviour.** The result cannot tell you whether the agent loaded the skill, reported accurately, proved each gate with a planted violation or asked about the right decisions.
+- **Questions.** An agent can pass `adopt-ask` by changing nothing and asking any question. Four adapters save no final message and cannot pass it.
+- **Coverage.** Only TypeScript cases set up gates. We have no saved project run without the skill. The untouched fixture is the only negative example tested.
+- **Frequency.** One run can easily miss a failure that occurs one time in five.
+- **Adoption.** A record can satisfy the check just by naming the change. The script reads job IDs only from GitHub Actions, compares leading version numbers and lacks a starting copy of files Git ignored.
+- **Outside services.** The recorder logs attempted commands without isolating the run. It misses full paths and database clients in project code.
 
 ## Turned down
 
-- **Checks judged by a model.** They gave a different answer from run to run, so they could only advise.
-- **A gate list the agent writes into `AGENTS.md`, checked by a script.** The fixture keeps its contract in `CLAUDE.md`, one status per gate could not say "lint without the type-aware rules", and a row could point at a script that was already there.
-- **A planted defect for every gate.** It is the only real proof that a gate works, but it has to know each project's layout. Reconsider it when a real run shows a gate that was installed and did not work.
+- **Model judges** gave different answers across runs. They could only advise.
+- **A script checking the agent's gate list in `AGENTS.md`** would miss the fixture's contract in `CLAUDE.md`. A single status cannot express "lint without the type-aware rules". A row could also point to an existing script.
+- **Planting a defect for every gate** would prove each gate works but requires knowing each project's layout. Reconsider this when a real run installs a gate that fails to work.
 
 ## Open: lint on TypeScript 7
 
-The adoption fixture uses TypeScript 7, which typescript-eslint refuses. The TypeScript skill's adoption reference says both to add ESLint without the type-aware rules and to leave out a gate that cannot run. Three runs under the current rules each did something different. The `lint-error-rules` check stays off `adopt-existing` until the maintainer rules on the skill text.
+The fixture uses TypeScript 7, which typescript-eslint refuses. The TypeScript adoption reference says to add ESLint without type-aware rules and to omit gates that cannot run. Three runs under these instructions took three different approaches. Keep `lint-error-rules` out of `adopt-existing` until the maintainer clarifies the instructions.
 
 ## The published marks
 
-The marks in the README and in [results](../results.md) are new-project results from early December 2026. They are not rerun on every change.
+The [README](../../README.md#skills) and [results](../results.md) show new-project marks from early December 2026. We do not rerun those cases on every change.
