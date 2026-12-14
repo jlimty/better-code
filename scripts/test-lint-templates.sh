@@ -254,6 +254,9 @@ if (cd "$p" && npm install --no-audit --no-fund --save-exact -D "typescript@$ts7
     # pass on the same findings, fail on one more, fail on one fewer.
     cp "$templates/lint-baseline.mjs" "$p/scripts/lint-baseline.mjs"
     base() { (cd "$p" && PATH="$p/node_modules/.bin:$PATH" node scripts/lint-baseline.mjs "$@") > "$p/baseline.out" 2>&1; }
+    # The script meets the lint rules it is copied beside.
+    (cd "$p" && npx oxlint --format unix scripts) 2>&1 | sed "s#^$(cd "$p" && pwd -P)/##" > "$p/scripts.findings"
+    clean oxlint_clean_baseline_script "$p/scripts.findings" scripts/lint-baseline.mjs
     if base --init && base; then pass baseline_init_then_pass; else fail baseline_init_then_pass "$(tail -3 "$p/baseline.out" | tr '\n' ' ')"; fi
     cp "$p/src/empty-catch.ts" "$p/src/empty-catch.keep"
     printf 'export async function again(): Promise<void> {\n\ttry {\n\t\tawait work();\n\t} catch (error) {}\n}\n' >> "$p/src/empty-catch.ts"

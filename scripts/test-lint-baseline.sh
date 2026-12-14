@@ -158,10 +158,10 @@ expect updated_baseline_passes 0 'no finding beyond the 1 recorded'
 broken="$work/broken.txt"
 echo 'Failed to parse oxlint configuration file.' > "$broken"
 run "$d" "$broken"
-expect unreadable_output_is_error 2 'printed no findings list' 'Failed to parse'
+expect unreadable_output_is_error 2 'oxlint output is not JSON' 'Failed to parse'
 : > "$work/empty.txt"
 FAKE_STATUS=0 run "$d" "$work/empty.txt"
-expect empty_output_is_error 2 'printed no findings list'
+expect empty_output_is_error 2 'oxlint output is not JSON'
 echo '{"number_of_files": 1}' > "$work/nolist.json"
 FAKE_STATUS=0 run "$d" "$work/nolist.json"
 expect missing_list_is_error 2 'printed no findings list'

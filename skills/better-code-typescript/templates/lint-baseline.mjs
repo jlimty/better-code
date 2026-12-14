@@ -37,8 +37,8 @@ if (run.error) stop(2, `oxlint did not start: ${run.error.message}`);
 let diagnostics;
 try {
 	diagnostics = JSON.parse(run.stdout).diagnostics;
-} catch {
-	diagnostics = undefined;
+} catch (error) {
+	stop(2, `oxlint output is not JSON (${error.message}), exit ${run.status}:\n${run.stdout}${run.stderr}`);
 }
 if (!Array.isArray(diagnostics)) {
 	stop(2, `oxlint printed no findings list (exit ${run.status}):\n${run.stdout}${run.stderr}`);
@@ -67,8 +67,8 @@ let baseline = {};
 if (existsSync(BASELINE)) {
 	try {
 		baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
-	} catch {
-		stop(2, `${BASELINE} is not valid JSON`);
+	} catch (error) {
+		stop(2, `${BASELINE} is not valid JSON: ${error.message}`);
 	}
 }
 
