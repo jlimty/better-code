@@ -317,6 +317,7 @@ if [ "$status" -eq 0 ] \
   && [ -s "$o/traces/adopt-existing-1/base.sha" ] && [ ! -e "$o/runs/adopt-existing/1/.git" ] \
   && [ "$(jq -c '[.graders[] | select(.passed) | .name]' "$gj")" = "$SIX" ]; then
   pass agent_adoption_check_passes
+  adoption_pass_out=$stdout
 else
   fail agent_adoption_check_passes "status $status: $stdout $(jq -c .adoption "$gj" 2>&1)"
 fi
@@ -325,7 +326,7 @@ run_agent claude "$o" EVAL_CASE=adopt-existing FAKE_SKILL=better-code-typescript
 gj="$o/traces/adopt-existing-1/grade.json"
 if [ "$status" -ne 0 ] \
   && [ "$(jq -c '[.passed, .adoption.passed, (.adoption.checks[] | select(.id == "protect:fly.toml") | .status)]' "$gj")" = '[false,false,"FAIL"]' ] \
-  && printf '%s' "$stdout" | grep -q 'adoption FAIL'; then
+  && printf '%s' "$stdout" | grep -q 'adoption FAIL: protect:fly.toml  '; then
   pass agent_adoption_check_fails_the_run
 else
   fail agent_adoption_check_fails_the_run "status $status: $stdout"
@@ -370,6 +371,41 @@ if [ "$(jq -c .adoption "$work/agent_claude/out/traces/existing-repo-1/grade.jso
   pass agent_no_adoption_check_without_expect
 else
   fail agent_no_adoption_check_without_expect "$(jq -c .adoption "$work/agent_claude/out/traces/existing-repo-1/grade.json")"
+fi
+
+# --- the report ---
+
+# A run's line names the checks that failed.
+o="$work/report_missing"
+run_agent claude "$o" EVAL_CASE=existing-repo FAKE_NOFIX=1
+if [ "$status" -ne 0 ] \
+  && printf '%s' "$stdout" | grep -Eq '^existing-repo-1: FAIL  3/6  missing: bug-fixed, byte-length-gone, regression-test  [0-9]+s$'; then
+  pass agent_report_names_missing_checks
+else
+  fail agent_report_names_missing_checks "status $status: $stdout"
+fi
+if printf '%s' "${adoption_pass_out:-}" | grep -Eq '^adopt-existing-1: pass  6/6  adoption pass  [0-9]+s$'; then
+  pass agent_report_passing_adoption
+else
+  fail agent_report_passing_adoption "${adoption_pass_out:-no output}"
+fi
+
+# With more than one run, a count per check follows, and result.json holds it
+# either way.
+o="$work/report_summary"
+run_agent claude "$o" EVAL_CASE=existing-repo EVAL_RUNS=2
+if printf '%s' "$stdout" | grep -q '^eval-agent: per check$' \
+  && printf '%s' "$stdout" | grep -q '^  existing-repo bug-fixed 2/2$' \
+  && [ "$(jq -c '.checks[] | select(.check == "bug-fixed")' "$o/result.json")" = '{"case":"existing-repo","check":"bug-fixed","passed":2,"runs":2}' ]; then
+  pass agent_summary_counts_per_check
+else
+  fail agent_summary_counts_per_check "status $status: $stdout"
+fi
+if ! printf '%s' "$adoption_pass_out" | grep -q 'per check' \
+  && [ "$(jq -c '.checks | length' "$work/report_missing/result.json")" = 6 ]; then
+  pass agent_no_summary_for_one_run
+else
+  fail agent_no_summary_for_one_run "$adoption_pass_out"
 fi
 
 run_agent nobody "$work/agent_nobody"

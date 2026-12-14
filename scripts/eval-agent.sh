@@ -165,9 +165,14 @@ if [ "$1" = --one ]; then
   # saved result would otherwise hold hundreds of megabytes.
   find "$ws" -type d \( -name .git -o -name .venv -o -name node_modules -o -name __pycache__ \
     -o -name .mypy_cache -o -name .ruff_cache -o -name .pytest_cache \) -prune -exec rm -rf {} +
-  jq -r '"\(.case)-\(.run): \(if .passed then "pass" else "FAIL" end) (\([.graders[] | select(.passed)] | length)/\(.graders | length))"
-      + (if .adoption then ", adoption \(if .adoption.passed then "pass" else "FAIL" end)" else "" end)
-      + " \(.seconds)s"' "$td/grade.json"
+  # One line a run: what passed, then by name what did not.
+  jq -r '([.graders[] | select(.passed | not) | .name]) as $missing
+    | "\(.case)-\(.run): \(if .passed then "pass" else "FAIL" end)  \([.graders[] | select(.passed)] | length)/\(.graders | length)"
+      + (if ($missing | length) > 0 then "  missing: " + ($missing | join(", ")) else "" end)
+      + (if .adoption == null then ""
+         elif .adoption.passed then "  adoption pass"
+         else "  adoption FAIL: " + ([.adoption.checks[] | select(.status == "FAIL") | .id] | join(", ")) end)
+      + "  \(.seconds)s"' "$td/grade.json"
   exit 0
 fi
 
@@ -206,9 +211,17 @@ echo "eval-agent: $(wc -l < "$list" | tr -d ' ') runs of $name with $agent, ${AG
 xargs -P "${EVAL_JOBS:-4}" -n 2 sh "$here/eval-agent.sh" --one "$agent" "$skill_dir" "$out" < "$list"
 rm -f "$list"
 
-jq -s '{agent: $a, model: $m, effort: $e, runs: .}' \
+# "checks" counts, for each case and check, the runs that passed it.
+jq -s '{agent: $a, model: $m, effort: $e, runs: .,
+        checks: ([.[] | .case as $c | .graders[] | {case: $c, check: .name, passed}]
+                 | group_by([.case, .check])
+                 | map({case: .[0].case, check: .[0].check, passed: ([.[] | select(.passed)] | length), runs: length}))}' \
   --arg a "$agent" --arg m "${AGENT_MODEL:-}" --arg e "${AGENT_EFFORT:-}" \
   "$out"/traces/*/grade.json > "$out/result.json"
+if [ "${EVAL_RUNS:-1}" -gt 1 ]; then
+  echo "eval-agent: per check"
+  jq -r '.checks[] | "  \(.case) \(.check) \(.passed)/\(.runs)"' "$out/result.json"
+fi
 failed=$(jq '[.runs[] | select(.passed | not)] | length' "$out/result.json")
 echo "eval-agent: $(jq '.runs | length' "$out/result.json") runs, $failed failed; result in $out/result.json"
 [ "$failed" -eq 0 ]
