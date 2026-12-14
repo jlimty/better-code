@@ -1,6 +1,5 @@
 # Antigravity adapter for scripts/eval-agent.sh (sourced; see that script).
-# Moved from scripts/agy-eval.sh on the unmerged agy-eval branch, which can be
-# deleted when this lands. agy runs in its own sandbox (--sandbox). Headless agy
+# agy runs in its own sandbox (--sandbox). Headless agy
 # refuses every shell command it would have to ask about, so the run gets one
 # session-only allow-rule, command(*), through --settings; nothing is saved to
 # agy's settings. A command that needs to leave the sandbox, as a database test

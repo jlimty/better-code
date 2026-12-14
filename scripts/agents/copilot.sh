@@ -1,7 +1,7 @@
 # GitHub Copilot CLI adapter for scripts/eval-agent.sh (sourced; see that
 # script). `copilot -p --output-format json`, from `copilot --help` (1.0.73).
 # Copilot CLI has no sandbox of its own, so on macOS the run is wrapped in
-# sandbox-exec, as the README's later Copilot rounds were: writes kept to the
+# sandbox-exec, as the later December 2026 Copilot runs were: writes kept to the
 # workspace, temp folders, Copilot's own state and the usual package caches,
 # network on. COPILOT_SANDBOX=0 turns the wrapper off. The default model is
 # `auto` (the one Copilot Free offers); for `deepseek-flash` through bring-your-
