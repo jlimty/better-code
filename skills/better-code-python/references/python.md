@@ -52,7 +52,7 @@ Merge into the project's ruff config (it usually already selects `E`, `F`, `B`, 
 ```toml
 [tool.ruff.lint]
 extend-select = [
-    "BLE",  # `except Exception:` / bare except that does not re-raise
+    "BLE",  # `except Exception:` that does not re-raise (a bare `except:` is E722)
     "PGH",  # blanket `# type: ignore` and `# noqa`
     "TID",  # banned APIs, below
     "B",    # B904: `raise ... from` inside except
@@ -67,7 +67,7 @@ extend-select = [
 "scripts/**" = ["T201", "S603"]  # gate scripts print results and run fixed commands
 ```
 
-Show `BLE001` and `TID251` failing once (`except Exception: return None`, `with contextlib.suppress(OSError):`); neither is on by default.
+Show `BLE001` and `TID251` failing once (`except Exception: return None`, `with contextlib.suppress(OSError):`); Keep `BLE` in `extend-select`: Ruff 0.17.7 has `BLE001` on by default (tried on 14 December 2026), but an older Ruff does not, and a project that sets `select` turns the defaults off. `TID251` flags nothing until its banned list is set.
 
 ## Tool pinning
 
