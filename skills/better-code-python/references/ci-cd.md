@@ -97,7 +97,7 @@ A report-only job must end as success whatever its tool finds, or it blocks merg
             echo "## Mutation report (report-only)"
             if [ "$status" -eq 0 ] && grep -qE '^ +[0-9]+ (killed|survived|timeout|suspicious)' "$RUNNER_TEMP/mutation.txt"; then
               echo '```'
-              grep -E '^ +[0-9]+ [a-z ]+$|: survived$' "$RUNNER_TEMP/mutation.txt"
+              grep -E '^ +[0-9]+ [a-z ]+$|: (survived|no tests)$' "$RUNNER_TEMP/mutation.txt"
               echo '```'
             else
               failed=1

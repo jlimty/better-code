@@ -187,7 +187,9 @@ if [ -n "$baseline" ]; then
     fi
     basefile=/dev/null
   fi
-  per_file=$(mktemp)
+  # An explicit template: without one, macOS mktemp ignores TMPDIR, and the
+  # gate fails where only TMPDIR is writable (sandboxes, some CI runners).
+  per_file=$(mktemp "${TMPDIR:-/tmp}/coverage-gate.XXXXXX")
   new=
   trap 'rm -f "$per_file" "$per_file.raw" ${new:+"$new"}' EXIT
   if ! file_counts coverage.out > "$per_file.raw"; then

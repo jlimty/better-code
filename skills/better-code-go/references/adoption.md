@@ -86,7 +86,7 @@ After the `Gates:` list, add an `Adoption:` list:
 
   ```sh
   set -eu
-  bin=$(mktemp -d)
+  bin=$(mktemp -d "${TMPDIR:-/tmp}/golangci-lint.XXXXXX")
   trap 'rm -rf "$bin"' EXIT
   trap 'exit 1' HUP INT TERM
   GOOS=$(go env GOHOSTOS) GOARCH=$(go env GOHOSTARCH) \
