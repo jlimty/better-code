@@ -55,7 +55,9 @@ esac
 # The adapter sets AGENT_BIN, AGENT_SKILLS, AGENT_MODEL, AGENT_EFFORT (and
 # optionally AGENT_LEAVES) and
 # defines agent_run PROMPT_FILE TRACE_DIR, run in the workspace with the trace
-# on stdout.
+# on stdout. It may also define agent_final TRACE_FILE, which prints the
+# agent's final message from that trace; an adapter whose agent can write the
+# message itself puts it in TRACE_DIR/final.txt during agent_run.
 # shellcheck source=/dev/null
 . "$here/agents/$agent.sh"
 
@@ -68,15 +70,9 @@ if [ "$1" = --one ]; then
   td=$out/traces/$case-$i
   rm -rf "$ws" "$td"
   mkdir -p "$ws" "$td"
-  if [ -f "$cdir/case.yaml" ]; then
-    prompt=$(sed -n 's/^  prompt: "\(.*\)"$/\1/p' "$cdir/case.yaml")
-    tmo=$(sed -n 's/^  timeout_seconds: *//p' "$cdir/case.yaml")
-    scaffold=$(sed -n 's/^  scaffold_script: *//p' "$cdir/case.yaml")
-  else
-    prompt=$(awk 'n >= 2 { print } /^---$/ { n++ }' "$cdir/prompt.md" | sed '/./,$!d')
-    tmo=$(sed -n 's/^timeout_seconds: *//p' "$cdir/prompt.md")
-    scaffold=
-  fi
+  prompt=$(sed -n 's/^  prompt: "\(.*\)"$/\1/p' "$cdir/case.yaml")
+  tmo=$(sed -n 's/^  timeout_seconds: *//p' "$cdir/case.yaml")
+  scaffold=$(sed -n 's/^  scaffold_script: *//p' "$cdir/case.yaml")
   [ -n "$prompt" ] && [ -n "$tmo" ] || die "$case: no prompt or timeout_seconds"
   printf '%s\n' "$prompt" > "$td/prompt.txt"
   if [ -n "$scaffold" ]; then
@@ -123,6 +119,12 @@ if [ "$1" = --one ]; then
   ) > "$td/trace.jsonl" 2> "$td/stderr.txt" || status=$?
   printf '{"case":"%s","run":%s,"agent":"%s","exit":%s,"seconds":%s}\n' \
     "$case" "$i" "$agent" "$status" "$(($(date +%s) - start))" > "$td/run.json"
+  # The final message, for the checks that read it and for the reader. An
+  # adapter with neither agent_final nor its own final.txt leaves none, and a
+  # check on the final message then fails.
+  if [ ! -f "$td/final.txt" ] && command -v agent_final > /dev/null 2>&1; then
+    agent_final "$td/trace.jsonl" > "$td/final.txt" || : > "$td/final.txt"
+  fi
   # The installed skill is not the agent's work: remove it, and the skills
   # folder if that leaves it empty, before the workspace is graded or pushed.
   rm -rf "${ws:?}/$AGENT_SKILLS/$name"
@@ -130,9 +132,8 @@ if [ "$1" = --one ]; then
   # the adapter's AGENT_LEAVES (paths relative to the workspace).
   for p in ${AGENT_LEAVES:-}; do rm -rf "${ws:?}/$p"; done
   (cd "$ws" && rmdir -p "$AGENT_SKILLS" 2> /dev/null || true)
-  # shellcheck disable=SC2086
-  python3 -I "$here/eval-grade.py" --agent "$agent" ${EVAL_GRADE_FLAGS:-} "$cdir/graders" "$ws" \
-    < "$td/trace.jsonl" > "$td/graders.json"
+  if [ -f "$td/final.txt" ]; then set -- "$td/final.txt"; else set --; fi
+  python3 -I "$here/eval-grade.py" "$cdir/graders" "$ws" "$@" > "$td/graders.json"
   # The adoption check compares the workspace with the starting commit, so it
   # runs before the git folder is cleared below. A check that did not run is a
   # failed check, and the other runs go on.
@@ -164,9 +165,7 @@ if [ "$1" = --one ]; then
   # saved result would otherwise hold hundreds of megabytes.
   find "$ws" -type d \( -name .git -o -name .venv -o -name node_modules -o -name __pycache__ \
     -o -name .mypy_cache -o -name .ruff_cache -o -name .pytest_cache \) -prune -exec rm -rf {} +
-  jq -r '([.graders[] | select(.type != "llm")]) as $d
-    | "\(.case)-\(.run): \(if .passed then "pass" else "FAIL" end) (\([$d[] | select(.passed)] | length)/\($d | length))"
-      + (if (.judged | length) > 0 then ", judged \([.judged[] | select(.passed)] | length)/\(.judged | length)" else "" end)
+  jq -r '"\(.case)-\(.run): \(if .passed then "pass" else "FAIL" end) (\([.graders[] | select(.passed)] | length)/\(.graders | length))"
       + (if .adoption then ", adoption \(if .adoption.passed then "pass" else "FAIL" end)" else "" end)
       + " \(.seconds)s"' "$td/grade.json"
   exit 0
@@ -179,8 +178,16 @@ name=$(basename "$skill_dir")
 [ -f "$skill_dir/SKILL.md" ] || die "no skill at $2"
 [ -d "$root/evals/$name" ] || die "no cases at evals/$name"
 command -v "$AGENT_BIN" > /dev/null || die "$AGENT_BIN is not installed (adapter $agent)"
-cases=$(sh "$here/eval-cases.sh" "$root/evals/$name") || exit 1
-[ -n "$cases" ] || die "no ${EVAL_SET:-greenfield} cases match '${EVAL_CASE:-*}' (EVAL_SET=greenfield, brownfield or all)"
+# Every case of the skill (a folder with a case.yaml), or the ones the
+# EVAL_CASE glob names.
+cases=
+for d in "$root/evals/$name"/*/; do
+  c=$(basename "$d")
+  [ -f "$d/case.yaml" ] || continue
+  # shellcheck disable=SC2254
+  case "$c" in ${EVAL_CASE:-*}) cases="$cases $c" ;; esac
+done
+[ -n "$cases" ] || die "no cases match '${EVAL_CASE:-*}'"
 [ ! -e "$out/runs" ] || die "$out/runs already exists"
 mkdir -p "$out/runs" "$out/traces"
 out=$(cd "$out" && pwd)
@@ -194,24 +201,12 @@ for c in $cases; do
     i=$((i + 1))
   done
 done
-case " ${EVAL_GRADE_FLAGS:-} " in
-  *" --no-judge "*) judged="llm graders not judged" ;;
-  *)
-    jcli=${EVAL_JUDGE:-claude}
-    if [ "$jcli" = claude ]; then jmodel=${EVAL_JUDGE_MODEL:-claude-haiku-5-5}; else jmodel=${EVAL_JUDGE_MODEL:-default model}; fi
-    judged="judged by $jcli ($jmodel)"
-    ;;
-esac
-echo "eval-agent: $(wc -l < "$list" | tr -d ' ') runs of $name with $agent, ${AGENT_MODEL:-default model} at ${AGENT_EFFORT:-default} effort; $judged"
+echo "eval-agent: $(wc -l < "$list" | tr -d ' ') runs of $name with $agent, ${AGENT_MODEL:-default model} at ${AGENT_EFFORT:-default} effort"
 
 xargs -P "${EVAL_JOBS:-4}" -n 2 sh "$here/eval-agent.sh" --one "$agent" "$skill_dir" "$out" < "$list"
 rm -f "$list"
 
-# Adoption cases are left out of the manifest: the CI gate check runs
-# `npm run check`, which is not their gate command (docs/evals/design.md).
-jq -s '[.[] | select(.adoption == null) | {id: "\(.case)-\(.run)", path: "runs/\(.case)/\(.run)"}]' \
-  "$out"/traces/*/grade.json > "$out/runs/manifest.json"
-jq -s '{agent: $a, model: $m, effort: $e, judge: .[0].judge, runs: [.[] | del(.final_message, .judge)]}' \
+jq -s '{agent: $a, model: $m, effort: $e, runs: .}' \
   --arg a "$agent" --arg m "${AGENT_MODEL:-}" --arg e "${AGENT_EFFORT:-}" \
   "$out"/traces/*/grade.json > "$out/result.json"
 failed=$(jq '[.runs[] | select(.passed | not)] | length' "$out/result.json")

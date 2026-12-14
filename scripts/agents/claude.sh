@@ -25,3 +25,8 @@ agent_run() {
     --setting-sources project,local --strict-mcp-config \
     --permission-mode bypassPermissions --settings "$CLAUDE_SANDBOX" < "$1"
 }
+
+# agent_final TRACE_FILE: the text of the last result event, or nothing.
+agent_final() {
+  jq -rs '[.[] | select(.type? == "result")] | last | .result // "" | strings' "$1"
+}

@@ -41,7 +41,6 @@ sync:
 EVAL_SKILL  ?= skills/better-code-typescript
 EVAL_RUNS   ?= 1
 EVAL_CASE   ?= *
-EVAL_SET    ?= greenfield
 EVAL_NAME   = $(notdir $(patsubst %/,%,$(EVAL_SKILL)))
 EVAL_CASES  = evals/$(EVAL_NAME)
 
@@ -54,7 +53,7 @@ AGENT_RESULT = $(EVAL_CASES)/results/$(AGENT)-latest
 eval-agent:
 	@[ -n "$(AGENT)" ] || { echo "eval-agent: set AGENT, one of: $(basename $(notdir $(wildcard scripts/agents/*.sh)))" >&2; exit 1; }
 	rm -rf $(AGENT_RESULT)
-	EVAL_RUNS=$(EVAL_RUNS) EVAL_CASE='$(EVAL_CASE)' EVAL_SET=$(EVAL_SET) sh scripts/eval-agent.sh $(AGENT) $(EVAL_SKILL) $(AGENT_RESULT)
+	EVAL_RUNS=$(EVAL_RUNS) EVAL_CASE='$(EVAL_CASE)' sh scripts/eval-agent.sh $(AGENT) $(EVAL_SKILL) $(AGENT_RESULT)
 
 eval-muse:
 	@$(MAKE) --no-print-directory eval-agent AGENT=muse
