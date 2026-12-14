@@ -3,8 +3,6 @@
 # which reaches package registries. The run leaves out your personal skills and
 # rules from ~/.claude and ~/.codex (--no-foreign-personal-context); it reads a
 # project's .agents/skills/ only in a trusted workspace (--trust-workspace).
-# Skill loads: its read_skill tool, or a read_file or shell command that opens
-# SKILL.md (parse_muse in eval-grade.py).
 AGENT_BIN=muse
 AGENT_SKILLS=.agents/skills
 AGENT_MODEL=${MUSE_MODEL:-muse-wonder-1.0}

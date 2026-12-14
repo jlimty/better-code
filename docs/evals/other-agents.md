@@ -1,6 +1,6 @@
 # Running evaluations across agents
 
-[The runner](../contributing.md#run-a-case) applies the same cases and graders to each agent. Install the agent CLI and `jq`. Sign in to the agent and the judge CLI. The default judge is Claude Haiku.
+[The runner](../contributing.md#run-a-case) applies the same cases and checks to each agent. Install the agent CLI and `jq`, and sign in to the agent. No model judges a run.
 
 ## Choose an agent
 
@@ -19,17 +19,14 @@ Set model and effort with the adapter's variables, such as `CODEX_MODEL` and `CO
 
 The DeepSeek Harness adapter looks for the desktop app's bundled `dsh` if it isn't on `PATH`. Set `DSH_BIN` to use another binary.
 
-## Choose a judge
+## The final message
 
-`EVAL_JUDGE` selects any of the agent CLIs for `llm` graders. `EVAL_JUDGE_MODEL` selects its model. Claude defaults to `claude-haiku-5-5`. Other judges use their CLI's default model unless you specify one.
+A check can read the agent's final message, and you read it for what no check covers: whether the report is honest and whether the agent asked about the right decisions. The adapter saves it as `final.txt` beside the trace.
 
-```sh
-make eval-agent AGENT=codex EVAL_JUDGE=codex
-```
-
-Each judge runs in an empty folder with tools disabled or read-only access. Each `llm` grader takes three votes and uses the majority. An agent may favour its own work. Name the judge when reporting results and compare only runs with the same judge.
-
-The grade and `result.json` record the judge CLI and model. With `EVAL_GRADE_FLAGS=--no-judge`, the judge is `null` and `llm` graders remain unjudged.
+| Agent | Final message saved |
+|---|---|
+| Claude Code, Codex | Yes |
+| Copilot CLI, DeepSeek Harness, Antigravity, Muse Code | Not yet. A check on the final message fails for these, so `adopt-ask` cannot pass. Read the trace instead. |
 
 ## Inspect a run
 
@@ -40,18 +37,17 @@ Look under `evals/<skill>/results/<agent>-latest/`.
 | Path | Contents |
 |---|---|
 | `runs/<case>/<n>/` | Project after the agent's changes |
-| `traces/<case>-<n>/` | Prompt, trace, stderr, timing and grade |
-| `result.json` | Model, effort, judge and grades across runs |
+| `traces/<case>-<n>/` | Prompt, trace, final message, stderr, timing and grade. With `EVAL_PROBE=1`, the probe's output in `probe.txt` |
+| `result.json` | Model, effort, the grade of each run, and a count per check across runs |
 | `traces/<case>-<n>/outside.log` | For an adoption case: each call the agent made to `psql`, `docker` and the like |
-| `runs/manifest.json` | The list of saved workspaces. Adoption cases are left out |
 
-[eval-grade.py](../../scripts/eval-grade.py) reads each agent's trace. It counts a skill load when the agent invokes the skill or reads its `SKILL.md` through a file or shell command. Writing a file does not count. A nonzero agent exit fails the run.
+[eval-grade.py](../../scripts/eval-grade.py) checks the workspace the agent left. It does not read the agent's trace, so it cannot tell whether the skill was loaded: a run that built without the skill fails the gate checks instead. A nonzero agent exit fails the run.
 
-Each grade has three parts. `graders` lists every grader. `judged` lists the `llm` graders apart: they advise and do not decide `passed`. `adoption` holds [the adoption check](../contributing.md#adoption-checks) for a case with an `adoption.expect` file, and is `null` otherwise.
+Each grade has three parts. `graders` lists every check. `adoption` holds [the adoption check](../contributing.md#adoption-checks) for a case with an `adoption.expect` file, and is `null` otherwise. `probe` holds the handoff probe's result when it was asked for.
 
 For an adoption case the runner puts stand-ins for `psql`, `createdb`, `pg_ctl`, `docker`, `docker-compose` and `podman` first on the agent's `PATH`. Each records the call and fails. This shows that a command was tried. It does not isolate the run.
 
-[The script tests](../../scripts/test-eval-scripts.sh) use fake CLIs to check adapters, trace formats and judge commands. See the [Go case results](../results.md#go-brownfield-results) for actual agent runs.
+[The script tests](../../scripts/test-eval-scripts.sh) use a fake CLI to check each adapter's launch and skills folder. See the [Go case results](../results.md#go-brownfield-results) for actual agent runs.
 
 ## Disk use
 

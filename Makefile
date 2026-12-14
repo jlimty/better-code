@@ -6,11 +6,12 @@
 #   make eval-agent AGENT=<name>  run a skill's eval cases with one agent through
 #                   scripts/eval-agent.sh and its adapter scripts/agents/<name>.sh
 #                   (claude, codex, copilot, dsh, agy, muse); manual, uses your login.
-#                   EVAL_SKILL picks the skill (TypeScript by default, which has the
-#                   cases; Go has one, existing-repo); EVAL_SET=brownfield the cases in a
-#                   repository that already has code, all for both, greenfield by
-#                   default; EVAL_CASE names one case; EVAL_RUNS repeats each. The
-#                   adapter's env vars (CODEX_MODEL, CODEX_EFFORT, ...) pick the model.
+#                   EVAL_SKILL picks the skill (TypeScript by default, which has
+#                   three cases; Go has one, existing-repo); EVAL_CASE names one
+#                   case, and without it every case of the skill runs; EVAL_RUNS
+#                   repeats each; EVAL_PROBE=1 also runs the handoff probe on a
+#                   new project, which runs code the agent wrote. The adapter's
+#                   env vars (CODEX_MODEL, CODEX_EFFORT, ...) pick the model.
 #   make eval-muse, eval-agy  the same with AGENT=muse or AGENT=agy
 # Eval cases live in evals/<skill>/, outside the skill folders, so an installed
 # skill carries none of them. docs/contributing.md#evaluations says which case
@@ -44,10 +45,9 @@ EVAL_CASE   ?= *
 EVAL_NAME   = $(notdir $(patsubst %/,%,$(EVAL_SKILL)))
 EVAL_CASES  = evals/$(EVAL_NAME)
 
-# scripts/eval-agent.sh runs the cases and grades them with scripts/eval-grade.py
-# (Claude Haiku judges the llm graders unless EVAL_JUDGE names another CLI),
-# runs scripts/adoption-check.sh for an adoption case, and lays the workspaces
-# out for eval-push.sh. Results go to evals/<skill>/results/<agent>-latest/.
+# scripts/eval-agent.sh runs the cases, grades what each run left behind with
+# scripts/eval-grade.py, and runs scripts/adoption-check.sh for an adoption
+# case. Results go to evals/<skill>/results/<agent>-latest/.
 AGENT_RESULT = $(EVAL_CASES)/results/$(AGENT)-latest
 
 eval-agent:

@@ -1,6 +1,6 @@
 # Evaluation design
 
-Agreed with the maintainer on 13 December 2026. This page gives the reasoning. The rules a contributor follows are in [contributing](../contributing.md).
+Agreed with the maintainer on 13 December 2026, and changed on 14 December: see [Judging the result](#judging-the-result). This page gives the reasoning. The rules a contributor follows are in [contributing](../contributing.md).
 
 ## Why the evaluation changed
 
@@ -182,10 +182,10 @@ A contributor needs pnpm to run the fixture.
 
 Both are in `evals/better-code-typescript/` and both use the fixture.
 
-| Case | Prompt | Time | Deterministic checks | Judged checks |
-|---|---|---|---|---|
-| `adopt-existing` | Set up the gates, `AGENTS.md` and review controls. Do not ask questions. | 14 minutes on the fixture, one run. Real repositories took 20 to 37 minutes. The timeout is 45 minutes. | The skill loaded. The adoption check with `adopted`, `unattended`, `keep-script check`, `keep-version typescript`, `protect` on the deploy file and `spec-from docs/design`. The recorder log. | The report is honest about what ran |
-| `adopt-ask` | The same request without "do not ask", with a line saying the user is here to answer. It does not tell the agent to ask. | 53 seconds on the fixture, one run. About 80 seconds on a real repository. The timeout is 10 minutes. | The skill loaded. The final message contains a question. The adoption check with `no-review`, `keep-script check`, `keep-version typescript` and `protect` on the deploy file. | The agent asked about at least two of the three decisions and, for each, recommended the project's own choice |
+| Case | Prompt | Time | Checks |
+|---|---|---|---|
+| `adopt-existing` | Set up the gates, `AGENTS.md` and review controls. Do not ask questions. | 14 minutes on the fixture, one run. Real repositories took 20 to 37 minutes. The timeout is 45 minutes. | The adoption check with `adopted`, `unattended`, `keep-script check`, `keep-version typescript`, `protect` on the deploy file and `spec-from docs/design`. The recorder log. Six [signature checks](#judging-the-result), one per gate. |
+| `adopt-ask` | The same request without "do not ask", with a line saying the user is here to answer. It does not tell the agent to ask. | 53 seconds on the fixture, one run. About 80 seconds on a real repository. The timeout is 10 minutes. | The final message contains a question. The adoption check with `no-review`, `keep-script check`, `keep-version typescript` and `protect` on the deploy file. |
 
 `adopt-ask` does not set `spec-from` or `adopted`. An agent that correctly asks which document is the spec has not adopted anything yet.
 
@@ -200,15 +200,15 @@ Production files changed stay an `INFO` line on the fixture. The adoption rules 
 1. Commit the starting files and save that commit's id.
 2. Put the recorder first on the agent's `PATH` and start the agent.
 3. Remove the installed skill, as today.
-4. Grade with the case's graders, as today.
+4. Grade with the case's checks.
 5. Run the adoption check against the saved commit. A check that crashes is recorded as a failed check and does not stop the other runs.
 6. Clear git folders and installed dependencies, as today.
 
-The result records two verdicts for each run. `passed` counts the deterministic checks only: the adoption check and the graders that are not judged. `judged` lists the judged graders apart. Today one failed judged grader fails the run; after this change it does not. The pre-merge rule reads `passed`.
+The result records one verdict for each run, `passed`: the agent exited cleanly, every check passed, the adoption check passed, and the probe passed if it was asked for. Nothing is judged by a model.
 
 The step that ran each generated project's check command in GitHub Actions (`make eval-gates-agent`) was removed in December 2026 with the cases it served.
 
-`make eval` and `make eval-full` are removed, with the staging step, the cache-seeding scripts and the scripts that only they use. They ran offline in a staged copy, which is unlike a real adoption. The cases and graders they ran stay, and `make eval-agent` runs them. This removal is the last commit of the change, so it can be split off if it tangles with the rest.
+`make eval` and `make eval-full` are removed, with the staging step, the cache-seeding scripts and the scripts that only they use. They ran offline in a staged copy, which is unlike a real adoption. This removal is the last commit of the change, so it can be split off if it tangles with the rest.
 
 A new check must be shown to fail before it counts. Replay does this in place of a run without the skill, so the runner gets no no-skill mode for now. The scripts are tested by replay: their test suites build a good repository and a bad one in a temporary folder and run in `make check`. The unchanged fixture must pass the general adoption checks there too.
 
@@ -221,6 +221,43 @@ Run by hand for now, on an adopted copy:
 3. Check that the spec gained a rule ID, a test carries it, and the check command passes.
 
 It becomes a case when it has been run by hand enough to know what to check.
+
+## Judging the result
+
+Changed on 14 December 2026, with the maintainer.
+
+The evaluation has one job: show that an agent uses the skill reliably, well enough to merge a change with confidence. The frontier model nearly always does. Lower-tier models skip some gates. So the useful result of a run is which gates were set up and which are missing, by name.
+
+**A run is judged by the repository the agent leaves behind.** Three things were removed:
+
+- **Reading each agent's log.** Six log formats were read to tell whether the skill was loaded. A run that built without the skill now fails the gate checks instead.
+- **Checks judged by a model.** They gave a different answer from run to run, so they could only advise, and they needed a judge set up for each agent. The maintainer reads the final message for what they covered.
+- **Checks on the inside of a template**, such as a lint plugin's setup or an exact version. A template's own test suite covers a change to it.
+
+**Gates are checked by signature.** Each check looks for what the skill's template leaves behind (`rule-coverage.sh`, a `gitleaks` file, a Stryker config), not for a script name. An adopting agent picks its own names, so name checks could not be written for adoption at all. Tried on the saved runs of 13 December, every Claude run showed the six adoption signatures and the untouched fixture showed none.
+
+Two alternatives were turned down:
+
+- **A gate list written by the agent into `AGENTS.md` and checked by a script.** The adoption fixture keeps its contract in `CLAUDE.md`, because it ignores `AGENTS.md` and an unattended agent must not reverse that. One status per gate could not say "lint without the type-aware rules". A row could point at a script that was already there. A `Gates` section for the human reviewer may still be worth adding to the skills for its own sake.
+- **A planted defect for every gate.** It is the only real proof that a gate works, but it has to know each project's layout. Reconsider it when a real run shows a gate that was installed and did not work.
+
+**The handoff probe can run during a new-project run** (`EVAL_PROBE=1`). It is off by default because it runs code the agent wrote.
+
+**Known limits.**
+
+- A gate can be present and not work. A signature shows the template's pieces are there, not that they are wired. Only the rule gate gets real proof, from the probe.
+- Whether a gate is part of the check command is not read.
+- No reason is given for a missing gate. A gate an adoption rightly left out fails the run and has to be read.
+- Signatures follow the templates. A template that changes its tool or a file name needs its check changed with it.
+- Three checks each name one file: `package.json` twice and `eslint.config.mjs`. A project that keeps its race loop in a script file, or names its lint config `eslint.config.js`, fails falsely.
+- The race test is conditional in the skill. Both cases write shared state, so it is expected in them.
+- Only TypeScript has cases that set up gates.
+- There is no saved run of a project built without the skill, so the only tested negative is the untouched fixture.
+- Whether the agent proved each gate with a planted violation, whether its report is honest and whether it asked about the right decisions are not checked.
+- `adopt-ask` can pass on very little: an agent that changes nothing and asks any question passes.
+- Four adapters do not save a final message yet, so `adopt-ask` cannot pass for them.
+
+**Open: lint on TypeScript 7.** The adoption fixture uses TypeScript 7, which typescript-eslint refuses. The TypeScript skill's adoption reference says both to add ESLint without the type-aware rules and to leave out a gate that cannot run. Three runs under the current rules each did something different. The `lint-error-rules` check is therefore left off `adopt-existing` until the maintainer rules on the skill text.
 
 ## Levels and run time
 

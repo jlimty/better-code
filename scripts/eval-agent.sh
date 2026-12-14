@@ -1,41 +1,41 @@
 #!/bin/sh
-# Runs a skill's eval cases with one coding agent and grades them with
-# scripts/eval-grade.py: the same cases, the same graders and the same layout
-# for every agent. It is the one runner: the claude adapter runs Claude Code
-# this way too.
+# Runs a skill's eval cases with one coding agent and grades what each run
+# left behind with scripts/eval-grade.py: the same cases, the same checks and
+# the same layout for every agent. It is the one runner.
 #
 #   sh scripts/eval-agent.sh AGENT SKILL_DIR OUT_DIR
 #
 # AGENT is an adapter in scripts/agents/ (claude, codex, copilot, dsh, agy,
-# muse). Each adapter defines its project skills folder, how to launch the
+# muse). Each adapter defines its project skills folder and how to launch the
 # agent headless in the workspace (model and effort from its own env vars, for
-# example CODEX_MODEL and CODEX_EFFORT) and which trace parser in eval-grade.py
-# reads its output. What is shared lives here:
+# example CODEX_MODEL and CODEX_EFFORT), and may give the agent's final
+# message. What is shared lives here:
 #
-# - Case selection, by scripts/eval-cases.sh: EVAL_SET is
-#   greenfield (the default), brownfield or all, EVAL_CASE a shell glob over
-#   case names (default *; a case it names exactly runs whatever its set).
+# - Case selection. Every case of the skill (a folder in evals/<skill>/ with a
+#   case.yaml) runs, or the ones the EVAL_CASE shell glob names.
 #   EVAL_RUNS repeats each case (1), EVAL_JOBS runs that many at once (4).
 # - Workspaces. For case C, run i, the agent works in OUT_DIR/runs/C/i, a git
 #   repository of its own with the scaffold committed, set up by the case's scaffold: these agents
 #   run with their sandbox's own network mode, which reaches package
 #   registries. The skill is copied into the adapter's skills folder there, and
-#   removed again before grading. The trace, prompt, timing, stderr and grade
-#   are in OUT_DIR/traces/C-i/.
-# - Grading. eval-grade.py --agent AGENT, with EVAL_GRADE_FLAGS (--no-judge
-#   skips llm graders). EVAL_JUDGE and EVAL_JUDGE_MODEL pick the llm graders'
-#   judge (eval-grade.py says which CLIs it takes). A run passes when the
-#   agent exited cleanly, every grader that is not an llm grader passed, and
-#   the adoption check, if the case has one, passed. llm graders are listed
-#   apart as "judged" and do not decide the run.
+#   removed again before grading. The trace, prompt, final message, timing,
+#   stderr and grade are in OUT_DIR/traces/C-i/.
+# - Grading. eval-grade.py checks the workspace against the case's graders
+#   folder. No agent's log is read and no model judges anything. A run passes
+#   when the agent exited cleanly, every check passed, the adoption check
+#   passed if the case has one, and the probe passed if it was asked for.
 # - Adoption cases. A case with an adoption.expect file also gets the
 #   outside-services recorder (scripts/eval-recorder.sh) first on the agent's
 #   PATH, and scripts/adoption-check.sh against the starting commit once the
 #   agent has finished. Its result is "adoption" in the grade.
-# - Output. OUT_DIR/result.json holds every run's grade, and
-#   OUT_DIR/runs/manifest.json lists the saved workspaces.
+# - The probe. EVAL_PROBE=1 runs scripts/handoff-probe.sh on a plain-prompt
+#   workspace after `npm ci`. It runs the project's own check command, which
+#   is code the agent wrote, so it is off by default. Its result is "probe".
+# - Output. One line a run, naming the checks that failed; with EVAL_RUNS above
+#   1, a count per check after the runs. OUT_DIR/result.json holds every run's
+#   grade and those counts.
 #
-# Exits 1 if any run fails a grader.
+# Exits 1 if any run fails.
 set -eu
 
 die() {

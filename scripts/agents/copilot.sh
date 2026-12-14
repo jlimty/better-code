@@ -9,9 +9,7 @@
 # `copilot help providers` says and COPILOT_MODEL=deepseek-flash. COPILOT_EFFORT
 # is passed only when set. Copilot has no switch to leave out personal skills
 # (~/.copilot/skills, ~/.agents/skills); a better-code skill there would make
-# the run meaningless, so the run refuses to start with one. Skill loads: its
-# skill tool, or a view or bash call that names SKILL.md (parse_copilot in
-# eval-grade.py).
+# the run meaningless, so the run refuses to start with one.
 AGENT_BIN=copilot
 AGENT_SKILLS=.agents/skills
 AGENT_MODEL=${COPILOT_MODEL:-auto}
