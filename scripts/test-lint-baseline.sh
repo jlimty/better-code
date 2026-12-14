@@ -3,9 +3,10 @@
 # templates/lint-baseline.mjs. Each case runs the real script in a fresh
 # directory and prints PASS or FAIL; exits 1 if any failed.
 #
-# Test double: an `oxlint` on PATH that prints the file named by FAKE_OXLINT
-# and exits FAKE_STATUS (1 by default, as oxlint does with findings). No
-# registry is contacted. scripts/test-lint-templates.sh runs the script with
+# Test double: node_modules/oxlint/bin/oxlint in each test directory, where
+# the script looks for the project's oxlint. It prints the file named by
+# FAKE_OXLINT and exits FAKE_STATUS (1 by default, as oxlint does with
+# findings). No registry is contacted. scripts/test-lint-templates.sh runs the script with
 # the real oxlint.
 # Needs node; a missing one fails. Run from anywhere:
 #   sh scripts/test-lint-baseline.sh
@@ -23,13 +24,14 @@ fail() { echo "FAIL $1: $2"; failures=$((failures + 1)); }
 
 command -v node > /dev/null 2>&1 || { echo "test-lint-baseline: node not found" >&2; exit 1; }
 
-mkdir -p "$work/bin"
-cat > "$work/bin/oxlint" <<'EOF'
-#!/bin/sh
-cat "$FAKE_OXLINT"
-exit "${FAKE_STATUS:-1}"
+# double DIR: put the oxlint double in DIR.
+double() {
+  mkdir -p "$1/node_modules/oxlint/bin"
+  cat > "$1/node_modules/oxlint/bin/oxlint" <<'EOF'
+process.stdout.write(require("node:fs").readFileSync(process.env.FAKE_OXLINT));
+process.exit(Number(process.env.FAKE_STATUS ?? 1));
 EOF
-chmod +x "$work/bin/oxlint"
+}
 
 # findings FILE RULE...: an oxlint JSON report with one error for each
 # "path:rule" argument; "path:" gives an error with no rule, as oxlint prints
@@ -58,7 +60,7 @@ findings() {
 # run DIR REPORT [ARG]: the script in DIR with the double printing REPORT.
 run() {
   status=0
-  out=$(cd "$1" && PATH="$work/bin:$PATH" FAKE_OXLINT="$2" FAKE_STATUS="${FAKE_STATUS:-1}" node "$script" ${3:+"$3"} 2>&1) || status=$?
+  out=$(cd "$1" && FAKE_OXLINT="$2" FAKE_STATUS="${FAKE_STATUS:-1}" node "$script" ${3:+"$3"} 2>&1) || status=$?
 }
 
 # expect CASE STATUS SUBSTRING...
@@ -85,14 +87,14 @@ none="$work/none.json"
 findings "$none"
 
 # No baseline and no findings passes; no baseline and a finding fails.
-d="$work/clean"; mkdir -p "$d"
+d="$work/clean"; mkdir -p "$d"; double "$d"
 FAKE_STATUS=0 run "$d" "$none"
 expect clean_without_baseline 0 'no finding beyond the 0 recorded'
 run "$d" "$two"
 expect finding_without_baseline 1 'new findings' 'src/a.ts eslint(no-empty): 2, recorded 0' 'line 3: m'
 
 # --init records the findings, and the gate then passes on the same findings.
-d="$work/init"; mkdir -p "$d"
+d="$work/init"; mkdir -p "$d"; double "$d"
 run "$d" "$two" --init
 expect init_records 0 'recorded 3 findings'
 if [ "$(jq -c . "$d/.oxlint-baseline.json")" = '{"src/a.ts eslint(no-empty)":2,"src/b.ts typescript(no-floating-promises)":1}' ]; then
@@ -166,13 +168,16 @@ echo '{"number_of_files": 1}' > "$work/nolist.json"
 FAKE_STATUS=0 run "$d" "$work/nolist.json"
 expect missing_list_is_error 2 'printed no findings list'
 
-# A missing oxlint is an error.
+# A project with no oxlint installed is an error, even with one on PATH.
+d3="$work/noinstall"; mkdir -p "$d3/bin"
+printf '#!/bin/sh\necho "{ \\"diagnostics\\": [] }"\n' > "$d3/bin/oxlint"
+chmod +x "$d3/bin/oxlint"
 status=0
-out=$(cd "$d" && PATH="$(dirname "$(command -v node)")" node "$script" 2>&1) || status=$?
-expect missing_oxlint_is_error 2 'oxlint did not start'
+out=$(cd "$d3" && PATH="$d3/bin:$PATH" node "$script" 2>&1) || status=$?
+expect missing_oxlint_is_error 2 'oxlint did not start' 'node_modules/oxlint/bin/oxlint is not there'
 
 # A baseline that is not JSON is an error, and so is an unknown argument.
-d2="$work/badbase"; mkdir -p "$d2"
+d2="$work/badbase"; mkdir -p "$d2"; double "$d2"
 echo 'not json' > "$d2/.oxlint-baseline.json"
 run "$d2" "$two"
 expect bad_baseline_is_error 2 'not valid JSON'

@@ -15,7 +15,8 @@
 #   sh scripts/test-lint-templates.sh        (or: make lint-templates)
 #
 # This suite installs the linters from the npm registry, so it needs network
-# access and `make check` does not run it. Run it after a change to either
+# access and `make check` does not run it. It installs with --ignore-scripts and
+# runs each linter from the project's node_modules, never through npx. Run it after a change to either
 # template, and when you raise a version below. It needs node, npm and jq.
 # Exits 1 on any failure.
 set -eu
@@ -214,10 +215,10 @@ p=$work/eslint
 project "$p"
 echo '{ "name": "lint-templates-eslint", "private": true, "type": "module" }' > "$p/package.json"
 cp "$templates/eslint.config.mjs" "$p/eslint.config.mjs"
-if (cd "$p" && npm install --no-audit --no-fund --save-exact -D "typescript@$ts6" "eslint@$eslint" "@eslint/js" \
+if (cd "$p" && npm install --ignore-scripts --no-audit --no-fund --save-exact -D "typescript@$ts6" "eslint@$eslint" "@eslint/js" \
   "typescript-eslint@$tseslint" "eslint-plugin-sonarjs@$sonarjs") > "$p/install.log" 2>&1; then
   # One line a finding: FILE: RULE MESSAGE, with the path relative to the project.
-  (cd "$p" && npx eslint --format json src vitest.config.ts) > "$p/eslint.json" 2> "$p/eslint.err" || true
+  (cd "$p" && node_modules/.bin/eslint --format json src vitest.config.ts) > "$p/eslint.json" 2> "$p/eslint.err" || true
   if jq -r --arg root "$(cd "$p" && pwd -P)/" \
     '.[] | (.filePath | ltrimstr($root)) as $f | .messages[] | "\($f): \(.ruleId // "") \(.message)"' \
     "$p/eslint.json" > "$p/findings" 2> /dev/null; then
@@ -236,10 +237,10 @@ project "$p"
 echo '{ "name": "lint-templates-oxlint", "private": true }' > "$p/package.json"
 cp "$templates/oxlintrc.json" "$p/.oxlintrc.json"
 cp "$templates/lint-rules.mjs" "$p/scripts/lint-rules.mjs"
-if (cd "$p" && npm install --no-audit --no-fund --save-exact -D "typescript@$ts7" "oxlint@$oxlint" \
+if (cd "$p" && npm install --ignore-scripts --no-audit --no-fund --save-exact -D "typescript@$ts7" "oxlint@$oxlint" \
   "oxlint-tsgolint@$tsgolint") > "$p/install.log" 2>&1; then
   # oxlint prints FILE:LINE:COLUMN: MESSAGE [Error/PLUGIN(RULE)], with full paths.
-  (cd "$p" && npx oxlint --format unix) > "$p/oxlint.out" 2>&1 || true
+  (cd "$p" && node_modules/.bin/oxlint --format unix) > "$p/oxlint.out" 2>&1 || true
   sed "s#^$(cd "$p" && pwd -P)/##" "$p/oxlint.out" > "$p/findings"
   if grep -q 'problem' "$p/findings"; then
     cases oxlint "$p/findings" 'catch-binds-error' 'catch-handler-takes-error' 'no-coverage-exclude'
@@ -253,9 +254,9 @@ if (cd "$p" && npm install --no-audit --no-fund --save-exact -D "typescript@$ts7
     # templates/lint-baseline.mjs with the real oxlint: record the findings,
     # pass on the same findings, fail on one more, fail on one fewer.
     cp "$templates/lint-baseline.mjs" "$p/scripts/lint-baseline.mjs"
-    base() { (cd "$p" && PATH="$p/node_modules/.bin:$PATH" node scripts/lint-baseline.mjs "$@") > "$p/baseline.out" 2>&1; }
+    base() { (cd "$p" && node scripts/lint-baseline.mjs "$@") > "$p/baseline.out" 2>&1; }
     # The script meets the lint rules it is copied beside.
-    (cd "$p" && npx oxlint --format unix scripts) 2>&1 | sed "s#^$(cd "$p" && pwd -P)/##" > "$p/scripts.findings"
+    (cd "$p" && node_modules/.bin/oxlint --format unix scripts) 2>&1 | sed "s#^$(cd "$p" && pwd -P)/##" > "$p/scripts.findings"
     clean oxlint_clean_baseline_script "$p/scripts.findings" scripts/lint-baseline.mjs
     if base --init && base; then pass baseline_init_then_pass; else fail baseline_init_then_pass "$(tail -3 "$p/baseline.out" | tr '\n' ' ')"; fi
     cp "$p/src/empty-catch.ts" "$p/src/empty-catch.keep"

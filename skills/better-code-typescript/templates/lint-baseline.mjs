@@ -29,9 +29,12 @@ if (!["check", "--init", "--update"].includes(mode)) {
 	stop(2, `unknown argument ${mode}; use --init, --update or nothing`);
 }
 
-// oxlint is on PATH when this runs as a package script. Its exit status is 1
-// when it has findings, so the output decides, not the status.
-const run = spawnSync("oxlint", ["--format", "json"], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+// The project's own oxlint, by its path, run with this Node: nothing is looked
+// up on PATH. Its exit status is 1 when it has findings, so the output decides,
+// not the status.
+const OXLINT = "node_modules/oxlint/bin/oxlint";
+if (!existsSync(OXLINT)) stop(2, `oxlint did not start: ${OXLINT} is not there. Install the dependencies and run this from the project root.`);
+const run = spawnSync(process.execPath, [OXLINT, "--format", "json"], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 if (run.error) stop(2, `oxlint did not start: ${run.error.message}`);
 
 let diagnostics;
