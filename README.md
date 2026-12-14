@@ -86,7 +86,7 @@ The `rules` row lists the tests that don't count towards rule coverage.
 
 | Gate | What it catches | Go | Python | TypeScript |
 |---|---|---|---|---|
-| Format and lint | Formatting issues and swallowed errors | gofmt, golangci-lint with `errcheck`, `errorlint`, `contextcheck` | Ruff format, `BLE`, `PGH`, ban on `contextlib.suppress` | Formatter, ESLint `strictTypeChecked`, SonarJS and error rules |
+| Format and lint | Formatting issues and swallowed errors | gofmt, golangci-lint with `errcheck`, `errorlint`, `contextcheck` | Ruff format, `BLE`, `PGH`, ban on `contextlib.suppress` | Formatter, ESLint `strictTypeChecked`, SonarJS and error rules (oxlint on TypeScript 7) |
 | Types | Type errors | Go compiler | `mypy --strict` | `tsc` with `strict` |
 | Tests and coverage | Regressions and low coverage | `go test -race` | pytest | Vitest |
 | `rules` | Rules without tests and unknown IDs | First statement is `t.Skip` | `@pytest.mark.skip` | `it.skip`, `it.todo` |

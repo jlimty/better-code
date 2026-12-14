@@ -1,0 +1,62 @@
+// Copy to .oxlintrc.json, with lint-rules.mjs beside it as scripts/lint-rules.mjs.
+// Type-aware lint for a project on a TypeScript version typescript-eslint does
+// not support (TypeScript 7): oxlint with oxlint-tsgolint, which checks types
+// with its own copy of the TypeScript 7 checker, so the project needs no second
+// TypeScript. It flags the same cases as eslint.config.mjs. The SonarJS rules
+// are not here: eslint-plugin-sonarjs does not load on TypeScript 7.
+// Add the project's own rules below; do not remove these.
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"options": { "typeAware": true, "reportUnusedDisableDirectives": "error" },
+	"plugins": ["typescript"],
+	// Three checks oxlint has no built-in rule for. JS plugins are alpha in
+	// oxlint 1.97: show each of the three failing after every oxlint upgrade.
+	"jsPlugins": ["./scripts/lint-rules.mjs"],
+	"ignorePatterns": ["dist/", "coverage/", "reports/", ".stryker-tmp/"],
+	"rules": {
+		"typescript/no-floating-promises": "error",
+		"typescript/no-misused-promises": "error",
+		"typescript/only-throw-error": "error",
+		"typescript/return-await": "error",
+		"typescript/ban-ts-comment": "error",
+		"typescript/no-unsafe-argument": "error",
+		"typescript/no-unsafe-assignment": "error",
+		"typescript/no-unsafe-call": "error",
+		"typescript/no-unsafe-member-access": "error",
+		"typescript/no-unsafe-return": "error",
+		// A caught error is used: logged, checked, or rethrown with { cause }.
+		"no-unused-vars": ["error", { "caughtErrors": "all" }],
+		"preserve-caught-error": ["error", { "requireCatchParameter": true }],
+		"no-empty": ["error", { "allowEmptyCatch": false }],
+		"better-code/catch-binds-error": "error",
+		"better-code/catch-handler-takes-error": "error",
+		// A coverage-ignore comment needs a disable-next-line for this rule with a
+		// reason (-- <reason>) and a row in docs/ai-review-log.md. "stop" is not
+		// listed: it ends a block whose "start" already carries the reason.
+		"no-warning-comments": [
+			"error",
+			{
+				"terms": [
+					"v8 ignore next", "v8 ignore start", "v8 ignore if", "v8 ignore else", "v8 ignore file",
+					"c8 ignore next", "c8 ignore start", "c8 ignore if", "c8 ignore else", "c8 ignore file",
+					"istanbul ignore"
+				],
+				"location": "anywhere"
+			}
+		],
+		"better-code/no-coverage-exclude": "error"
+	},
+	"overrides": [
+		{
+			// Plain JavaScript (config and gate scripts) has no types to check.
+			"files": ["**/*.mjs", "**/*.js"],
+			"rules": {
+				"typescript/no-unsafe-argument": "off",
+				"typescript/no-unsafe-assignment": "off",
+				"typescript/no-unsafe-call": "off",
+				"typescript/no-unsafe-member-access": "off",
+				"typescript/no-unsafe-return": "off"
+			}
+		}
+	]
+}

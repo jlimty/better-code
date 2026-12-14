@@ -42,7 +42,9 @@ assets='skills/*/templates/adr.md
 skills/*/templates/ai-review-log.md
 skills/*/templates/gitleaks-checksums.txt
 skills/*/templates/gitleaks-worktree.toml
-skills/better-code-typescript/templates/eslint.config.mjs'
+skills/better-code-typescript/templates/eslint.config.mjs
+skills/better-code-typescript/templates/lint-rules.mjs
+skills/better-code-typescript/templates/oxlintrc.json'
 
 failed=0
 err() {

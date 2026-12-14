@@ -3,6 +3,9 @@
 # template inventory, then drift between shared/ and the skills.
 #   make check      repo gates (CI runs this)
 #   make sync       rewrite the generated blocks and shared template copies
+#   make lint-templates  run the TypeScript lint templates (ESLint, oxlint) on the
+#                   cases the lint gate must flag; installs the linters from
+#                   npm, so it needs network access and is not part of check
 #   make eval-agent AGENT=<name>  run a skill's eval cases with one agent through
 #                   scripts/eval-agent.sh and its adapter scripts/agents/<name>.sh
 #                   (claude, codex, copilot, dsh, agy, muse); manual, uses your login.
@@ -16,7 +19,7 @@
 # Eval cases live in evals/<skill>/, outside the skill folders, so an installed
 # skill carries none of them. docs/contributing.md#evaluations says which case
 # to run for which change.
-.PHONY: check sync eval-agent eval-muse eval-agy
+.PHONY: check sync lint-templates eval-agent eval-muse eval-agy
 
 check:
 	sh scripts/check-frontmatter.sh
@@ -38,6 +41,9 @@ check:
 
 sync:
 	sh scripts/sync-shared.sh
+
+lint-templates:
+	sh scripts/test-lint-templates.sh
 
 EVAL_SKILL  ?= skills/better-code-typescript
 EVAL_RUNS   ?= 1
