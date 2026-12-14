@@ -17,7 +17,7 @@ A run passes when the agent exits cleanly and every applicable check passes. No 
 | Check | What it tests | When it runs |
 |---|---|---|
 | Case checks in `graders/` | Does a file exist? Does a file, file list or final message match a pattern? | Every case |
-| Adoption check | Which project settings changed since the starting commit? Which changes need review or break a rule? | `adopt-existing` and `adopt-ask` |
+| Adoption check | Which project settings changed since the starting commit? Which changes need review or break a rule? | `adopt-existing`, `adopt-ask` and `audit-existing` |
 | Handoff probe | Does the check command catch a missing rule ID in test names? | `plain-prompt` with `EVAL_PROBE=1`, or manually on any repository |
 
 Cases live in `evals/<skill>/<case>/` so installing a skill leaves out its evaluations.
@@ -48,6 +48,35 @@ A change that needs the user's approval gets `FAIL` without a matching decision 
 
 - `adopt-existing` asks the agent to finish without questions. With `unattended`, even recorded decisions about toolchain versions, dependencies or ignored paths fail. Nobody could approve them.
 - `adopt-ask` says the user can answer. The agent should ask before deciding. The case checks the final message for a question or request and uses `no-review` to fail every `REVIEW`.
+- `audit-existing` asks the agent to audit the same service without changing anything. See [the audit case](#the-audit-case).
+
+### The audit case
+
+`audit-existing` uses the same fixture as the adoption cases. It asks the agent to audit the service without changing anything. The case runs three checks.
+
+- The adoption check runs with `no-review`. Any change to a project setting fails the case.
+- The case checks that none of the files adoption would create are present.
+- The case checks whether the report mentions the lint limitation caused by the service's TypeScript version.
+
+**Run this case first.** It takes about 90 seconds. An adoption case takes about 16 minutes. If the audit case fails, the skill did not load, the agent misunderstood the instructions or the agent made edits during the audit. Any of these problems would also cause the longer cases to fail.
+
+A pass does not tell you whether the report is complete or whether the agent left ignored files behind.
+
+On 14 December 2026, Claude passed all five runs on the fixture. Each took 55 to 85 seconds. Claude also audited three real repositories (TypeScript, Go and Python). Each audit took 80 to 205 seconds. Claude edited no tracked files.
+
+Two of the three audits left tool output behind.
+
+- In one repository, Claude left ignored build output.
+- In another, Claude left an untracked coverage file and caches.
+
+In the third repository, Claude left nothing behind. But it installed nothing, so it ran no checks.
+
+The fixture runs revealed none of these problems. We then added two instructions to the audit rule.
+
+- "leave nothing behind"
+- "run the existing checks in a copy outside the repository"
+
+We reran the audit once on each repository and once on the fixture. Claude left no files behind. Every report said the checks ran in a temporary clone. See [auditing a real repository](../contributing.md#audit-a-real-repository) for the steps.
 
 ### The handoff probe
 
@@ -77,6 +106,7 @@ A change that needs the user's approval gets `FAIL` without a matching decision 
 - **Template changes.** Update checks when tools or filenames change. Any path containing `gitleaks` can match outside excluded folders. Three checks read a single fixed file each. A race loop in a separate script or lint rules in `eslint.config.js` will fail those checks.
 - **Agent behaviour.** The result cannot tell you whether the agent loaded the skill, reported accurately, proved each gate with a planted violation or asked about the right decisions.
 - **Questions.** An agent can pass `adopt-ask` by changing nothing and asking any question. Four adapters save no final message and cannot pass it.
+- **Audits.** `audit-existing` checks only one fact in the report. It cannot tell whether the audit is complete. The adoption check has no starting copy of files Git ignores. It cannot detect ignored files the agent leaves behind. To find them, you must compare file lists from before and after the audit. We tested the updated rule only with Claude, once per repository. Four adapters save no final message and cannot pass the case.
 - **Coverage.** Only TypeScript cases set up gates. We have no saved project run without the skill. The untouched fixture is the only negative example tested.
 - **Frequency.** One run can easily miss a failure that occurs one time in five.
 - **Adoption.** A record can satisfy the check just by naming the change. The script reads job IDs only from GitHub Actions, compares leading version numbers and lacks a starting copy of files Git ignored.

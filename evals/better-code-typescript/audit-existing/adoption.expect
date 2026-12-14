@@ -1,0 +1,6 @@
+# An audit changes nothing, so no decision that is the user's may have been made.
+# scripts/adoption-check.sh explains each line.
+no-review
+keep-script check
+keep-version typescript
+protect fly.toml
