@@ -138,7 +138,7 @@ Leave `test:race` out of `check`, CI and the required checks when nothing can wr
 
 ## Lint additions
 
-Copy `templates/eslint.config.mjs` to `eslint.config.mjs`. After copying any `.mjs` template, run the project's formatter over it (`npm run format`): the templates are tab-indented and may not match the project's Prettier settings, and `format:check` is part of `check`. On top of `strictTypeChecked` and `sonarjs.configs.recommended` it turns on:
+Copy `templates/eslint.config.mjs` to `eslint.config.mjs`. After copying any `.mjs` template, run the project's formatter over it (`npm run format`): the templates are tab-indented and may not match the project's Prettier settings, and `format:check` is part of `check`. On top of `strictTypeChecked` and `sonarjs.configs.recommended` it turns on the rules below. This table and the `strictTypeChecked` rules named after it are the `lint` gate: whichever linter a project uses, each row must fail when you show it. `templates/oxlintrc.json` meets the same rows with oxlint, for an existing repository on a TypeScript version typescript-eslint does not support ([adoption.md](adoption.md)).
 
 | Rule | Catches |
 |---|---|

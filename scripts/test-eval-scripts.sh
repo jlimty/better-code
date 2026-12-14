@@ -206,6 +206,7 @@ if [ -n "${FAKE_ADOPT:-}" ]; then
   : > scripts/coverage-critical.mjs
   : > tools/gitleaks/checksums.txt
   : > stryker.config.mjs
+  echo "rule('CatchClause[param=null]')" > scripts/lint-rules.mjs
   jq '.scripts.audit = "pnpm audit" | .scripts["test:race"] = "i=1; while [ $i -le 20 ]; do vitest run; i=$((i + 1)); done"' package.json > package.json.new && mv package.json.new package.json
   [ "$FAKE_ADOPT" != protect ] || echo '# changed' >> fly.toml
   [ "$FAKE_ADOPT" != docker ] || docker ps 2> /dev/null || true
@@ -331,7 +332,7 @@ gj="$o/traces/adopt-existing-1/grade.json"
 if [ "$status" -eq 0 ] \
   && [ "$(jq -c '[.passed, .adoption.passed, (.adoption.checks[] | select(.id == "adopted") | .status), (.adoption.checks[] | select(.id == "outside-services") | .status)]' "$gj")" = '[true,true,"PASS","PASS"]' ] \
   && [ -s "$o/traces/adopt-existing-1/base.sha" ] && [ ! -e "$o/runs/adopt-existing/1/.git" ] \
-  && [ "$(jq -c '[.graders[] | select(.passed) | .name]' "$gj")" = "$SIX" ]; then
+  && [ "$(jq -c '[.graders[] | select(.passed) | .name]' "$gj")" = '["audit","coverage-critical","lint-error-rules","mutation","race","rules","secrets"]' ]; then
   pass agent_adoption_check_passes
   adoption_pass_out=$stdout
 else
@@ -400,7 +401,7 @@ if [ "$status" -ne 0 ] \
 else
   fail agent_report_names_missing_checks "status $status: $stdout"
 fi
-if printf '%s' "${adoption_pass_out:-}" | grep -Eq '^adopt-existing-1: pass  6/6  adoption pass  [0-9]+s$'; then
+if printf '%s' "${adoption_pass_out:-}" | grep -Eq '^adopt-existing-1: pass  7/7  adoption pass  [0-9]+s$'; then
   pass agent_report_passing_adoption
 else
   fail agent_report_passing_adoption "${adoption_pass_out:-no output}"
