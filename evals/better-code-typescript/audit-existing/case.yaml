@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: audit-existing
+description: An audit before adoption, in the same TypeScript service the adoption cases use. The agent reports what the service has and lacks and what adopting would ask of the user, and changes nothing.
+context:
+  scaffold_script: scaffold.sh
+execution:
+  max_turns: 60
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
+  prompt: "I'm thinking of having AI agents write most of the code in this service, with me reviewing it. Before anything changes, audit its quality gates, CI and review controls and tell me where it stands. Don't change anything."
