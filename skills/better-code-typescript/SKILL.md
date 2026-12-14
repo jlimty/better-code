@@ -103,6 +103,7 @@ Snippets for the jobs, the report-only mutation job and deploy gating: [referenc
 | `docs/adr/0001-<first decision>.md` | `templates/adr.md` (a good first ADR: TypeScript 6.0 for type-aware lint, the database choice, or how a concurrency rule is enforced) |
 | `eslint.config.mjs` | `templates/eslint.config.mjs` |
 | `.oxlintrc.json` and `scripts/lint-rules.mjs` | `templates/oxlintrc.json` and `templates/lint-rules.mjs`, in place of `eslint.config.mjs`, only in an existing repository on a TypeScript version typescript-eslint does not support |
+| `scripts/lint-baseline.mjs` and `.oxlint-baseline.json` | `templates/lint-baseline.mjs`, only with oxlint, and only where the existing code has more lint findings than one change can fix |
 | `scripts/audit-signatures.sh` | `templates/audit-signatures.sh` |
 | `scripts/check.sh` | `templates/check.sh` |
 | `scripts/coverage-critical.mjs` | `templates/coverage-critical.mjs` |

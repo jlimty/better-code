@@ -30,10 +30,11 @@ Run a single suite with a command such as `sh scripts/test-python-rules.sh`. Eac
 | TypeScript check command, service guard, rule listing and audit signatures | `test-typescript-gates.sh` |
 | Python and TypeScript secrets | `test-secrets.sh` |
 | TypeScript mutation reports | `test-mutation-reports.sh` |
+| TypeScript lint baseline for oxlint | `test-lint-baseline.sh` |
 
 Some suites simulate a tool's output and exit status to check how the wrapper responds. Each suite's header lists its test doubles. To check a new project with its real tools, run its case with [the probe on](#run-a-case).
 
-`make check` never contacts the npm registry, so it cannot run a linter. The two TypeScript lint templates have a suite of their own, `make lint-templates`. It installs ESLint on TypeScript 6.0 and oxlint on TypeScript 7.0 in temporary folders, runs each template on one file per case the lint gate must flag, and fails if a case is missed or a clean file is flagged. It needs network access and takes about a minute. Run it after a change to `eslint.config.mjs`, `oxlintrc.json` or `lint-rules.mjs` in the TypeScript templates, and when you raise a linter version in the skill.
+`make check` never contacts the npm registry, so it cannot run a linter. The two TypeScript lint templates have a suite of their own, `make lint-templates`. It installs ESLint on TypeScript 6.0 and oxlint on TypeScript 7.0 in temporary folders, runs each template on one file per case the lint gate must flag, and fails if a case is missed or a clean file is flagged. It also runs the lint baseline script with the real oxlint. It needs network access and takes about a minute. Run it after a change to `eslint.config.mjs`, `oxlintrc.json` or `lint-rules.mjs` in the TypeScript templates, and when you raise a linter version in the skill.
 
 Register each new template in [test-gate-inventory.sh](../scripts/test-gate-inventory.sh). For an executable wrapper, add its suite to [make check](../Makefile) too. List other files as assets.
 

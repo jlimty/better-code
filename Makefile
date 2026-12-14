@@ -35,6 +35,7 @@ check:
 	sh scripts/test-typescript-gates.sh
 	sh scripts/test-secrets.sh
 	sh scripts/test-mutation-reports.sh
+	sh scripts/test-lint-baseline.sh
 	sh scripts/test-skipped-tests.sh
 	sh scripts/test-gate-inventory.sh
 	sh scripts/sync-shared.sh --check

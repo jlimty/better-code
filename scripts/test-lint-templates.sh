@@ -6,7 +6,8 @@
 #   - templates/eslint.config.mjs on TypeScript 6.0, with ESLint,
 #     typescript-eslint and eslint-plugin-sonarjs
 #   - templates/oxlintrc.json and templates/lint-rules.mjs on TypeScript 7.0,
-#     with oxlint and oxlint-tsgolint
+#     with oxlint and oxlint-tsgolint, and templates/lint-baseline.mjs with
+#     that oxlint
 #
 # Each case is one file. A template passes when it flags every case with the
 # rule named below and flags nothing in the two clean files.
@@ -248,6 +249,29 @@ if (cd "$p" && npm install --no-audit --no-fund --save-exact -D "typescript@$ts7
       pass oxlint_one_typescript
     else
       fail oxlint_one_typescript "$(cd "$p" && npm ls typescript --all 2>&1 | tr '\n' ' ')"
+    fi
+    # templates/lint-baseline.mjs with the real oxlint: record the findings,
+    # pass on the same findings, fail on one more, fail on one fewer.
+    cp "$templates/lint-baseline.mjs" "$p/scripts/lint-baseline.mjs"
+    base() { (cd "$p" && PATH="$p/node_modules/.bin:$PATH" node scripts/lint-baseline.mjs "$@") > "$p/baseline.out" 2>&1; }
+    if base --init && base; then pass baseline_init_then_pass; else fail baseline_init_then_pass "$(tail -3 "$p/baseline.out" | tr '\n' ' ')"; fi
+    cp "$p/src/empty-catch.ts" "$p/src/empty-catch.keep"
+    printf 'export async function again(): Promise<void> {\n\ttry {\n\t\tawait work();\n\t} catch (error) {}\n}\n' >> "$p/src/empty-catch.ts"
+    if base; then
+      fail baseline_new_finding_fails "passed with a new finding"
+    elif grep -q 'src/empty-catch.ts eslint(no-empty): 2, recorded 1' "$p/baseline.out"; then
+      pass baseline_new_finding_fails
+    else
+      fail baseline_new_finding_fails "$(tail -3 "$p/baseline.out" | tr '\n' ' ')"
+    fi
+    mv "$p/src/empty-catch.keep" "$p/src/empty-catch.ts"
+    mv "$p/src/throw-literal.ts" "$p/src/throw-literal.keep"
+    if base; then
+      fail baseline_fewer_findings_fail "passed with a stale baseline"
+    elif grep -q 'fewer findings than recorded' "$p/baseline.out" && base --update && base; then
+      pass baseline_fewer_findings_fail
+    else
+      fail baseline_fewer_findings_fail "$(tail -3 "$p/baseline.out" | tr '\n' ' ')"
     fi
   else
     fail oxlint_runs "$(head -3 "$p/findings" | tr '\n' ' ')"
