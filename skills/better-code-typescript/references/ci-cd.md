@@ -8,8 +8,8 @@ Put a comment at the top of the workflow naming the required checks, and keep th
 
 ```yaml
 # Required checks on main (branch protection and the deploy wait on these):
-# format, lint, typecheck, test, test-race, audit, secrets, rules. Do not rename them or add `name:` to them.
-# (test-race only when the project has the gate: see SKILL.md.)
+# format, lint, typecheck, test, test-race, test-server, audit, secrets, rules. Do not rename them or add `name:` to them.
+# (test-race and test-server only when the project has the gate: see SKILL.md.)
 # Report-only jobs (never block): mutation, sbom, e2e.
 ```
 

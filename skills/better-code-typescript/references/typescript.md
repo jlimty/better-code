@@ -35,7 +35,11 @@ Lint cannot check these. Copy the ones that fit the project into its AGENTS.md: 
 
 4. **Data crossing a boundary is parsed, never asserted.** Request bodies, query strings, environment variables, JSON from other services and database rows go through a schema (zod or similar) at the edge. `as SomeType`, a non-null `!`, or a typed generic such as `query<Row>()` that the driver cannot check are assertions, not checks. Lint catches `any` (`no-unsafe-*`), not these. A row type taken from SQL column aliases is acceptable only next to a test that reads that row back through the same code.
 
-5. **Every coverage ignore is specific and logged.** A `/* v8 ignore … */`, `/* c8 ignore … */` or `/* istanbul ignore … */` comment covers the smallest span that cannot be tested (`next` over `start`/`stop`; never `file`), sits under an `// eslint-disable-next-line no-warning-comments -- <one-line reason>` that names what it covers and why a test cannot reach it, and gets a row in `docs/ai-review-log.md`. The same holds for a `coverage.exclude` entry in the Vitest config that names a source file (`// eslint-disable-next-line no-restricted-syntax -- <reason>`), and for a `coverage.include` narrowed so that a source file falls outside it, which lint cannot see. Lint flags each ignore comment and each `coverage.exclude` (see "Lint additions"); the reviewer checks that every such disable names its span, that the reason holds, and that the log has its row. An HTTP or CLI adapter is not untestable: drive it with a real request against the server on an ephemeral port.
+5. **Every coverage ignore is specific and logged.** A `/* v8 ignore … */`, `/* c8 ignore … */` or `/* istanbul ignore … */` comment covers the smallest span that cannot be tested (`next` over `start`/`stop`; never `file`), sits under an `// eslint-disable-next-line no-warning-comments -- <one-line reason>` that names what it covers and why a test cannot reach it, and gets a row in `docs/ai-review-log.md`. The same holds for a `coverage.exclude` entry in the Vitest config that names a source file (`// eslint-disable-next-line no-restricted-syntax -- <reason>`), and for a `coverage.include` narrowed so that a source file falls outside it, which lint cannot see. Lint flags each ignore comment and each `coverage.exclude` (see "Lint additions"); the reviewer checks that every such disable names its span, that the reason holds, and that the log has its row. An HTTP or CLI adapter is not untestable: an HTTP adapter is tested through the app, and a CLI is run with real arguments. The one exception is the server entry file, when `test:server` runs it (see "HTTP tests and the `test:server` gate").
+
+6. **New HTTP tests send requests to the app inside the test process, without opening a port.** Each request goes through the whole app (routes, parsing, handlers, error handling) with the framework's own method, such as `app.inject()` in Fastify or `app.request()` in Hono. For Express or a plain `node:http` handler, use `inject(app, { method, url, payload })` from `light-my-request`, not supertest, which opens a port. This simulates the HTTP connection and nothing else: a missing database is no reason to put a mock or an in-memory store behind the app. Tests that need a real HTTP connection (the server starts, answers on its port, stops on `SIGTERM`) go in `test:server`.
+
+When you copy rule 6, leave out its last sentence if the project has no `test:server` gate, and add "Tests that already open a port stay as they are." if the repository has such tests.
 
 ## Toolchain and pinning
 
@@ -51,6 +55,8 @@ npm install --save-dev --save-exact typescript@6.0 eslint @eslint/js "typescript
   vitest @vitest/coverage-v8 @stryker-mutator/core @stryker-mutator/vitest-runner @types/node
 npm ci                      # in CI and the image: fails if package-lock.json is stale
 ```
+
+**Where your sandbox refuses to install Stryker** (one of its dependencies holds an `.idea/` folder, which some sandboxes will not write), install everything else first. Then add its two packages to `package.json` and the lock file without installing them: `npm install --package-lock-only --save-dev --save-exact <packages>`, or `pnpm add --lockfile-only -D -E <packages>`. Do this last, because a later normal install tries to unpack them again. pnpm then stops every `pnpm run`, since `node_modules` is behind the lock file: set `pnpm_config_verify_deps_before_run=false` in your shell, not in the project. Write the config, the script and the CI job as usual, and report the gate as `not run`.
 
 `.npmrc`:
 
@@ -99,6 +105,28 @@ A gate counts as not run only when it exits 0 after writing a line to the file n
 `format:check` is whatever formatter the project uses (`prettier --check .`, `biome format .`). Where a gate's tests need a database or another service, its script goes through a guard: see [database.md](database.md). Leave `test:race` out of `check`, CI and the required checks when nothing can write shared state at the same time (see SKILL.md). It counts its runs in the shell, not with `seq`, because a `for` over a missing `seq` runs nothing and passes.
 
 `.gitignore` gets `node_modules/`, `dist/`, `coverage/`, `reports/`, `.stryker-tmp/` and `.env`; keep the gitleaks worktree allowlist in step.
+
+## HTTP tests and the `test:server` gate
+
+Rule 6 keeps `test` running where ports are blocked, as they are in many agent sandboxes. To make it possible, build the app in a module that does not call `listen`. Parse and check the config in a module of its own too, with its own tests. The entry file (`src/server.ts`) only calls these two, listens and stops on a signal. `test` never runs it, so its lines count as uncovered in the total: keep it to a few lines with no branches, and do not exclude it. If those few lines alone keep a small project under the floor, put a logged ignore on them (rule 5), with `test:server` named as what runs them. Never list `test/server.test.ts` in `criticalCoverage`: `test` would then open a port.
+
+A new project that starts a server has `test:server`: one test file that starts the entry file as a process on a free port (`PORT=0`, with the server printing the port it got), checks the status and body of the response to one request, sends `SIGTERM` and checks that the process exits with 0 within a timeout. Its cleanup kills the process if it is still running. It has a Vitest config of its own, so the default suite never opens a port:
+
+```ts
+// vitest.server.config.ts
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({ test: { include: ["test/server.test.ts"] } });
+```
+
+- In `vitest.config.ts`, add `"test/server.test.ts"` to `test.exclude`. Where `tsconfig.json` names its files, add the new config there.
+- In `package.json`, add `"test:server": "vitest run -c vitest.server.config.ts"`, name `test:server` in `check`, and name every config in `rules` (see "The rules gate"). If the test starts the built file, the script builds first. If starting the server or answering that request needs a database or another service, the script goes through the guard in [database.md](database.md).
+- In CI, add a `test-server` job, with every service and variable that starting the server and answering that request need, and list it with the required checks.
+- Prove it where ports work: it passes, then the test itself fails (not the build) when the server does not listen. Where ports are blocked it fails either way, which proves nothing.
+
+In an existing repository, leave the tests that already open a port as they are, write new HTTP tests as rule 6 says, and add `test:server` only if the user asks for it.
+
+Rule 6 says how the tests are written everywhere. It is not a way round a sandbox. Where the sandbox blocks ports, `test:server` fails and `check` names it as failed, as does `test` where an existing test opens a port. Leave the gate in `check`, do not catch the error to skip it, and report it as `not run` with what was refused.
 
 ## The audit gate
 
@@ -159,7 +187,7 @@ export default defineConfig({
 });
 ```
 
-No `coverage.exclude` for source files, and no `include` narrowed to leave one out: a file that is hard to test (the server entry point, an HTTP adapter) is tested through a real request, or its untestable lines carry a logged ignore (rule 5). Test files, type-only files and generated code are outside `src/**/*.ts` or already in Vitest's default exclude.
+No `coverage.exclude` for source files, and no `include` narrowed to leave one out: an HTTP adapter is tested as rule 6 says, the server entry file is kept short, and lines `test` cannot reach carry a logged ignore (rule 5). Test files, type-only files and generated code are outside `src/**/*.ts` or already in Vitest's default exclude.
 
 ## Critical-module coverage
 
@@ -185,11 +213,14 @@ Run it as a report on the critical modules that hold logic. A module with nothin
 {
   "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
   "testRunner": "vitest",
+  "plugins": ["@stryker-mutator/vitest-runner"],
   "mutate": ["src/bookings/overlap.ts", "src/bookings/schemas.ts"],
   "reporters": ["clear-text", "json"],
   "concurrency": 1,
   "thresholds": { "high": 80, "low": 60, "break": null }
 }
 ```
+
+`plugins` names the Vitest runner because Stryker cannot find it by itself under pnpm (`Cannot find TestRunner plugin "vitest"`); with npm the line does no harm.
 
 `"concurrency": 1` matters whenever tests share a database or files: parallel workers break each other's tests, and Stryker counts those failures as kills. The alternative is one database per worker. Stryker exits 0 when nothing was tested, so `scripts/mutation-report.mjs` prints the counts and the survivors, and fails when no mutant was killed, survived or timed out. A survived mutant means a change to the code left every test green: add the test that kills it, or record it as equivalent (no behaviour change) in the AI review log. Record the first score in the log as a baseline.
