@@ -72,7 +72,6 @@ Add `rules` to the deploy or publish job's `needs:` list.
 ## Report-only job pattern
 
 <!-- shared:report-only-principle -->
-<!-- generated from shared/blocks/report-only-principle.md: edit it there, then run scripts/sync-shared.sh -->
 A report-only job ends as success whatever its tool finds. The step that runs the tool keeps the exit status in a variable instead of failing, writes the outcome to the step summary and ends with `exit 0`; a step that is an action gets `continue-on-error: true`. Setup steps (checkout, installing the toolchain) can still fail the job: that is a broken workflow, not a report. Never report a failed run as a score.
 <!-- /shared:report-only-principle -->
 
@@ -115,7 +114,6 @@ Give it the same `services:` block as `test` if the tests need a database. Only 
 ## Deploy gating
 
 <!-- shared:deploy-gating -->
-<!-- generated from shared/blocks/deploy-gating.md: edit it there, then run scripts/sync-shared.sh -->
 Deploy only from `main` and only after every required check has passed:
 
 - **A platform that watches the repo** (Render, Railway, Fly with GitHub integration): turn on its "wait for checks" setting, for example Render's `autoDeployTrigger: checksPass` in `render.yaml`. Report-only jobs must exit 0 for this to work.

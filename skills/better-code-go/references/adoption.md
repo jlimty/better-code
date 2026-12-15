@@ -1,7 +1,6 @@
 # Adopting better-code-go in an existing repository
 
 <!-- shared:adoption -->
-<!-- generated from shared/blocks/adoption.md: edit it there, then run scripts/sync-shared.sh -->
 The contract is the same as in a new repository. What changes is where each gate starts: a gate that fails on the day it is added gets switched off, so each one starts from what the repository is today and only tightens from there.
 
 **Adoption adds controls. It does not change what the existing code does.** Where a gate forces a change to existing code (an ignored error now handled), list that change under `High-risk:`.
@@ -104,12 +103,12 @@ After the `Gates:` list, add an `Adoption:` list:
   CRITICAL ?= internal/billing:71
   ```
 
-- **New code is held to the default bar.** A floor measured on a large codebase barely moves when a new untested file arrives, so the gate also checks each file against a per-file baseline. It reads `coverage.out`, so `-coverpkg` must take in every package with code (`./...` where code sits outside `internal/`), and it needs no git history. Set it up in this order:
-  1. With the `-coverpkg` above and the measured floors, run `make test` so its tests pass and it writes a fresh `coverage.out` for the whole module. Where a measured critical floor is at or under the total floor, the gate at the end of `make test` fails here; that is expected until step 3, and the tests passing with `coverage.out` written is all step 2 needs. A run with a failing test also writes `coverage.out`; never write the baseline from one.
-  2. Write the baseline from that profile: `COVERAGE_BASELINE=scripts/coverage-baseline.txt sh scripts/coverage-gate.sh --write-baseline`. With no baseline yet it records every file as it stands, legacy files below 80% included; an empty or malformed profile writes nothing.
-  3. Only then add `COVERAGE_BASELINE ?= scripts/coverage-baseline.txt` to the Makefile (export it with the others), run `make check`, and commit the baseline with it. From then on a missing baseline fails the gate.
+- **New code is held to the default bar.** A floor measured on a large codebase barely moves when a new untested file arrives, so `scripts/coverage-gate.sh` also checks a per-file baseline built from `coverage.out` (set `-coverpkg=./...` where code sits outside `internal/`). Set it up in this order:
+  1. Run `make test` with the measured floors so tests pass and write a fresh `coverage.out` (never write a baseline from a failing test run; a critical floor ≤ total fails the gate here until step 3, which is expected).
+  2. Write the baseline: `COVERAGE_BASELINE=scripts/coverage-baseline.txt sh scripts/coverage-gate.sh --write-baseline`.
+  3. Export `COVERAGE_BASELINE ?= scripts/coverage-baseline.txt` in the Makefile, run `make check`, and commit the baseline.
 
-  The gate fails a file the baseline lacks below 80% (`NEW_CODE_MIN`) and a listed file whose uncovered statement count rose, while the measured floors stay as they are. Accept a file that cannot be tested (generated code) with an `exempt <file> <reason>` line, listed in your report. Rewrite the baseline only with `--write-baseline`, which refuses while new code fails, so counts only go down. Never delete the baseline to write it afresh: that records untested new code as accepted. The gate refuses when the committed file is merely missing from the working tree, but it cannot tell once the deletion is committed or where there is no git, so a reviewer reads every change to that file. The one hand edit: when a listed file is renamed or moved, change the path on its line and keep its counts, or the gate holds it to 80% as a new file. Report its limits: a listed file is held to its uncovered count, not a percentage, so an edit that also tests old code in the same file can add untested statements unnoticed; only a new file gets the 80% floor. Show it failing once on a new untested file in a critical package.
+  New files must meet `NEW_CODE_MIN` (80%) and listed files may not gain uncovered statements; mark untestable generated files with `exempt <file> <reason>` (listed in your report). Update only with `--write-baseline` (never delete to rewrite afresh), keep paths updated on renames, and report the limit: listed files track uncovered statement count, not percentage, so testing old lines in the same edit can mask untested new ones. Show it failing once on a new untested file in a critical package.
 
 - **An existing spec.** Pass its path to the gate in place of `docs/spec.md` (`sh scripts/rule-coverage.sh docs/requirements.md`), and name that file in `AGENTS.md`. Where the rules live in several documents, pass each current one (`sh scripts/rule-coverage.sh docs/design/rates.md docs/design/holds.md`).
 - **Renaming a test** to carry a rule ID keeps its body: `TestGreetRejectsLong` becomes `TestGreet_GREET3_RejectsLong`.

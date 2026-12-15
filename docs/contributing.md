@@ -14,7 +14,7 @@
 | Files copied into projects | The skill's `templates/` for one language or `shared/templates/` for all skills |
 | Text between `<!-- shared:NAME -->` and `<!-- /shared:NAME -->` | `shared/blocks/NAME.md`. Each skill must include the blocks in [shared/required-blocks](../shared/required-blocks). |
 
-**Keep each `SKILL.md` under 20,000 bytes.** When a long session is compacted, Claude Code puts back only [the first 5,000 tokens](https://code.claude.com/docs/en/skills) of each skill. Text that only some projects need, such as the database gates, goes in its own file in `references/`. Link it from `SKILL.md` and say when to read it.
+**Keep each `SKILL.md` under 16,000 bytes and each file in `references/` under 18,000 bytes.** When a long session is compacted, Claude Code puts back only [the first 5,000 tokens](https://code.claude.com/docs/en/skills) of each skill (roughly 14,000–16,000 bytes on markdown with tables and inline code). Text that only some projects need, such as the database or HTTP server gates, goes in its own file in `references/`. Link it from `SKILL.md` and say when to read it.
 
 ## Gate tests
 

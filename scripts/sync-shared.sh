@@ -6,7 +6,7 @@
 # --check and ROOT may come in either order. ROOT defaults to the repository root. For every skills/*/ directory:
 #   - each file in shared/templates/ is copied into the skill's templates/;
 #   - in each .md file, the lines between `<!-- shared:NAME -->` and
-#     `<!-- /shared:NAME -->` are replaced by a generated note and the lines of
+#     `<!-- /shared:NAME -->` are replaced by the lines of
 #     shared/blocks/NAME.md, byte for byte;
 #   - every block named in shared/required-blocks must appear in the skill.
 # --check changes nothing: it syncs a temporary copy, prints the diff, and
@@ -112,7 +112,6 @@ function fail(msg) {
     if ((getline b < file) < 0) fail("unknown block " name " (no shared/blocks/" name ".md)")
     close(file)
     print line
-    print "<!-- generated from shared/blocks/" name ".md: edit it there, then run scripts/sync-shared.sh -->"
     while ((getline b < file) > 0) print b
     close(file)
     open = name
