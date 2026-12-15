@@ -89,7 +89,7 @@ The audit is split on purpose. Production dependencies fail at `moderate`. The w
 
 ## The rules gate
 
-`scripts/rules.sh` (`templates/rules.sh`) lists the test names with `vitest list` and passes them to `scripts/rule-coverage.sh`. Change only its `specs=` line when the rules live in another file or in several documents; leave the rest as copied. What to know when you write tests and configs for it:
+`scripts/rules.sh` (`templates/rules.sh`) lists the test names with `vitest list` and passes them to `scripts/rule-coverage.sh`. Copy it as it is; do not edit it. When the rules live in another file or in several documents, pass each current one with `--spec` (`"rules": "sh scripts/rules.sh --spec docs/design/rates.md --spec docs/design/holds.md"`) or via `RULE_SPECS` (space-separated, not globbed). What to know when you write tests and configs for it:
 
 - The ID starts a word in the test's own title, as in `it("BOOK-3: rejects an overlap", …)`. `it("rebook3", …)` does not count, because the `e` before `book` is a letter. A `describe` title, a comment or the file name does not count either. A title that itself contains ` > ` is cut there, so its rule shows as uncovered.
 - `it.each` and `test.each` titles are listed with their placeholders (`BOOK-8: retries after %s`), so write the ID before the placeholder.
@@ -158,7 +158,7 @@ In `package.json`:
 ]
 ```
 
-`scripts/coverage-critical.mjs` runs Vitest on the listed test files only, with coverage limited to `path` (a file or a glob) and the project's thresholds switched off for that run. It fails when those tests fail, when another test file runs too, when `path` matches no measured file (a typo, or the project's `coverage.exclude`), or when line or branch coverage is below `min`. API-level tests are fine: list the test files that exercise that module's rules, not every file that happens to reach it.
+`scripts/coverage-critical.mjs` runs Vitest on the listed test files only, with coverage limited to `path` (a file or a glob) and the project's thresholds switched off for that run. Add `"config": "vitest.integration.config.ts"` to an entry whose tests run under a secondary Vitest config. It fails when those tests fail, when another test file runs too, when `path` matches no measured file (a typo, or the project's `coverage.exclude`), or when line or branch coverage is below `min`. API-level tests are fine: list the test files that exercise that module's rules, not every file that happens to reach it.
 
 ## Mutation testing
 

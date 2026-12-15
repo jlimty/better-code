@@ -12,7 +12,9 @@
 //       "min": 95 }
 //   ]
 //
-// For each entry it runs Vitest on the listed test files only, with coverage
+// Add "config": "vitest.integration.config.ts" to an entry whose tests run
+// under a secondary Vitest config. For each entry it runs Vitest on the listed
+// test files only, with coverage
 // limited to `path` (a file or a glob), and fails when those tests fail, when
 // any listed file did not run or another one did, when `path` matches no
 // measured file, when `min` is not from 0 to 100, or when line or branch
@@ -45,7 +47,11 @@ process.on("exit", () => {
 });
 
 let failed = false;
-for (const { path, tests, min } of entries) {
+for (const entry of entries) {
+	if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+		fail(`bad entry ${JSON.stringify(entry)}: needs path, tests and min`);
+	}
+	const { path, tests, min, config } = entry;
 	if (
 		typeof path !== "string" ||
 		!Array.isArray(tests) ||
@@ -55,20 +61,26 @@ for (const { path, tests, min } of entries) {
 	) {
 		fail(`bad entry ${JSON.stringify({ path, tests, min })}: needs path, tests and min`);
 	}
+	if (config !== undefined && (typeof config !== "string" || config.length === 0)) {
+		fail(`${path}: config ${JSON.stringify(config)} must be a non-empty path`);
+	}
 	// JSON reads 1e999 as Infinity, which no coverage can meet.
 	if (!Number.isFinite(min) || min < 0 || min > 100) fail(`${path}: min ${min} is not a number from 0 to 100`);
+	if (config !== undefined && !existsSync(config)) {
+		fail(`${path}: Vitest config ${config} does not exist`);
+	}
 	for (const test of tests) {
 		if (!existsSync(test)) fail(`${path}: test file ${test} does not exist`);
 	}
 	const dir = mkdtempSync(join(tmpdir(), "coverage-critical-"));
 	tmpDirs.push(dir);
-	// Vitest's file filters are substrings of the path, so a copy of a test file
-	// elsewhere (a crashed Stryker run leaves .stryker-tmp/) would run too. Exclude
-	// that folder, and check afterwards which files actually ran.
+	// Do not pass --exclude on the CLI: Vitest replaces the project's
+	// test.exclude with CLI --exclude flags. The project config excludes
+	// .stryker-tmp/** (and any excluded test suites), and the check below
+	// still fails loudly if any extra test file ran.
 	const args = [
 		vitest, "run", ...tests,
-		"--exclude=**/node_modules/**",
-		"--exclude=**/.stryker-tmp/**",
+		...(config !== undefined ? [`--config=${config}`] : []),
 		"--reporter=default",
 		"--reporter=json",
 		`--outputFile.json=${join(dir, "tests.json")}`,
@@ -82,6 +94,10 @@ for (const { path, tests, min } of entries) {
 		"--coverage.thresholds.statements=0",
 	];
 	const run = spawnSync(process.execPath, args, { stdio: ["ignore", "inherit", "inherit"] });
+	if (run.error) {
+		rmSync(dir, { recursive: true, force: true });
+		fail(`${path}: Vitest did not start (${run.error.message})`);
+	}
 	if (run.status !== 0) {
 		rmSync(dir, { recursive: true, force: true });
 		fail(`${path}: its tests failed (exit ${run.status ?? run.signal})`);

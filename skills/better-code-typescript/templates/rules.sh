@@ -4,17 +4,19 @@
 # call it from package.json ("rules": "sh scripts/rules.sh"); it also needs
 # scripts/rule-coverage.sh.
 #
-# With no argument the default Vitest config is listed. Where the check also
-# runs another one, name every config the check runs, the default included:
+# With no config argument the default Vitest config is listed. Where the check
+# also runs another one, name every config the check runs, the default included:
 #   "rules": "sh scripts/rules.sh vitest.config.ts vitest.race.config.ts"
 # Their test names are added together. Otherwise a rule tested only under the
 # second config shows as uncovered. Listing runs no test, so a config whose
 # tests need a database can be listed without one.
 #
-# The spec is docs/spec.md. Where the rules live in several documents, change
-# the specs= line below to name each current one, separated by spaces (no
-# spaces inside a path), and nothing else. A pattern such as docs/design/*.md
-# is not expanded: name each file.
+# The default spec is docs/spec.md. Where the rules live in another file or in
+# several documents, pass each current one with --spec (repeatable), or list
+# them space-separated in RULE_SPECS (--spec takes precedence over RULE_SPECS):
+#   "rules": "sh scripts/rules.sh --spec docs/design/rates.md --spec docs/design/holds.md"
+#   "rules": "sh scripts/rules.sh --spec docs/design/rates.md vitest.config.ts vitest.race.config.ts"
+# A glob such as docs/design/*.md is not expanded: name each file.
 #
 # The listing comes from `vitest list --json=<file>`, so its exit status is kept:
 # a pipe would lose it, and a test file that does not compile would look like
@@ -31,6 +33,54 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/rules.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
 
+: > "$tmp/specs"
+: > "$tmp/configs"
+while [ $# -gt 0 ]; do
+  case $1 in
+    --spec)
+      [ $# -ge 2 ] && [ -n "$2" ] || { echo "rules: --spec needs a file path" >&2; exit 2; }
+      printf '%s\n' "$2" >> "$tmp/specs"
+      shift 2
+      ;;
+    --spec=*)
+      val=${1#--spec=}
+      [ -n "$val" ] || { echo "rules: --spec needs a file path" >&2; exit 2; }
+      printf '%s\n' "$val" >> "$tmp/specs"
+      shift
+      ;;
+    --)
+      shift
+      while [ $# -gt 0 ]; do
+        printf '%s\n' "$1" >> "$tmp/configs"
+        shift
+      done
+      ;;
+    -*)
+      echo "rules: unknown option $1 (usage: sh scripts/rules.sh [--spec FILE]... [VITEST-CONFIG...])" >&2
+      exit 2
+      ;;
+    *)
+      printf '%s\n' "$1" >> "$tmp/configs"
+      shift
+      ;;
+  esac
+done
+
+if [ ! -s "$tmp/specs" ]; then
+  if [ -n "${RULE_SPECS:-}" ]; then
+    set -f # no globbing: each word is one file name
+    # shellcheck disable=SC2086 # RULE_SPECS is space-separated file paths
+    set -- $RULE_SPECS
+    set +f
+    [ $# -gt 0 ] || { echo "rules: RULE_SPECS names no spec file" >&2; exit 2; }
+    for spec in "$@"; do
+      printf '%s\n' "$spec" >> "$tmp/specs"
+    done
+  else
+    printf '%s\n' "docs/spec.md" > "$tmp/specs"
+  fi
+fi
+
 # list [CONFIG]: writes that config's listing, the default config's with none.
 n=0
 list() {
@@ -44,10 +94,12 @@ list() {
   echo "rules: vitest listing failed${1:+ ($1)}" >&2
   exit 1
 }
-if [ $# -eq 0 ]; then
-  list
+if [ -s "$tmp/configs" ]; then
+  while IFS= read -r config; do
+    list "$config"
+  done < "$tmp/configs"
 else
-  for config in "$@"; do list "$config"; done
+  list
 fi
 
 # Each entry's "name" is "<describe titles> > <test title>". The test's own
@@ -72,7 +124,12 @@ for (const t of tests) {
   exit 1
 }
 
-specs="docs/spec.md"
-set -f # no globbing: each word is one file name
-# shellcheck disable=SC2086 # one word per spec file
-sh scripts/rule-coverage.sh $specs < "$tmp/names.txt"
+set --
+while IFS= read -r spec; do
+  if [ $# -eq 0 ]; then
+    set -- "$spec"
+  else
+    set -- "$@" "$spec"
+  fi
+done < "$tmp/specs"
+sh scripts/rule-coverage.sh "$@" < "$tmp/names.txt"
