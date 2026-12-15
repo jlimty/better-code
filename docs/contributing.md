@@ -2,10 +2,9 @@
 
 ## Changing a skill
 
-1. Run the [case that covers the change](#before-merging) and save the results.
-2. Edit the source below. Run `make sync` after changing shared files. It overwrites generated blocks and shared template copies.
-3. Run `make check`. Repeat the same case with the same model and effort.
-4. If agent behaviour changed, apply the [pre-merge rule](#before-merging). Explain the change and the reason in the commit message.
+1. Edit the source below. Run `make sync` after changing shared files. It overwrites generated blocks and shared template copies.
+2. Run `make check`.
+3. If agent behaviour changed, apply the [pre-merge rule](#before-merging) (run each required case once). Explain the change and the reason in the commit message.
 
 | What to change | Where to edit |
 |---|---|
@@ -20,7 +19,7 @@
 
 `make check` runs locally and in CI on pull requests and pushes to `main`. It checks frontmatter and the size of each `SKILL.md`, tests the sync and evaluation scripts, tests the gate templates and checks for drift from `shared/`. Run agent evaluations separately.
 
-You'll need `make`, Git, Go, Node.js, `jq` and [uv](https://docs.astral.sh/uv/) 0.11.32. The Python suites install locked dependencies in a temporary directory. The first run needs network access. Later runs can use the uv cache. After editing `scripts/gate-tests/pyproject.toml`, run `uv lock --project scripts/gate-tests`.
+You'll need `make`, Git, Go, Node.js, `python3`, `jq` and [uv](https://docs.astral.sh/uv/) 0.11.32. The Python suites install locked dependencies in a temporary directory. The first run needs network access. Later runs can use the uv cache. After editing `scripts/gate-tests/pyproject.toml`, run `uv lock --project scripts/gate-tests`.
 
 Run a single suite with a command such as `sh scripts/test-python-rules.sh`. Each suite tests the shipped files in a disposable directory and fails if a prerequisite is missing.
 
@@ -32,7 +31,7 @@ Run a single suite with a command such as `sh scripts/test-python-rules.sh`. Eac
 | TypeScript check command, service guard, rule listing and audit signatures | `test-typescript-gates.sh` |
 | Python and TypeScript secrets | `test-secrets.sh` |
 | TypeScript mutation reports | `test-mutation-reports.sh` |
-| TypeScript lint baseline for oxlint | `test-lint-baseline.sh` |
+| Lint baselines (oxlint and Ruff) | `test-lint-baseline.sh`, `test-python-lint-baseline.sh` |
 
 Some suites simulate a tool's output and exit status to check how the wrapper responds. Each suite's header lists its test doubles. To check a new project with its real tools, run its case with [the probe on](#run-a-case).
 
@@ -87,7 +86,7 @@ Each line shows the grade, graders passed, any failures and agent time. A pass r
 
 ```
 plain-prompt-1: FAIL  9/11  missing: mutation, rules  1640s
-adopt-existing-1: pass  6/6  adoption pass  840s
+adopt-existing-1: pass  7/7  adoption pass  840s
 ```
 
 Save `evals/<skill>/results/<agent>-latest/` before rerunning. `make eval-agent` replaces it.
