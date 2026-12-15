@@ -136,7 +136,7 @@ The audit is split on purpose. Production dependencies fail at `moderate`. The w
 
 ## The rules gate
 
-`scripts/rules.sh` (`templates/rules.sh`) lists the test names with `vitest list` and passes them to `scripts/rule-coverage.sh`. Do not edit it. What to know when you write tests and configs for it:
+`scripts/rules.sh` (`templates/rules.sh`) lists the test names with `vitest list` and passes them to `scripts/rule-coverage.sh`. Change only its `specs=` line when the rules live in another file or in several documents; leave the rest as copied. What to know when you write tests and configs for it:
 
 - The ID starts a word in the test's own title, as in `it("BOOK-3: rejects an overlap", …)`. `it("rebook3", …)` does not count, because the `e` before `book` is a letter. A `describe` title, a comment or the file name does not count either. A title that itself contains ` > ` is cut there, so its rule shows as uncovered.
 - `it.each` and `test.each` titles are listed with their placeholders (`BOOK-8: retries after %s`), so write the ID before the placeholder.
@@ -146,10 +146,14 @@ The audit is split on purpose. Production dependencies fail at `moderate`. The w
 
 ## Lint additions
 
-Copy `templates/eslint.config.mjs` to `eslint.config.mjs`. After copying any `.mjs` template, run the project's formatter over it (`npm run format`): the templates are tab-indented and may not match the project's Prettier settings, and `format:check` is part of `check`. On top of `strictTypeChecked` and `sonarjs.configs.recommended` it turns on the rules below. This table and the `strictTypeChecked` rules named after it are the `lint` gate: whichever linter a project uses, each row must fail when you show it.
+Copy `templates/eslint.config.mjs` to `eslint.config.mjs`. After copying any `.mjs` template, run the project's formatter over it (`npm run format`): the templates are tab-indented and may not match the project's Prettier settings, and `format:check` is part of `check`. On top of `strictTypeChecked` and `sonarjs.configs.recommended` it turns on the error-handling and coverage-ignore rules below. The 12-row table is the `lint` gate: whichever linter a project uses, each row must fail when you show it.
 
 | Rule | Catches |
 |---|---|
+| `@typescript-eslint/no-floating-promises` | an unawaited or unhandled Promise (`work()`) |
+| `@typescript-eslint/no-misused-promises` | an async callback where a void function is expected (`forEach(async () => …)`) |
+| `@typescript-eslint/only-throw-error` | throwing a non-Error literal (`throw "failed"`) |
+| `@typescript-eslint/return-await` | returning a Promise from inside `try` without `await` so `catch` misses rejections |
 | `no-restricted-syntax`: `CatchClause[param=null]` | `catch { … }`: the error cannot be logged or chained |
 | `no-restricted-syntax`: a `.catch` handler with no parameter | `.catch(() => {})`, `.catch(() => null)` |
 | `@typescript-eslint/no-unused-vars` with `caughtErrors: "all"` | `catch (error) { return null }` |
@@ -159,7 +163,7 @@ Copy `templates/eslint.config.mjs` to `eslint.config.mjs`. After copying any `.m
 | `no-warning-comments` with the coverage-ignore terms | `/* v8 ignore next */`, `/* v8 ignore start */`, `/* istanbul ignore next */` and the `c8` forms: an ignore needs a disable with its reason (rule 5) |
 | `no-restricted-syntax`: `coverage.exclude` | `coverage: { exclude: ["src/server.ts"] }` in `vitest.config.ts` |
 
-`strictTypeChecked` brings `no-floating-promises`, `no-misused-promises`, `only-throw-error`, `return-await`, `ban-ts-comment` (a `@ts-expect-error` needs a description) and the `no-unsafe-*` family. `sonarjs.configs.recommended` adds most of SonarQube's rules without a server: `cognitive-complexity` (15 per function), identical branches and conditions, dead stores. Where it overlaps a typescript-eslint rule, keep both. Split a function the complexity rule flags rather than raising the limit; if the limit really has to change, set it in `eslint.config.mjs` with a comment saying why. A disable comment names the rule and a reason (`// eslint-disable-next-line <rule> -- <reason>`) and gets a row in `docs/ai-review-log.md`.
+`strictTypeChecked` also brings `ban-ts-comment` (a `@ts-expect-error` needs a description) and the `no-unsafe-*` family. `sonarjs.configs.recommended` adds most of SonarQube's rules without a server: `cognitive-complexity` (15 per function), identical branches and conditions, dead stores. Where it overlaps a typescript-eslint rule, keep both. Split a function the complexity rule flags rather than raising the limit; if the limit really has to change, set it in `eslint.config.mjs` with a comment saying why. A disable comment names the rule and a reason (`// eslint-disable-next-line <rule> -- <reason>`) and gets a row in `docs/ai-review-log.md`.
 
 `no-warning-comments` is taken for the coverage-ignore terms; a project that also wants it for `TODO` adds those terms to the same list. A disabled coverage ignore looks like this (Vitest's v8 provider, checked in 5.1.2, still honours the ignore under the disable comment):
 

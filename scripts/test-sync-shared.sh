@@ -31,9 +31,9 @@ fresh() {
   echo "$d"
 }
 
-# region FILE: the block lines between the markers, without the generated note.
+# region FILE: the block lines between the markers.
 region() {
-  awk '/^<!-- shared:x -->$/ {on=1; next} /^<!-- \/shared:x -->$/ {on=0} on && !/^<!-- generated from /' "$1"
+  awk '/^<!-- shared:x -->$/ {on=1; next} /^<!-- \/shared:x -->$/ {on=0} on' "$1"
 }
 
 sync() { sh "$SYNC" "$1" > /dev/null 2>&1; }
@@ -43,7 +43,6 @@ check() { sh "$SYNC" --check "$1"; }
 
 r=$(fresh sync_inserts_block)
 if sync "$r" \
-  && grep -qx '<!-- generated from shared/blocks/x.md: edit it there, then run scripts/sync-shared.sh -->' "$r/skills/a/SKILL.md" \
   && [ "$(region "$r/skills/a/SKILL.md")" = "$(cat "$r/shared/blocks/x.md")" ] \
   && [ "$(head -2 "$r/skills/a/SKILL.md")" = "$(printf '# a\nbefore')" ] \
   && [ "$(tail -1 "$r/skills/a/SKILL.md")" = "after" ]; then

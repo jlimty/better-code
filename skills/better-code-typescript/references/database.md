@@ -18,7 +18,7 @@ Put `scripts/needs-env.sh` (`templates/needs-env.sh`) in front of the gate's com
 Two things to decide:
 
 - **Name the env files the tests load** (`… DATABASE_URL .env .env.local -- …`). Where a Vitest setup file loads `.env.local` and the script is not told, a machine that has the database skips the gate.
-- **Guard a gate that cannot pass without the service.** In a service whose suite mostly talks to the database, that is `test` as well as `test:race`: the coverage floor is measured over the whole suite, so `test` cannot pass without the database whichever tests could still run. The few tests that need no database are then not run there either. Where only a few tests need the service, do not guard `test`. Keep those few in a Vitest config of their own, excluded from the default suite, run it as its own gate with the guard, and name that config in the `rules` script, beside the default one.
+- **Guard a gate that cannot pass without the service.** In a service whose suite mostly talks to the database, that is `test` as well as `test:race`: the coverage floor is measured over the whole suite, so `test` cannot pass without the database whichever tests could still run. The few tests that need no database are then not run there either. Where only a few tests need the service, do not guard `test`. Keep those few in a Vitest config of their own, excluded from the default suite, run it as its own gate with the guard, and name that config in the `rules` script, beside the default one. When adopting a rule that needs the database and no database runs locally, put its test in that guarded config listed in `rules` — never back an HTTP test with an in-memory store or mock to make `test` pass locally.
 
 ## Prove the guard
 

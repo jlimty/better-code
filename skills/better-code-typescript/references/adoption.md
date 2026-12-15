@@ -1,7 +1,6 @@
 # Adopting better-code-typescript in an existing repository
 
 <!-- shared:adoption -->
-<!-- generated from shared/blocks/adoption.md: edit it there, then run scripts/sync-shared.sh -->
 The contract is the same as in a new repository. What changes is where each gate starts: a gate that fails on the day it is added gets switched off, so each one starts from what the repository is today and only tightens from there.
 
 **Adoption adds controls. It does not change what the existing code does.** Where a gate forces a change to existing code (an ignored error now handled), list that change under `High-risk:`.
