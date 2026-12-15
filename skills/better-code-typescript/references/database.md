@@ -30,7 +30,7 @@ If tests share one database, set `fileParallelism: false` in the Vitest config, 
 
 ## The CI job
 
-`test`, `test-race` and `mutation` run against the real engine:
+`test`, `test-race`, `mutation`, and `test-server` where its test needs the database, run against the real engine:
 
 ```yaml
   test-race:
