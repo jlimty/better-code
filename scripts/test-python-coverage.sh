@@ -41,7 +41,7 @@ EOF
 chmod +x "$work/bin/uv"
 PATH=$work/bin:$PATH
 export PATH
-unset PYTEST_ADDOPTS
+unset PYTEST_ADDOPTS PYTEST_PLUGINS
 
 # expect CASE STATUS SUBSTRING...: the last run exited STATUS and its output
 # has every SUBSTRING.
@@ -286,9 +286,10 @@ for fixture in booking ci-service; do
   expect "make_test_failed_suite_still_measures_$fixture" 2 'app/booking.py 95.0% (min 95%) ok'
 done
 
-# Neither addopts nor PYTEST_ADDOPTS widens the run: a test path there would
-# run test_other too, which covers the rest of booking.
-for how in addopts env; do
+# Neither addopts, PYTEST_ADDOPTS nor PYTEST_PLUGINS widens the run: a test
+# path there, or a plugin that adds one, would run test_other too, which covers
+# the rest of booking.
+for how in addopts env plugin; do
   project "paths_ignored_$how"
   module booking.py 20
   test_calling test_booking.py booking
@@ -297,7 +298,14 @@ for how in addopts env; do
     sed -i.bak 's/^pythonpath = .*/&\naddopts = "tests"/' "$d/pyproject.toml"
   fi
   entry app/booking.py 100 tests/test_booking.py
-  if [ "$how" = env ]; then PYTEST_ADDOPTS=tests gate; else gate; fi
+  printf 'def pytest_configure(config):\n    config.args.append("tests/test_other.py")\n' > "$d/widen.py"
+  # Exported and unset around the call: an assignment before a function call
+  # stays set afterwards in some shells.
+  case $how in
+    env) export PYTEST_ADDOPTS=tests; gate; unset PYTEST_ADDOPTS ;;
+    plugin) export PYTEST_PLUGINS=widen PYTHONPATH=.; gate; unset PYTEST_PLUGINS PYTHONPATH ;;
+    *) gate ;;
+  esac
   expect "paths_ignored_$how" 1 'app/booking.py is 95.0% from its own tests, below 100%'
 done
 

@@ -93,9 +93,11 @@ def check(entry: dict[str, object], workdir: Path) -> bool:
         "addopts=",
         *tests,
     ]
-    # Neither addopts nor PYTEST_ADDOPTS applies: a test path there would run
-    # the whole suite, and tests for other modules would count towards this one.
-    env = {k: v for k, v in os.environ.items() if k != "PYTEST_ADDOPTS"}
+    # Neither addopts, PYTEST_ADDOPTS nor PYTEST_PLUGINS applies: a test path
+    # there, or a plugin that adds one, would run the whole suite, and tests for
+    # other modules would count towards this one.
+    dropped = ("PYTEST_ADDOPTS", "PYTEST_PLUGINS")
+    env = {k: v for k, v in os.environ.items() if k not in dropped}
     if subprocess.run(run, check=False, env=env).returncode != 0:
         print(f"FAIL: the tests for {path} failed", file=sys.stderr)
         return False
