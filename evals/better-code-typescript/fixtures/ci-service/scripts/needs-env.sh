@@ -45,9 +45,12 @@ esac
 in_file() {
   [ -f "$1" ] || return 1
   awk -v var="$var" '
+    # A UTF-8 byte-order mark, compared as bytes: macOS awk in a UTF-8 locale
+    # does not match it with a regular expression.
+    BEGIN { bom = "\357\273\277" }
     {
       line = $0
-      if (NR == 1) sub(/^\357\273\277/, "", line)   # a UTF-8 byte-order mark
+      if (NR == 1 && index(line, bom) == 1) line = substr(line, length(bom) + 1)
       sub(/^[ \t]+/, "", line)
       sub(/^export[ \t]+/, "", line)
       if (index(line, var) != 1) next

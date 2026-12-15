@@ -16,7 +16,7 @@ Put a comment at the top of the workflow naming the required checks, and keep th
 
 ```yaml
   secrets:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@<sha> # vX.Y.Z
         with:
@@ -35,7 +35,7 @@ Put a comment at the top of the workflow naming the required checks, and keep th
 
 ```yaml
   rules:                          # no `needs:`: it uses nothing another job made
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@<sha> # vX.Y.Z
@@ -58,7 +58,7 @@ A report-only job must end as success whatever its tool finds, or it blocks merg
 
 ```yaml
   mutation:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@<sha> # vX.Y.Z

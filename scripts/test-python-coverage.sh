@@ -41,7 +41,7 @@ EOF
 chmod +x "$work/bin/uv"
 PATH=$work/bin:$PATH
 export PATH
-unset PYTEST_ADDOPTS
+unset PYTEST_ADDOPTS PYTEST_PLUGINS
 
 # expect CASE STATUS SUBSTRING...: the last run exited STATUS and its output
 # has every SUBSTRING.
@@ -285,6 +285,40 @@ for fixture in booking ci-service; do
   out=$(cd "$d" && make -s test 2>&1) || status=$?
   expect "make_test_failed_suite_still_measures_$fixture" 2 'app/booking.py 95.0% (min 95%) ok'
 done
+
+# Neither addopts, PYTEST_ADDOPTS nor PYTEST_PLUGINS widens the run: a test
+# path there, or a plugin that adds one, would run test_other too, which covers
+# the rest of booking.
+for how in addopts env plugin; do
+  project "paths_ignored_$how"
+  module booking.py 20
+  test_calling test_booking.py booking
+  printf 'import app.booking\n\n\ndef test_rest():\n    assert app.booking.unused() == 1\n' > "$d/tests/test_other.py"
+  if [ "$how" = addopts ]; then
+    sed -i.bak 's/^pythonpath = .*/&\naddopts = "tests"/' "$d/pyproject.toml"
+  fi
+  entry app/booking.py 100 tests/test_booking.py
+  printf 'def pytest_configure(config):\n    config.args.append("tests/test_other.py")\n' > "$d/widen.py"
+  # Exported and unset around the call: an assignment before a function call
+  # stays set afterwards in some shells.
+  case $how in
+    env) export PYTEST_ADDOPTS=tests; gate; unset PYTEST_ADDOPTS ;;
+    plugin) export PYTEST_PLUGINS=widen PYTHONPATH=.; gate; unset PYTEST_PLUGINS PYTHONPATH ;;
+    *) gate ;;
+  esac
+  expect "paths_ignored_$how" 1 'app/booking.py is 95.0% from its own tests, below 100%'
+done
+
+# A pytest-cov floor in addopts, which one module's tests cannot meet for the
+# whole suite, does not fail the gate.
+project addopts_cov_floor
+module booking.py 20
+module other.py 20
+test_calling test_booking.py booking
+sed -i.bak 's/^pythonpath = .*/&\naddopts = "--cov=app --cov-fail-under=100"/' "$d/pyproject.toml"
+entry app/booking.py 95 tests/test_booking.py
+gate
+expect addopts_cov_floor 0 'app/booking.py 95.0% (min 95%) ok'
 
 # The fixtures carry a copy of the gate; it must match the template.
 ok=1

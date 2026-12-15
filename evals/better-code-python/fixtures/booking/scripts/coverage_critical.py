@@ -16,10 +16,13 @@ an entry lacks tests or a min from 0 to 100 (nan and inf are rejected), if a
 coverage report command fails, or if coverage (lines and branches together,
 as coverage.py counts them) is below the minimum, compared exactly, without
 rounding. Every entry is checked, and any failure fails the run.
+
+Needs Python 3.11 or later (tomllib).
 """
 
 import json
 import math
+import os
 import subprocess
 import sys
 import tempfile
@@ -90,7 +93,12 @@ def check(entry: dict[str, object], workdir: Path) -> bool:
         "addopts=",
         *tests,
     ]
-    if subprocess.run(run, check=False).returncode != 0:
+    # Neither addopts, PYTEST_ADDOPTS nor PYTEST_PLUGINS applies: a test path
+    # there, or a plugin that adds one, would run the whole suite, and tests for
+    # other modules would count towards this one.
+    dropped = ("PYTEST_ADDOPTS", "PYTEST_PLUGINS")
+    env = {k: v for k, v in os.environ.items() if k not in dropped}
+    if subprocess.run(run, check=False, env=env).returncode != 0:
         print(f"FAIL: the tests for {path} failed", file=sys.stderr)
         return False
     coverage = [sys.executable, "-m", "coverage"]
