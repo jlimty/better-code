@@ -62,6 +62,10 @@ Lint cannot check these. Copy the ones that fit the project into its AGENTS.md: 
    }
    ```
 
+7. **Database concurrency:** if the project writes to a database concurrently, copy the concurrency rule from [database.md](database.md#database-concurrency-rule-for-agentsmd).
+
+8. **HTTP tests:** if the project serves HTTP requests, copy the HTTP test rule from [http-server.md](http-server.md#rule-for-agentsmd).
+
 ## Lint additions
 
 Merge into whatever `.golangci.yml` the project has (golangci-lint v2 syntax):
@@ -122,9 +126,19 @@ GO_TEST_TAGS ?=        # e.g. -tags=integration, if any test file has a build ta
 # a vulnerability; check fails when any gate failed, and names them.
 CHECK_GATES := fmt lint test vuln secrets rules
 check:
-	@failed=; for gate in $(CHECK_GATES); do \
-		$(MAKE) --no-print-directory $$gate || failed="$$failed $$gate"; \
+	@tmp=$$(mktemp -d "$${TMPDIR:-/tmp}/check.XXXXXX") || exit 1; \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	trap 'exit 130' HUP INT TERM; \
+	failed=; skipped=; \
+	for gate in $(CHECK_GATES); do \
+		: > "$$tmp/not-run"; \
+		if ! CHECK_NOT_RUN="$$tmp/not-run" $(MAKE) --no-print-directory $$gate; then \
+			failed="$$failed $$gate"; \
+		elif [ -s "$$tmp/not-run" ]; then \
+			skipped="$$skipped $$gate"; \
+		fi; \
 	done; \
+	[ -z "$$skipped" ] || echo "check: not run:$$skipped" >&2; \
 	if [ -n "$$failed" ]; then echo "check: failed:$$failed" >&2; exit 1; fi
 
 # Default (symbol-level) scan: it reports only vulnerabilities the code reaches.
@@ -185,7 +199,7 @@ mutation:
 
 Why each detail is there:
 
-- `check` runs each gate through `$(MAKE)` and fails at the end, instead of listing gates as prerequisites, where make stops at the first failure. A dependency change can fail lint (an upgrade or downgrade leaves a `//nolint` directive unused, which `nolintlint` reports) and must still show what `govulncheck` finds. Keep `govulncheck`'s default text output and scan mode: `-scan module` or `-scan package` reports vulnerabilities the code never calls.
+- `check` runs each gate through `$(MAKE)` and fails at the end, instead of listing gates as prerequisites, where make stops at the first failure. A dependency change can fail lint (an upgrade or downgrade leaves a `//nolint` directive unused, which `nolintlint` reports) and must still show what `govulncheck` finds. It exports `CHECK_NOT_RUN` to each gate; a gate counts as `not run` only when it exits 0 after writing a line to that file, as `scripts/needs-env.sh` does ([database.md](database.md)). Keep `govulncheck`'s default text output and scan mode: `-scan module` or `-scan package` reports vulnerabilities the code never calls.
 - Every gate checks its tool's exit status. `fmt` runs `out=$(gofmt -l .) || exit 1`, then tests the output. `out=$(gofmt -l .)` alone passes when the tool is missing or crashes.
 - `CRITICAL` bars sit above `COVERAGE_MIN` (95 against 80); without `COVERAGE_BASELINE` the gate fails a critical bar at or under the total (under it when the total is 100, so that bar must be 100 too). An adopted repository, once its baseline is set, may start a critical package lower, at its measured figure ([adoption.md](adoption.md#go-specifics)); until then that check fails, but `make test` has already written `coverage.out` for the first `--write-baseline`.
 

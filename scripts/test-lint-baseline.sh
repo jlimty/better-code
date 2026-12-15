@@ -29,6 +29,9 @@ double() {
   mkdir -p "$1/node_modules/oxlint/bin"
   cat > "$1/node_modules/oxlint/bin/oxlint" <<'EOF'
 process.stdout.write(require("node:fs").readFileSync(process.env.FAKE_OXLINT));
+if (process.env.FAKE_SIGNAL) {
+	process.kill(process.pid, process.env.FAKE_SIGNAL);
+}
 process.exit(Number(process.env.FAKE_STATUS ?? 1));
 EOF
 }
@@ -176,11 +179,54 @@ status=0
 out=$(cd "$d3" && PATH="$d3/bin:$PATH" node "$script" 2>&1) || status=$?
 expect missing_oxlint_is_error 2 'oxlint did not start' 'node_modules/oxlint/bin/oxlint is not there'
 
-# A baseline that is not JSON is an error, and so is an unknown argument.
+# oxlint terminating by signal or unexpected exit status fails (exit 2) even if
+# stdout happens to parse as JSON.
+status=0
+out=$(cd "$d" && FAKE_OXLINT="$fewer" FAKE_SIGNAL="SIGTERM" node "$script" 2>&1) || status=$?
+expect signal_exit_is_error 2 'terminated by signal SIGTERM'
+
+status=0
+out=$(cd "$d" && FAKE_OXLINT="$fewer" FAKE_STATUS=2 node "$script" 2>&1) || status=$?
+expect exit_2_with_valid_json_is_error 2 'oxlint failed with exit 2'
+
+status=0
+out=$(cd "$d" && FAKE_OXLINT="$fewer" FAKE_STATUS=101 node "$script" 2>&1) || status=$?
+expect exit_101_with_valid_json_is_error 2 'oxlint failed with exit 101'
+
+echo 'null' > "$work/null.json"
+FAKE_STATUS=0 run "$d" "$work/null.json"
+expect null_output_is_error 2 'printed no findings list'
+
+# A baseline that is not JSON, not a plain object, or has invalid counts is an
+# error, and so is an unknown argument.
 d2="$work/badbase"; mkdir -p "$d2"; double "$d2"
 echo 'not json' > "$d2/.oxlint-baseline.json"
 run "$d2" "$two"
 expect bad_baseline_is_error 2 'not valid JSON'
+
+for bad in 'null:null' 'array:[]' 'string:"x"' 'number:42'; do
+  name=${bad%%:*}
+  printf '%s\n' "${bad#*:}" > "$d2/.oxlint-baseline.json"
+  run "$d2" "$two"
+  expect "baseline_non_object_$name" 2 'must be a JSON object'
+done
+
+for bad in 'neg:-1' 'float:1.5' 'string:"2"' 'null:null' 'bool:true'; do
+  name=${bad%%:*}
+  printf '{"src/a.ts eslint(no-empty)":%s}\n' "${bad#*:}" > "$d2/.oxlint-baseline.json"
+  run "$d2" "$two"
+  expect "baseline_bad_value_$name" 2 'has invalid count'
+done
+
+# Prototype property names in baseline or findings do not collide with Object.prototype.
+proto="$work/proto.json"
+findings "$proto" 'toString:'
+d4="$work/proto"; mkdir -p "$d4"; double "$d4"
+run "$d4" "$proto" --init
+expect proto_key_init 0 'recorded 1 findings'
+run "$d4" "$proto"
+expect proto_key_pass 0 'no finding beyond the 1 recorded'
+
 run "$d" "$two" --reset
 expect unknown_argument_is_error 2 'unknown argument'
 

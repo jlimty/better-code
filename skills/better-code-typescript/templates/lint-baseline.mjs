@@ -30,16 +30,20 @@ if (!["check", "--init", "--update"].includes(mode)) {
 }
 
 // The project's own oxlint, by its path, run with this Node: nothing is looked
-// up on PATH. Its exit status is 1 when it has findings, so the output decides,
-// not the status.
+// up on PATH. Its exit status is 0 when clean and 1 when it has findings; a
+// signal or any other status means oxlint failed and must never pass.
 const OXLINT = "node_modules/oxlint/bin/oxlint";
 if (!existsSync(OXLINT)) stop(2, `oxlint did not start: ${OXLINT} is not there. Install the dependencies and run this from the project root.`);
 const run = spawnSync(process.execPath, [OXLINT, "--format", "json"], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 if (run.error) stop(2, `oxlint did not start: ${run.error.message}`);
+if (run.signal) stop(2, `oxlint terminated by signal ${run.signal}${run.stderr ? `:\n${run.stderr}` : ""}`);
+if (run.status !== 0 && run.status !== 1) {
+	stop(2, `oxlint failed with exit ${run.status}:\n${run.stdout}${run.stderr}`);
+}
 
 let diagnostics;
 try {
-	diagnostics = JSON.parse(run.stdout).diagnostics;
+	diagnostics = JSON.parse(run.stdout)?.diagnostics;
 } catch (error) {
 	stop(2, `oxlint output is not JSON (${error.message}), exit ${run.status}:\n${run.stdout}${run.stderr}`);
 }
@@ -48,7 +52,7 @@ if (!Array.isArray(diagnostics)) {
 }
 
 // Errors only: a warning does not fail oxlint either.
-const current = {};
+const current = Object.create(null);
 for (const d of diagnostics) {
 	if (d.severity !== "error") continue;
 	const key = `${d.filename} ${d.code ?? "(no rule)"}`;
@@ -66,12 +70,22 @@ if (mode === "--init") {
 	process.exit(0);
 }
 
-let baseline = {};
+const baseline = Object.create(null);
 if (existsSync(BASELINE)) {
+	let parsed;
 	try {
-		baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
+		parsed = JSON.parse(readFileSync(BASELINE, "utf8"));
 	} catch (error) {
 		stop(2, `${BASELINE} is not valid JSON: ${error.message}`);
+	}
+	if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+		stop(2, `${BASELINE} must be a JSON object mapping "file rule" to a non-negative integer`);
+	}
+	for (const [key, value] of Object.entries(parsed)) {
+		if (!Number.isInteger(value) || value < 0) {
+			stop(2, `${BASELINE} has invalid count for ${JSON.stringify(key)}: ${JSON.stringify(value)} (expected a non-negative integer)`);
+		}
+		baseline[key] = value;
 	}
 }
 
@@ -82,7 +96,7 @@ if (mode === "--update") {
 	if (added.length > 0) {
 		stop(1, `--update never raises a count. Fix these first:\n${added.map((key) => `  ${key}: ${current[key]}, recorded ${baseline[key] ?? 0}`).join("\n")}`);
 	}
-	const next = {};
+	const next = Object.create(null);
 	for (const key of Object.keys(baseline)) if (current[key]) next[key] = current[key];
 	write(next);
 	console.log(`lint-baseline: ${total(next)} findings recorded, down from ${total(baseline)}`);

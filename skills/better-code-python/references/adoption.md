@@ -73,4 +73,9 @@ After the `Gates:` list, add an `Adoption:` list:
 
 ## Python specifics
 
-None tried yet. For the lint additions, use your linter's own baseline or new-code setting, show it failing on a new violation, and say in your final message which setting you used.
+- **Old lint findings.** Ruff has no native baseline file, and `ruff check --add-noqa` adds suppression comments in bulk (which the table above forbids). Fix findings where one change can hold them. Where it cannot:
+  1. Copy `templates/lint_baseline.py` to `scripts/lint_baseline.py` and call `uv run python scripts/lint_baseline.py` in `lint` (after `ruff format --check .`). Do not write a baseline script of your own.
+  2. Run `uv run python scripts/lint_baseline.py --init` once to record today's findings in `.ruff-baseline.json`, and commit that file.
+  3. Show the gate failing on a new finding in a file that already has recorded ones. It fails on a finding beyond the recorded count for its file and rule, and on fewer than recorded until `--update` lowers the count.
+  In your final message give the number recorded, and say that it counts by file and rule and does not track lines.
+- **Package manager.** Keep Poetry, PDM or pip where the project uses one, with its lockfile. Adapt `uv run` and `uv sync --locked` commands to that tool's own equivalents.

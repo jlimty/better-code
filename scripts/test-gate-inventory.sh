@@ -23,10 +23,12 @@ trap 'exit 1' HUP INT TERM
 # Executable wrappers: TEMPLATE|SUITE. Copies that scripts/sync-shared.sh
 # writes from shared/templates/ are one entry, skills/*/templates/NAME; their
 # suite checks that every copy matches the shared source.
-wrappers='skills/*/templates/rule-coverage.sh|scripts/test-rule-coverage.sh
+wrappers='skills/*/templates/needs-env.sh|scripts/test-typescript-gates.sh
+skills/*/templates/rule-coverage.sh|scripts/test-rule-coverage.sh
 skills/better-code-go/templates/coverage-gate.sh|scripts/test-go-coverage.sh
 skills/better-code-go/templates/skipped-tests.go|scripts/test-skipped-tests.sh
 skills/better-code-python/templates/coverage_critical.py|scripts/test-python-coverage.sh
+skills/better-code-python/templates/lint_baseline.py|scripts/test-python-lint-baseline.sh
 skills/better-code-python/templates/rule_names.py|scripts/test-python-rules.sh
 skills/better-code-python/templates/secrets.sh|scripts/test-secrets.sh
 skills/better-code-typescript/templates/audit-signatures.sh|scripts/test-typescript-gates.sh
@@ -34,7 +36,6 @@ skills/better-code-typescript/templates/check.sh|scripts/test-typescript-gates.s
 skills/better-code-typescript/templates/coverage-critical.mjs|scripts/test-typescript-coverage.sh
 skills/better-code-typescript/templates/lint-baseline.mjs|scripts/test-lint-baseline.sh
 skills/better-code-typescript/templates/mutation-report.mjs|scripts/test-mutation-reports.sh
-skills/better-code-typescript/templates/needs-env.sh|scripts/test-typescript-gates.sh
 skills/better-code-typescript/templates/rules.sh|scripts/test-typescript-gates.sh
 skills/better-code-typescript/templates/secrets.sh|scripts/test-secrets.sh'
 

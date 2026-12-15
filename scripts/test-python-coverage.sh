@@ -256,14 +256,22 @@ for fixture in booking ci-service; do
   d=$work/$fixture-check
   mkdir -p "$d"
   cp "$root/evals/better-code-python/fixtures/$fixture/Makefile" "$d/Makefile"
-  printf 'lintfail:\n\t@echo "lint failed"; exit 1\nauditstub:\n\t@echo "audit ran"\nok1:\n\t@true\n' > "$d/stubs.mk"
+  printf 'lintfail:\n\t@echo "lint failed"; exit 1\nauditstub:\n\t@echo "audit ran"\nok1:\n\t@true\nskipstub:\n\t@echo "skipstub: not run" >&2; echo skipstub >> "$$CHECK_NOT_RUN"\nskipfail:\n\t@echo skipfail >> "$$CHECK_NOT_RUN"; exit 1\n' > "$d/stubs.mk"
   status=0
   out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='lintfail auditstub' 2>&1) || status=$?
   expect "check_runs_every_gate_$fixture" 2 'audit ran' 'check: failed: lintfail'
   status=0
   out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='ok1 auditstub' 2>&1) || status=$?
   expect "check_passes_when_all_pass_$fixture" 0 'audit ran'
-  case $out in *'check: failed'*) fail "check_passes_quietly_$fixture" "$out" ;; *) pass "check_passes_quietly_$fixture" ;; esac
+  case $out in *'check: failed'* | *'check: not run'*) fail "check_passes_quietly_$fixture" "$out" ;; *) pass "check_passes_quietly_$fixture" ;; esac
+  status=0
+  out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='skipstub ok1' 2>&1) || status=$?
+  expect "check_not_run_named_$fixture" 0 'skipstub: not run' 'check: not run: skipstub'
+  case $out in *'check: not run: skipstub ok1'*) fail "check_not_run_isolated_$fixture" "$out" ;; *) pass "check_not_run_isolated_$fixture" ;; esac
+  status=0
+  out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='skipfail ok1' 2>&1) || status=$?
+  expect "check_failed_not_listed_as_skipped_$fixture" 2 'check: failed: skipfail'
+  case $out in *'check: not run'*) fail "check_failure_is_not_a_skip_$fixture" "$out" ;; *) pass "check_failure_is_not_a_skip_$fixture" ;; esac
   got=$(sed -n 's/^CHECK_GATES := //p' "$d/Makefile")
   [ "$got" = 'lint typecheck test test-race audit secrets rules' ] && pass "check_gate_list_$fixture" || fail "check_gate_list_$fixture" "got: $got"
 done

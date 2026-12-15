@@ -39,7 +39,11 @@ const fail = (m) => {
 	process.exit(97);
 };
 if (args[0] !== "run") fail(`expected "run", got ${args[0]}`);
+if (args.some((a) => a === "--exclude" || a.startsWith("--exclude="))) {
+	fail(`must not pass --exclude on CLI (overrides project test.exclude): ${args.join(" ")}`);
+}
 const tests = args.slice(1).filter((a) => !a.startsWith("--"));
+const config = opt("config");
 const include = opt("coverage.include");
 const dir = opt("coverage.reportsDirectory");
 const json = opt("outputFile.json");
@@ -49,7 +53,7 @@ if (opt("coverage.reporter") !== "json-summary") fail("no json-summary coverage 
 for (const k of ["lines", "branches", "functions", "statements"]) {
 	if (opt(`coverage.thresholds.${k}`) !== "0") fail(`threshold ${k} is not switched off`);
 }
-appendFileSync("vitest-double.log", `${JSON.stringify({ include, tests })}\n`);
+appendFileSync("vitest-double.log", `${JSON.stringify({ include, tests, ...(config !== undefined ? { config } : {}) })}\n`);
 const scenario = JSON.parse(readFileSync("vitest-double.json", "utf8"))[include];
 if (!scenario) fail(`no scenario for ${include}`);
 const ran = scenario.ran ?? tests;
@@ -242,6 +246,31 @@ project no_vitest "[$A]" '{}'
 rm -rf "$d/node_modules"
 gate
 expect no_vitest 1 'node_modules/vitest/vitest.mjs not found'
+
+# Optional per-entry Vitest config is validated and passed as --config=<path>.
+project with_config '[{"path":"src/a.ts","tests":["test/a.test.ts"],"min":95,"config":"vitest.integration.config.ts"}]' \
+  '{"src/a.ts":{"lines":[100,100]}}'
+: > "$d/vitest.integration.config.ts"
+gate
+expect with_config 0 'src/a.ts from test/a.test.ts: lines 100%, branches n/a (min 95%) ok'
+case $(cat "$d/vitest-double.log") in
+  '{"include":"src/a.ts","tests":["test/a.test.ts"],"config":"vitest.integration.config.ts"}') pass config_passed_to_vitest ;;
+  *) fail config_passed_to_vitest "double saw: $(cat "$d/vitest-double.log")" ;;
+esac
+
+project missing_config_file '[{"path":"src/a.ts","tests":["test/a.test.ts"],"min":95,"config":"vitest.nope.config.ts"}]' '{}'
+gate
+expect missing_config_file 1 'src/a.ts: Vitest config vitest.nope.config.ts does not exist'
+
+for bad_cfg in '""' '123' 'null'; do
+  project "bad_config_$bad_cfg" "[{\"path\":\"src/a.ts\",\"tests\":[\"test/a.test.ts\"],\"min\":95,\"config\":$bad_cfg}]" '{}'
+  gate
+  expect "bad_config_$bad_cfg" 1 'src/a.ts: config' 'must be a non-empty path'
+done
+
+project null_entry '[null]' '{}'
+gate
+expect null_entry 1 'bad entry null'
 
 # Every entry is checked, and the first failure survives a later success.
 project first_failure_survives "[$A,{\"path\":\"src/b.ts\",\"tests\":[\"test/b.test.ts\"],\"min\":90}]" \

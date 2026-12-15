@@ -9,8 +9,9 @@ Run `make check` (or the repository's gate command) and show each new or changed
 | `audit` | a scratch requirements file holding `jinja2==3.1.2`, audited with `uv run pip-audit --strict --no-deps --disable-pip --progress-spinner off -r <file>` (the gate's command without `--require-hashes`, which a bare pin fails for the wrong reason): it must report the advisory. Then make `uv.lock` stale (add a dependency to `pyproject.toml` without locking): `make audit` must fail |
 | coverage gate | raise `fail_under` above the current total; then raise a critical module's `min` above its current figure; then, where a critical entry is a package glob, set its `min` to 100 and add a file holding one untested function to that package: each must fail `make test` |
 | lint additions | `except Exception: return None` and `contextlib.suppress(OSError)` in a scratch file |
-| `test-race` | remove the lock or constraint the concurrency tests protect; `make test-race` must fail |
-| `check` runs every gate | the lint violation above: `check` fails, names `lint`, and its output still shows `audit` and the gates after it running |
+| `test-race` | remove the lock or constraint the concurrency tests protect; `make test-race` must fail. Where the store is a database, also show the two failures under "Prove the guard" in [database.md](database.md#prove-the-guard) |
+| `test-server` | where ports work, show it passing, then failing when the server does not listen ([http-server.md](http-server.md)) |
+| `check` runs every gate | the lint violation above: `check` fails, its `check: failed:` line names `lint`, and its output still shows `audit` and the gates after it running |
 | report-only job | reason through it: a failing step still ends the job as success |
 
 ## Files checklist (whole contract)
@@ -18,5 +19,5 @@ Run `make check` (or the repository's gate command) and show each new or changed
 In an existing repository, [adoption.md](adoption.md)'s exceptions come first:
 
 - `docs/ai-review-log.md` (`templates/ai-review-log.md`) and `docs/adr/0001-<first decision>.md` (`templates/adr.md`, e.g. the database choice or how a concurrency rule is enforced).
-- `scripts/coverage_critical.py` (`templates/coverage_critical.py`), `scripts/rule-coverage.sh` (`templates/rule-coverage.sh`), `scripts/rule_names.py` (`templates/rule_names.py`), `scripts/gitleaks-worktree.toml` (`templates/gitleaks-worktree.toml`, allowlist in step with `.gitignore`), `scripts/secrets.sh` (`templates/secrets.sh`).
+- `scripts/coverage_critical.py` (`templates/coverage_critical.py`), `scripts/rule-coverage.sh` (`templates/rule-coverage.sh`), `scripts/rule_names.py` (`templates/rule_names.py`), `scripts/gitleaks-worktree.toml` (`templates/gitleaks-worktree.toml`, allowlist in step with `.gitignore`), `scripts/secrets.sh` (`templates/secrets.sh`), `scripts/needs-env.sh` (`templates/needs-env.sh`) where a gate needs a database or another service, and `scripts/lint_baseline.py` (`templates/lint_baseline.py`) when adopting Ruff with many old findings.
 - `tools/gitleaks/checksums.txt` (`templates/gitleaks-checksums.txt`).

@@ -114,7 +114,7 @@ for fixture in booking ci-service; do
   d=$work/$fixture-check
   mkdir -p "$d"
   cp "$root/evals/better-code-go/fixtures/$fixture/Makefile" "$d/Makefile"
-  printf 'lintfail:\n\t@echo "x.go:1:1: directive is unused (nolintlint)"; exit 1\nvulnstub:\n\t@echo "vuln ran"\nok1:\n\t@true\n' > "$d/stubs.mk"
+  printf 'lintfail:\n\t@echo "x.go:1:1: directive is unused (nolintlint)"; exit 1\nvulnstub:\n\t@echo "vuln ran"\nok1:\n\t@true\nskipstub:\n\t@echo "skipstub: not run" >&2; echo skipstub >> "$$CHECK_NOT_RUN"\nskipfail:\n\t@echo skipfail >> "$$CHECK_NOT_RUN"; exit 1\n' > "$d/stubs.mk"
   status=0
   out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='lintfail vulnstub' 2>&1) || status=$?
   expect "check_runs_every_gate_$fixture" nonzero 'vuln ran' 'check: failed: lintfail'
@@ -122,6 +122,15 @@ for fixture in booking ci-service; do
   out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='ok1 vulnstub' 2>&1) || status=$?
   expect "check_passes_when_all_pass_$fixture" 0 'vuln ran'
   expect_absent "check_passes_when_all_pass_$fixture" 'check: failed'
+  expect_absent "check_passes_when_all_pass_$fixture" 'check: not run'
+  status=0
+  out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='skipstub ok1' 2>&1) || status=$?
+  expect "check_not_run_named_$fixture" 0 'skipstub: not run' 'check: not run: skipstub'
+  expect_absent "check_not_run_named_$fixture" 'check: not run: skipstub ok1'
+  status=0
+  out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='skipfail ok1' 2>&1) || status=$?
+  expect "check_failed_not_listed_as_skipped_$fixture" nonzero 'check: failed: skipfail'
+  expect_absent "check_failed_not_listed_as_skipped_$fixture" 'check: not run'
 done
 
 # --- the shipped gate on synthetic profiles ---
