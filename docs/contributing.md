@@ -10,13 +10,15 @@
 | What to change | Where to edit |
 |---|---|
 | Description, instructions and verification steps | `skills/better-code-<lang>/SKILL.md` |
-| Language and CI details | The skill's `references/` |
+| Language and CI details, and text only some projects need | The skill's `references/` |
 | Files copied into projects | The skill's `templates/` for one language or `shared/templates/` for all skills |
 | Text between `<!-- shared:NAME -->` and `<!-- /shared:NAME -->` | `shared/blocks/NAME.md`. Each skill must include the blocks in [shared/required-blocks](../shared/required-blocks). |
 
+**Keep each `SKILL.md` under 20,000 bytes.** When a long session is compacted, Claude Code puts back only [the first 5,000 tokens](https://code.claude.com/docs/en/skills) of each skill. Text that only some projects need, such as the database gates, goes in its own file in `references/`. Link it from `SKILL.md` and say when to read it.
+
 ## Gate tests
 
-`make check` runs locally and in CI on pull requests and pushes to `main`. It checks frontmatter, tests the sync and evaluation scripts, tests the gate templates and checks for drift from `shared/`. Run agent evaluations separately.
+`make check` runs locally and in CI on pull requests and pushes to `main`. It checks frontmatter and the size of each `SKILL.md`, tests the sync and evaluation scripts, tests the gate templates and checks for drift from `shared/`. Run agent evaluations separately.
 
 You'll need `make`, Git, Go, Node.js, `jq` and [uv](https://docs.astral.sh/uv/) 0.11.32. The Python suites install locked dependencies in a temporary directory. The first run needs network access. Later runs can use the uv cache. After editing `scripts/gate-tests/pyproject.toml`, run `uv lock --project scripts/gate-tests`.
 

@@ -25,7 +25,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 templates=$here/../skills/better-code-typescript/templates
 
 # The versions the templates were last shown working with. Raise them together
-# with the "Tried on" dates in the skill's references.
+# with the versions named in the skill's references.
 ts6=6.0.3
 eslint=10.17.0
 tseslint=8.75.0

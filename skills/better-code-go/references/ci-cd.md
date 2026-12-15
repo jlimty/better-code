@@ -8,7 +8,7 @@ Put a comment at the top of the workflow naming the required checks, and keep th
 
 ```yaml
 # Required checks on main (branch protection and the deploy wait on these):
-# lint, test, vuln, secrets, rules. Do not rename them or add `name:` to them.
+# fmt, lint, test, vuln, secrets, rules. Do not rename them or add `name:` to them.
 # Report-only jobs (never block): mutation, sbom, e2e.
 ```
 
@@ -53,7 +53,7 @@ Add `rules` to the deploy job's `needs:` list.
 
 <!-- shared:report-only-principle -->
 <!-- generated from shared/blocks/report-only-principle.md: edit it there, then run scripts/sync-shared.sh -->
-A report-only job must end as success whatever its tool finds, or it blocks merges and deploys like a required gate. The step that runs the tool keeps the exit status in a variable instead of failing, writes the outcome to the step summary and ends with `exit 0`; a step that is an action gets `continue-on-error: true`. Setup steps (checkout, installing the toolchain) can still fail the job: that is a broken workflow, not a report. Never report a failed run as a score.
+A report-only job ends as success whatever its tool finds. The step that runs the tool keeps the exit status in a variable instead of failing, writes the outcome to the step summary and ends with `exit 0`; a step that is an action gets `continue-on-error: true`. Setup steps (checkout, installing the toolchain) can still fail the job: that is a broken workflow, not a report. Never report a failed run as a score.
 <!-- /shared:report-only-principle -->
 
 ```yaml
@@ -120,13 +120,3 @@ updates:
 ```
 
 Dependabot's support for Go `tool` dependencies is an open request (dependabot-core issue 12050, open on 14 December 2026), and `go get -tool` marks every line of a tool module `// indirect`. If no update pull request arrives for a `tools/` module, update it by hand: `go get -tool <path>@latest` in that module, then `make check`.
-
-## Optional jobs
-
-- **SonarQube Server or SonarQube Cloud** (needs an organisation and a `SONAR_TOKEN` secret): a job that `needs: test`, downloads the coverage profile as an artifact, checks out with `fetch-depth: 0`, and runs the scan action pinned to a SHA. Its quality gate adds coverage on new code and rules for workflow files. It overlaps with golangci-lint, so add it when the organisation already uses Sonar.
-<!-- shared:semgrep-job -->
-<!-- generated from shared/blocks/semgrep-job.md: edit it there, then run scripts/sync-shared.sh -->
-- **Semgrep** (report-only; the free Community Edition, no account or token): a job that installs Semgrep on the runner, with no image to build or pull: `tools/semgrep/requirements.txt` holds one line, `semgrep==<version>` (read the current one from [PyPI](https://pypi.org/project/semgrep/); it needs Python 3.10 or later), the job sets up Python with `actions/setup-python` pinned to a SHA and runs `python3 -m pip install -r tools/semgrep/requirements.txt`, and a Dependabot `pip` entry for `/tools/semgrep` keeps the version current. The pin is a version, not a checksum, which is one more reason the job stays report-only. It runs `semgrep scan --metrics=off --error --config p/default --config .semgrep/`. The step records the exit status and ends with `exit 0`, like any report-only job. Registry packs such as `p/default` are fetched at run time and change without a commit, so a finding can appear on an unchanged branch: that is why it starts report-only. What it adds over the linters in `check` is framework-aware security patterns (injection, SSRF, unsafe deserialisation) and custom rules: a rule from AGENTS.md's "rules lint cannot check" that has a clear code shape becomes a YAML rule in `.semgrep/`, shown failing on a deliberate violation like any gate. Community Edition checks one file at a time; following data across files is in Semgrep's paid platform. A project with no Sonar organisation, or past SonarQube Cloud's free lines-of-code limit on a private repository, gets most of that value from this job and its linters.
-<!-- /shared:semgrep-job -->
-- **Trivy and an SBOM** (report-only): build Trivy from its own `tools/trivy/go.mod` (its dependency tree is large; Trivy 0.77.0 needs Go 1.27 for that, and built and ran on Go 1.27.3 on 14 December 2026; on an older Go, pin the newest Trivy release whose `go.mod` names a Go version the project has, or leave the job out and say so), generate a CycloneDX SBOM as an artifact, and scan for vulnerabilities and licences into the step summary. Skip `tools/` in both commands. govulncheck stays the blocking vulnerability gate because it reports only vulnerabilities the code can reach.
-- **Browser tests** (report-only until stable): same report-only pattern; install the browser through the test library's own CLI so the driver matches the module version.
