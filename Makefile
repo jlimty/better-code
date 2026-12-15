@@ -1,4 +1,4 @@
-# Repo gates: skill frontmatter, then the sync and eval-script tests, a test suite
+# Repo gates: skill frontmatter and size, then the sync and eval-script tests, a test suite
 # for every executable gate template (docs/contributing.md#gate-tests), the
 # template inventory, then drift between shared/ and the skills.
 #   make check      repo gates (CI runs this)
@@ -23,6 +23,7 @@
 
 check:
 	sh scripts/check-frontmatter.sh
+	sh scripts/check-skill-size.sh
 	sh scripts/test-sync-shared.sh
 	sh scripts/test-eval-scripts.sh
 	sh scripts/test-adoption-check.sh

@@ -67,7 +67,7 @@ extend-select = [
 "scripts/**" = ["T201", "S603"]  # gate scripts print results and run fixed commands
 ```
 
-Show `BLE001` and `TID251` failing once (`except Exception: return None`, `with contextlib.suppress(OSError):`); Keep `BLE` in `extend-select`: Ruff 0.17.7 has `BLE001` on by default (tried on 14 December 2026), but an older Ruff does not, and a project that sets `select` turns the defaults off. `TID251` flags nothing until its banned list is set.
+Show `BLE001` and `TID251` failing once (`except Exception: return None`, `with contextlib.suppress(OSError):`). Keep `BLE` in `extend-select`: Ruff 0.17.7 has `BLE001` on by default (tried on 14 December 2026), but an older Ruff does not, and a project that sets `select` turns the defaults off. `TID251` flags nothing until its banned list is set. `S105` is not the secrets gate: it matches variable names in `.py` files only, so a token in `.env.example` or under a neutral name passes.
 
 ## Tool pinning
 
@@ -202,7 +202,7 @@ min = 95
 
 ## Mutation testing
 
-Run it as a report on the critical modules that hold logic. A module with nothing to mutate (only locking and storage calls) stays off `source_paths`, with the reason in a comment.
+Run it as a report on the critical modules that hold logic. A module with nothing to mutate (only locking and storage calls) stays off `source_paths`, with the reason in a comment. mutmut copies only `source_paths` by default, so list in `also_copy` everything the tests import or read, or nothing is tested.
 
 ```toml
 [tool.mutmut]
@@ -214,4 +214,4 @@ pytest_add_cli_args = [
 ]
 ```
 
-`--max-children 1` (in the Makefile) matters whenever tests share a database or files: parallel workers break each other's tests, and mutmut counts those failures as kills. `TZ=Pacific/Kiritimati` (UTC+14) matters whenever a rule depends on a zone: under `TZ=UTC`, a mutant that uses the host's zone instead of the business zone survives, and with a business zone like Europe/London it looks equivalent for half the year. A "survived" mutant means a change to the code left every test green: add the test that kills it, or record it as equivalent (no behaviour change) in the AI review log. Record the first score in the log as a baseline. Report a run with zero tested mutants as a failure, never as a score.
+`--max-children 1` (in the Makefile) matters whenever tests share a database or files: parallel workers break each other's tests, and mutmut counts those failures as kills. The alternative is one database per worker. `TZ=Pacific/Kiritimati` (UTC+14) matters whenever a rule depends on a zone: under `TZ=UTC`, a mutant that uses the host's zone instead of the business zone survives, and with a business zone like Europe/London it looks equivalent for half the year. A "survived" mutant means a change to the code left every test green: add the test that kills it, or record it as equivalent (no behaviour change) in the AI review log. Record the first score in the log as a baseline. Report a run with zero tested mutants as a failure, never as a score.

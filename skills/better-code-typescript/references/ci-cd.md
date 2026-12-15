@@ -1,6 +1,6 @@
 # CI/CD details for better-code-typescript
 
-Your usual workflow is a good base: `npm run` scripts per job, actions pinned to commit SHAs, `permissions: contents: read`, `persist-credentials: false`, job timeouts, a weekly schedule. Add the pieces below.
+Start from your usual workflow: `npm run` scripts per job, actions pinned to commit SHAs, `permissions: contents: read`, `persist-credentials: false`, job timeouts, a weekly schedule. Add the pieces below.
 
 ## Required checks
 
@@ -17,7 +17,7 @@ A single aggregate job ("CI OK") that `needs:` the others is fine as an extra, b
 
 ## A gate job
 
-Every gate job has the same setup; only the script changes. Jobs that need a database get a `services:` block.
+Every gate job has the same setup; only the script changes. Jobs that need a database get a `services:` block ([database.md](database.md#the-ci-job)).
 
 ```yaml
   lint:
@@ -35,32 +35,7 @@ Every gate job has the same setup; only the script changes. Jobs that need a dat
       - run: npm run lint
 ```
 
-## Database jobs
-
-`test`, `test-race` and `mutation` run against the real engine:
-
-```yaml
-  test-race:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:18@sha256:<digest>
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready --username postgres"
-          --health-interval 2s
-          --health-timeout 2s
-          --health-retries 30
-    env:
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
-    steps:
-      # checkout, setup-node, npm ci as above
-      - run: npm run test:race
-```
+The `rules` job is the same with no `needs:`, since it uses nothing another job made. Add it to the deploy or publish job's `needs:` list like every other gate.
 
 ## Secrets job
 
@@ -78,31 +53,11 @@ Every gate job has the same setup; only the script changes. Jobs that need a dat
       - run: npm run secrets
 ```
 
-## Rules job
-
-```yaml
-  rules:                          # no `needs:`: it uses nothing another job made
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@<sha> # vX.Y.Z
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@<sha> # vX.Y.Z
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npm run rules
-```
-
-Add `rules` to the deploy or publish job's `needs:` list.
-
 ## Report-only job pattern
 
 <!-- shared:report-only-principle -->
 <!-- generated from shared/blocks/report-only-principle.md: edit it there, then run scripts/sync-shared.sh -->
-A report-only job must end as success whatever its tool finds, or it blocks merges and deploys like a required gate. The step that runs the tool keeps the exit status in a variable instead of failing, writes the outcome to the step summary and ends with `exit 0`; a step that is an action gets `continue-on-error: true`. Setup steps (checkout, installing the toolchain) can still fail the job: that is a broken workflow, not a report. Never report a failed run as a score.
+A report-only job ends as success whatever its tool finds. The step that runs the tool keeps the exit status in a variable instead of failing, writes the outcome to the step summary and ends with `exit 0`; a step that is an action gets `continue-on-error: true`. Setup steps (checkout, installing the toolchain) can still fail the job: that is a broken workflow, not a report. Never report a failed run as a score.
 <!-- /shared:report-only-principle -->
 
 ```yaml
@@ -176,13 +131,3 @@ updates:
 ```
 
 Add a `docker` entry for the service's own Dockerfile and a `docker-compose` entry for a compose file if the project has them. Pin their base images by digest too (`node:26-slim@sha256:…`), so Dependabot updates the digest with the tag.
-
-## Optional jobs
-
-- **SonarQube Server or SonarQube Cloud** (needs an organisation and a `SONAR_TOKEN` secret): a job that `needs: test`, downloads `coverage/lcov.info` as an artifact (add `lcov` to Vitest's coverage reporters), checks out with `fetch-depth: 0`, and runs the scan action pinned to a SHA. `eslint-plugin-sonarjs` already runs most of its rules in `lint`, so add it when the organisation already uses Sonar.
-<!-- shared:semgrep-job -->
-<!-- generated from shared/blocks/semgrep-job.md: edit it there, then run scripts/sync-shared.sh -->
-- **Semgrep** (report-only; the free Community Edition, no account or token): a job that installs Semgrep on the runner, with no image to build or pull: `tools/semgrep/requirements.txt` holds one line, `semgrep==<version>` (read the current one from [PyPI](https://pypi.org/project/semgrep/); it needs Python 3.10 or later), the job sets up Python with `actions/setup-python` pinned to a SHA and runs `python3 -m pip install -r tools/semgrep/requirements.txt`, and a Dependabot `pip` entry for `/tools/semgrep` keeps the version current. The pin is a version, not a checksum, which is one more reason the job stays report-only. It runs `semgrep scan --metrics=off --error --config p/default --config .semgrep/`. The step records the exit status and ends with `exit 0`, like any report-only job. Registry packs such as `p/default` are fetched at run time and change without a commit, so a finding can appear on an unchanged branch: that is why it starts report-only. What it adds over the linters in `check` is framework-aware security patterns (injection, SSRF, unsafe deserialisation) and custom rules: a rule from AGENTS.md's "rules lint cannot check" that has a clear code shape becomes a YAML rule in `.semgrep/`, shown failing on a deliberate violation like any gate. Community Edition checks one file at a time; following data across files is in Semgrep's paid platform. A project with no Sonar organisation, or past SonarQube Cloud's free lines-of-code limit on a private repository, gets most of that value from this job and its linters.
-<!-- /shared:semgrep-job -->
-- **Trivy and an SBOM** (report-only): run the Trivy image pinned by digest, generate a CycloneDX SBOM as an artifact (`npm sbom --sbom-format cyclonedx`), and scan for vulnerabilities and licences into the step summary. `npm audit` stays the blocking vulnerability gate.
-- **Browser tests** (report-only until stable): same report-only pattern; install the browser through the test library's own CLI (`npx playwright install --with-deps chromium`) so the driver matches the package version.

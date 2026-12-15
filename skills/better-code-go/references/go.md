@@ -186,6 +186,7 @@ mutation:
 Why each detail is there:
 
 - `check` runs each gate through `$(MAKE)` and fails at the end, instead of listing gates as prerequisites, where make stops at the first failure. A dependency change can fail lint (an upgrade or downgrade leaves a `//nolint` directive unused, which `nolintlint` reports) and must still show what `govulncheck` finds. Keep `govulncheck`'s default text output and scan mode: `-scan module` or `-scan package` reports vulnerabilities the code never calls.
+- Every gate checks its tool's exit status. `fmt` runs `out=$(gofmt -l .) || exit 1`, then tests the output. `out=$(gofmt -l .)` alone passes when the tool is missing or crashes.
 - `CRITICAL` bars sit above `COVERAGE_MIN` (95 against 80); without `COVERAGE_BASELINE` the gate fails a critical bar at or under the total (under it when the total is 100, so that bar must be 100 too). An adopted repository, once its baseline is set, may start a critical package lower, at its measured figure ([adoption.md](adoption.md#go-specifics)); until then that check fails, but `make test` has already written `coverage.out` for the first `--write-baseline`.
 
 - `-coverpkg=./internal/...` counts the code under `internal/`. Where packages sit at the module root or under `pkg/`, use `./...` so the total covers them.
