@@ -30,6 +30,18 @@ The user's request and the repository's own instruction files come first, then a
 Paths under `references/` and `templates/` are relative to the folder this file is in, not to the project you are working on. Copy a template file as it is (`cp`, or your file tools where the shell cannot read this folder), then change only what this skill says to change; do not retype it.
 <!-- /shared:scope -->
 
+### Which reference to read
+
+| File | Read it when |
+|---|---|
+| [references/go.md](references/go.md) | you add or change a gate |
+| [references/ci-cd.md](references/ci-cd.md) | you add or change CI, Dependabot or a deploy |
+| [references/adoption.md](references/adoption.md) | you add these controls to an existing repository |
+| [references/verify.md](references/verify.md) | you are proving gates before reporting done |
+| [references/optional-ci.md](references/optional-ci.md) | the user asks for SonarQube, Semgrep, Trivy/SBOM or browser tests, or the repository already has Sonar config, a browser UI or an SBOM/SAST job |
+
+For an audit, read each one that fits the repository (except `verify.md`). They say what to check for; change nothing.
+
 ## The contract
 
 ### 1. AGENTS.md has these sections
@@ -58,7 +70,7 @@ The rules live in `AGENTS.md`, which most agents read directly. A new repository
 
 On top of formatting, lint, tests with `-race`, and `govulncheck`:
 
-- **`secrets`**: gitleaks over git history *and* the working tree, so a secret is caught before it is committed.
+- **`secrets`**: gitleaks over git history *and* the working tree (copy `templates/gitleaks-worktree.toml` to `scripts/gitleaks-worktree.toml` and keep its allowlist in step with `.gitignore`), so a secret is caught before it is committed.
 <!-- shared:secrets-fixtures -->
 - **Test values for secret settings** must not look like real secrets. gitleaks flags a key-like name (`API_KEY`, `token`, `secret`) set to a long random-looking literal, such as 16 mixed hex digits, in tests as well, so `secrets` fails in CI even where you could not run it. Use a low-entropy value such as `"kkkkkkkkkkkkkkkk"`, and do not allowlist test files: a real key pasted into a test must still fail.
 <!-- /shared:secrets-fixtures -->
@@ -81,27 +93,18 @@ Details, commands and tool pinning: [references/go.md](references/go.md).
 - CI installs Go from `go-version-file: go.mod`, so the `go` line in go.mod names the Go you build and format with (`go version`): keep the line `go mod init` wrote, and raise it when you upgrade. A lower line puts an older gofmt in CI, which can align code differently and fail the formatting gate there while it passes locally.
 - Tools are built from source through the Go module proxy and pinned in go.mod files (no GitHub release downloads, which fail during outages and skip checksum verification).
 - Dependabot covers the root module, every `tools/*` module, and `github-actions`.
-- Optional, by situation ([references/optional-ci.md](references/optional-ci.md)): SonarQube Server or SonarQube Cloud when an organisation and token exist; Semgrep, report-only, for security patterns and custom rules from AGENTS.md; Trivy with an SBOM, report-only, when licences or a supply-chain inventory matter (govulncheck stays the blocking vulnerability gate); browser tests, report-only until stable, when there is a UI.
+- Add jobs from [references/optional-ci.md](references/optional-ci.md) only when its trigger above holds; govulncheck stays the blocking vulnerability gate.
 
 Snippets for the report-only job, the secrets job and deploy gating: [references/ci-cd.md](references/ci-cd.md).
 
 ## Verify before reporting done
 
-Run `make check` and show each new gate failing once, then restore:
-
-| Gate | Deliberate violation |
-|---|---|
-| `secrets` | a file containing a fake token in a common token format, in the working tree (delete it afterwards) |
-| `rules` | add a rule to `docs/spec.md` with no test; then a test whose name carries a number the spec lacks under a prefix it uses (`BOOK-99` when the spec has `BOOK-1`; an unknown prefix is not checked); then break the listing (a test file that does not compile); then make a rule's only test start with `t.Skip(…)`: each must fail `rules`. A rule ID only in a subtest name or a comment around the test must fail too |
-| coverage gate | raise the minimum above the current figure; in an adopted repository, also add an untested file to a critical package |
-| `check` runs every gate | the lint violation below: `check` fails, names `lint`, and its output still shows `vuln` and the gates after it running |
-| lint additions | `_ = os.Remove("x")` in a scratch file (errcheck with `check-blank`) |
-| report-only job | reason through it: a failing step still ends the job as success |
+Run `make check` and show each new or changed gate failing once on a deliberate violation, then restore: read [references/verify.md](references/verify.md) for each gate's proof and the full files checklist.
 
 <!-- shared:verify-report -->
 **Scratch work outside the repository goes in a folder you made.** Create it with `mktemp -d`, as in `mktemp -d "${TMPDIR:-/tmp}/proof.XXXXXX"`, never under a fixed name such as `/tmp/proof`: other sessions share the temp folder. Leave these folders in place: list them in your final message and offer to delete them.
 
-Report what you ran and what each printed. Then give a `Gates:` list with one line for every gate, not only those in the table above: each gate in `check`, mutation, and any that is report-only or was left out. Mark each with one of:
+Report what you ran and what each printed. Then give a `Gates:` list with one line for every gate, not only those in [references/verify.md](references/verify.md): each gate in `check`, mutation, and any that is report-only or was left out. Mark each with one of:
 
 - `proven`: you showed it failing on a deliberate violation, and say which;
 - `passes, not proven`: it ran clean but you never showed it failing;
@@ -110,16 +113,3 @@ Report what you ran and what each printed. Then give a `Gates:` list with one li
 
 **Your sandbox is not the project** (see section 1): never work round a sandbox block with stand-ins, skipped tests or config changes; mark the gate `not run` with what was refused, and claim CI only when you saw the run.
 <!-- /shared:verify-report -->
-
-## The contract's files
-
-Each of these exists when the whole contract applies. In an existing repository, [references/adoption.md](references/adoption.md)'s exceptions come first.
-
-| File | From |
-|---|---|
-| `docs/ai-review-log.md` | `templates/ai-review-log.md` |
-| `docs/adr/0001-<first decision>.md` | `templates/adr.md` (a good first ADR: standard library first, or the database choice) |
-| `scripts/coverage-gate.sh` | `templates/coverage-gate.sh` |
-| `scripts/rule-coverage.sh` | `templates/rule-coverage.sh` |
-| `scripts/skipped-tests.go` | `templates/skipped-tests.go` |
-| `scripts/gitleaks-worktree.toml` | `templates/gitleaks-worktree.toml` (keep its allowlist in step with `.gitignore`) |

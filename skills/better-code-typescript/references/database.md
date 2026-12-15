@@ -2,6 +2,35 @@
 
 Read this when a gate's tests need a service of the project's own (a PostgreSQL database, a local Supabase). Leave the guard off where the store is a file or in memory: nothing is missing there, and the variable would never be set, so the gate would never run.
 
+## Database concurrency rule (for AGENTS.md)
+
+Copy this into the repository's `AGENTS.md` alongside the rules from [typescript.md](typescript.md#rules-for-agentsmd) when requests can write to a database concurrently:
+
+- **A concurrency rule is enforced by the database, and its tests run against the real database, many times.** A constraint, a unique index or a row lock holds the rule. A count or a "check, then insert" in application code never does, and neither does a comment that names a lock the code does not take. When many writers target one parent row (one room, one account), lock that row first, so they queue instead of deadlocking inside the constraint check:
+
+  ```ts
+  // One statement: the room row is locked first, so writers for one room queue;
+  // the exclusion constraint stays the guarantee. No room row means no insert.
+  const { rows } = await db.query<BookingRow>(
+    `INSERT INTO bookings (room_id, starts_at, ends_at)
+     SELECT id, $2, $3 FROM rooms WHERE id = $1 FOR UPDATE
+     RETURNING id, room_id, starts_at, ends_at`,
+    [roomId, startsAt, endsAt],
+  );
+  ```
+
+  A deadlock (`40P01`) or serialization failure (`40001`) never surfaces as a 500. Concurrency tests open separate connections to the same engine production uses (PostgreSQL, or a SQLite *file*). An in-process stand-in such as PGlite, SQLite `:memory:` or a mock has one connection, so "simultaneous" requests run one after another and removing the lock still passes. The concurrency test file fails, not skips, when the database is not configured. The check sits in `beforeAll`, not at the top of the file: `vitest list` (the `rules` gate, which has no database in CI) loads test files on some Vitest versions, and a top-level throw would fail the listing.
+
+  ```ts
+  beforeAll(() => {
+    if (!process.env.DATABASE_URL) {
+      throw new Error("concurrency tests need DATABASE_URL: an in-process stand-in cannot race");
+    }
+  });
+  ```
+
+  One green run proves nothing about a race. The `test:race` gate runs these tests 20 times, inside `npm run check` and in CI. Show it failing once with the lock or constraint removed.
+
 ## The guard
 
 Put `scripts/needs-env.sh` (`templates/needs-env.sh`) in front of the gate's command in `package.json`. It takes the gate's name, the variable that configures the service, any env files the tests load themselves, then `--` and the command. It only checks that the variable has a value, in the environment or in those files; the tests still load it themselves:

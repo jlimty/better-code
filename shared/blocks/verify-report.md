@@ -1,6 +1,6 @@
 **Scratch work outside the repository goes in a folder you made.** Create it with `mktemp -d`, as in `mktemp -d "${TMPDIR:-/tmp}/proof.XXXXXX"`, never under a fixed name such as `/tmp/proof`: other sessions share the temp folder. Leave these folders in place: list them in your final message and offer to delete them.
 
-Report what you ran and what each printed. Then give a `Gates:` list with one line for every gate, not only those in the table above: each gate in `check`, mutation, and any that is report-only or was left out. Mark each with one of:
+Report what you ran and what each printed. Then give a `Gates:` list with one line for every gate, not only those in [references/verify.md](references/verify.md): each gate in `check`, mutation, and any that is report-only or was left out. Mark each with one of:
 
 - `proven`: you showed it failing on a deliberate violation, and say which;
 - `passes, not proven`: it ran clean but you never showed it failing;

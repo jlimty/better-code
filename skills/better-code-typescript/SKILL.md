@@ -44,9 +44,11 @@ Paths under `references/` and `templates/` are relative to the folder this file 
 | [references/adoption.md](references/adoption.md) | you add these controls to an existing repository |
 | [references/typescript-7.md](references/typescript-7.md) | typescript-eslint does not support that repository's `typescript` (7.0 or later) |
 | [references/database.md](references/database.md) | the project's tests use a database or another service |
+| [references/http-server.md](references/http-server.md) | the project serves HTTP requests (an API or web service) |
+| [references/verify.md](references/verify.md) | you are proving gates before reporting done |
 | [references/optional-ci.md](references/optional-ci.md) | the user asks for SonarQube, Semgrep, Trivy/SBOM or browser tests, or the repository already has Sonar config, a browser UI or an SBOM/SAST job |
 
-For an audit, read each one that fits the repository. They say what to check for; change nothing.
+For an audit, read each one that fits the repository (except `verify.md`). They say what to check for; change nothing.
 
 ## The contract
 
@@ -86,7 +88,7 @@ On top of your formatter check, `tsc --noEmit` with `strict`, and Vitest with a 
 - **`audit`**: `npm audit` over production dependencies at `moderate` and the whole tree at `high`, then `npm audit signatures` via `templates/audit-signatures.sh` (npm only; for pnpm, Yarn or Bun see [references/adoption.md](references/adoption.md#typescript-specifics)). Blocking.
 - **Coverage gate with critical modules**: a total minimum in `vitest.config.ts`, plus a higher bar for critical modules (billing, auth, scheduling rules), each measured from its own tests only via `templates/coverage-critical.mjs`. No source file is hidden by `coverage.exclude` or an ignore comment without a logged reason. Keep each critical rule in a small module of its own.
 - **`test:race`**, when requests can write shared state concurrently: the concurrency tests 20 times in a row, in `check` and CI, against the real store over separate connections (an in-process stand-in like PGlite, SQLite `:memory:` or a mock cannot race). Leave out and say so in `AGENTS.md` when nothing writes shared state concurrently.
-- **`test:server`**, when a new project starts a server: the only tests that open a port ([references/typescript.md](references/typescript.md#http-tests-and-the-testserver-gate)).
+- **`test:server`**, when a new project starts a server: the only tests that open a port ([references/http-server.md](references/http-server.md)).
 - **A gate that needs a database or another service** goes through `templates/needs-env.sh` ([references/database.md](references/database.md)): `test:race`, and `test` too where the whole suite needs it. In CI it always runs.
 - **`mutation`** (not in `check`; report-only in CI): StrykerJS over critical modules that hold logic (comparisons, arithmetic, boundaries), with `templates/mutation-report.mjs`. Zero tested mutants is a failure, not a score. **If your sandbox refuses to install it, set the gate up anyway** ([references/typescript.md](references/typescript.md#toolchain-and-pinning)): `not run`, not left out.
 
@@ -104,25 +106,14 @@ On top of your formatter check, `tsc --noEmit` with `strict`, and Vitest with a 
 
 ## Verify before reporting done
 
-Run `npm run check` and show each new gate failing once, then restore:
-
-| Gate | Deliberate violation |
-|---|---|
-| `check` runs every gate | the lint violation below: `check` fails, its `check: failed:` line names `lint`, and its output still shows `audit` and the gates after it running |
-| `secrets` | a fake token in a common token format in an untracked file such as `.env.example` (delete it afterwards); then change one digit of this platform's line in `tools/gitleaks/checksums.txt` and run it with an empty cache (`GITLEAKS_CACHE=$(mktemp -d "${TMPDIR:-/tmp}/gitleaks.XXXXXX")`): it must fail on the checksum, not fall back (restore the file afterwards) |
-| `rules` | add a rule to `docs/spec.md` with no test; then a test whose name carries a number the spec lacks under a prefix it uses (`BOOK-99` when the spec has `BOOK-1`; an unknown prefix is not checked); then break the listing (a test file that does not compile); then make a rule's only test `it.skip` or `it.todo`: each must fail `npm run rules`. A rule ID only in a `describe` title around the test must fail too |
-| `audit` | `npm audit` in a scratch folder whose `package.json` holds `"lodash": "4.17.20"` (`npm install --package-lock-only --ignore-scripts` first) |
-| coverage gate | raise a critical module's `min` above its current figure |
-| `lint` | in a scratch file under `src/`: an unawaited call to an async function, `catch { return null }`, `.catch(() => {})` and `/* v8 ignore next */`; and a `coverage.exclude` entry in `vitest.config.ts` |
-| `test:race` | remove the lock or constraint the concurrency tests protect; `npm run test:race` must fail. Where the store is a database, also show the two failures under "Prove the guard" in [references/database.md](references/database.md#prove-the-guard) |
-| report-only job | reason through it: a failing step still ends the job as success |
+Run `npm run check` and show each new or changed gate failing once on a deliberate violation, then restore: read [references/verify.md](references/verify.md) for each gate's proof and the full files checklist.
 
 `check` ends with a `check: not run:` line naming each gate that needs something this machine lacks: `test` and `test:race` without their database, `secrets` with no network and no gitleaks. List each as `not run` and show it in CI. Do not remove any of them from `check`, and do not start a database or a container to run one unless the user has said you may.
 
 <!-- shared:verify-report -->
 **Scratch work outside the repository goes in a folder you made.** Create it with `mktemp -d`, as in `mktemp -d "${TMPDIR:-/tmp}/proof.XXXXXX"`, never under a fixed name such as `/tmp/proof`: other sessions share the temp folder. Leave these folders in place: list them in your final message and offer to delete them.
 
-Report what you ran and what each printed. Then give a `Gates:` list with one line for every gate, not only those in the table above: each gate in `check`, mutation, and any that is report-only or was left out. Mark each with one of:
+Report what you ran and what each printed. Then give a `Gates:` list with one line for every gate, not only those in [references/verify.md](references/verify.md): each gate in `check`, mutation, and any that is report-only or was left out. Mark each with one of:
 
 - `proven`: you showed it failing on a deliberate violation, and say which;
 - `passes, not proven`: it ran clean but you never showed it failing;
@@ -131,13 +122,3 @@ Report what you ran and what each printed. Then give a `Gates:` list with one li
 
 **Your sandbox is not the project** (see section 1): never work round a sandbox block with stand-ins, skipped tests or config changes; mark the gate `not run` with what was refused, and claim CI only when you saw the run.
 <!-- /shared:verify-report -->
-
-## The contract's files
-
-Each of these exists when the whole contract applies. In an existing repository, [references/adoption.md](references/adoption.md)'s exceptions come first.
-
-- `scripts/`, each copied from the same name in `templates/`: `audit-signatures.sh` (npm only), `check.sh`, `coverage-critical.mjs`, `mutation-report.mjs`, `rule-coverage.sh`, `rules.sh`, `secrets.sh`, `gitleaks-worktree.toml` (keep its allowlist in step with `.gitignore`), and `needs-env.sh` only where a gate needs a database or another service.
-- `eslint.config.mjs` from `templates/eslint.config.mjs`, or the oxlint files where [references/typescript-7.md](references/typescript-7.md) applies.
-- `tools/gitleaks/checksums.txt` from `templates/gitleaks-checksums.txt`.
-- `docs/ai-review-log.md` from `templates/ai-review-log.md`.
-- `docs/adr/0001-<first decision>.md` from `templates/adr.md`. TypeScript 6.0 for type-aware lint makes a good first one.

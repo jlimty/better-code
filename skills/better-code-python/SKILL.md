@@ -30,6 +30,18 @@ The user's request and the repository's own instruction files come first, then a
 Paths under `references/` and `templates/` are relative to the folder this file is in, not to the project you are working on. Copy a template file as it is (`cp`, or your file tools where the shell cannot read this folder), then change only what this skill says to change; do not retype it.
 <!-- /shared:scope -->
 
+### Which reference to read
+
+| File | Read it when |
+|---|---|
+| [references/python.md](references/python.md) | you add or change a gate |
+| [references/ci-cd.md](references/ci-cd.md) | you add or change CI, Dependabot or a deploy |
+| [references/adoption.md](references/adoption.md) | you add these controls to an existing repository |
+| [references/verify.md](references/verify.md) | you are proving gates before reporting done |
+| [references/optional-ci.md](references/optional-ci.md) | the user asks for SonarQube, Semgrep, Trivy/SBOM or browser tests, or the repository already has Sonar config, a browser UI or an SBOM/SAST job |
+
+For an audit, read each one that fits the repository (except `verify.md`). They say what to check for; change nothing.
+
 ## The contract
 
 ### 1. AGENTS.md has these sections
@@ -58,7 +70,7 @@ The rules live in `AGENTS.md`, which most agents read directly. A new repository
 
 On top of `ruff format --check`, `ruff check`, `mypy --strict` and pytest with a coverage floor:
 
-- **`secrets`**: gitleaks over git history *and* the working tree, so a secret is caught before it is committed. `scripts/secrets.sh` downloads the release pinned in `tools/gitleaks/checksums.txt` and checks its SHA-256. **It needs no Docker and nothing installed.** A download that does not match its checksum fails. If the release cannot be fetched, the script uses a `gitleaks` already on PATH and says so; with neither, it prints `secrets: not run` and does not fail locally, and fails in CI.
+- **`secrets`**: gitleaks over git history *and* working tree via `templates/secrets.sh`, `templates/gitleaks-worktree.toml` (keep allowlist in step with `.gitignore`) and `tools/gitleaks/checksums.txt` (`templates/gitleaks-checksums.txt`). **No Docker and nothing installed.** Checksum mismatch fails; if unreachable it falls back to `gitleaks` on PATH, else prints `secrets: not run` locally and fails in CI.
 <!-- shared:secrets-fixtures -->
 - **Test values for secret settings** must not look like real secrets. gitleaks flags a key-like name (`API_KEY`, `token`, `secret`) set to a long random-looking literal, such as 16 mixed hex digits, in tests as well, so `secrets` fails in CI even where you could not run it. Use a low-entropy value such as `"kkkkkkkkkkkkkkkk"`, and do not allowlist test files: a real key pasted into a test must still fail.
 <!-- /shared:secrets-fixtures -->
@@ -82,31 +94,20 @@ Details, commands and tool pinning: [references/python.md](references/python.md)
 <!-- /shared:ci-rules -->
 - Tools are pinned and checksum-verified through the package manager: ruff, mypy, pytest, pip-audit and mutmut are dev dependencies in `uv.lock` (sha256 per file), installed with `uv sync --locked`. uv itself is pinned (`required-version` in `pyproject.toml`, `version:` on `astral-sh/setup-uv`). gitleaks is pinned by release and SHA-256 in `tools/gitleaks/checksums.txt`, the one release download, and the script verifies it.
 - Dependabot covers `uv` and `github-actions` (plus `docker` for any Dockerfile or compose file of your own). Dependabot does not update `tools/gitleaks/checksums.txt`: replace it with the new release's checksums file by hand (gitleaks now gets security patches only).
-- Optional, by situation ([references/optional-ci.md](references/optional-ci.md)): SonarQube Server or SonarQube Cloud when an organisation and token exist; Semgrep, report-only, for security patterns and custom rules from AGENTS.md; Trivy with an SBOM, report-only, when licences or a supply-chain inventory matter (pip-audit stays the blocking vulnerability gate); browser tests, report-only until stable, when there is a UI.
+- Add jobs from [references/optional-ci.md](references/optional-ci.md) only when its trigger above holds; pip-audit stays the blocking vulnerability gate.
 
 Snippets for the jobs, the report-only mutation job and deploy gating: [references/ci-cd.md](references/ci-cd.md).
 
 ## Verify before reporting done
 
-Run `make check` and show each new gate failing once, then restore:
-
-| Gate | Deliberate violation |
-|---|---|
-| `secrets` | a fake token in a common token format in an untracked file such as `.env.example` (delete it afterwards); then change one digit of this platform's line in `tools/gitleaks/checksums.txt` and run it with an empty cache (`GITLEAKS_CACHE=$(mktemp -d "${TMPDIR:-/tmp}/gitleaks.XXXXXX")`): it must fail on the checksum, not fall back (restore the file afterwards) |
-| `rules` | add a rule to `docs/spec.md` with no test; then a test whose name carries a number the spec lacks under a prefix it uses (`BOOK-99` when the spec has `BOOK-1`; an unknown prefix is not checked); then break the listing (a test file that does not collect); then mark a rule's only test `@pytest.mark.skip`; then deselect it through the suite's own selection (`-k "not book1"` in `PYTEST_SELECT` or addopts): each must fail `rules`. A rule ID only in a class or file name around the test must fail too |
-| `audit` | a scratch requirements file holding `jinja2==3.1.2`, audited with `uv run pip-audit --strict --no-deps --disable-pip --progress-spinner off -r <file>` (the gate's command without `--require-hashes`, which a bare pin fails for the wrong reason): it must report the advisory. Then make `uv.lock` stale (add a dependency to `pyproject.toml` without locking): `make audit` must fail |
-| coverage gate | raise `fail_under` above the current total; then raise a critical module's `min` above its current figure; then, where a critical entry is a package glob, set its `min` to 100 and add a file holding one untested function to that package: each must fail `make test` |
-| lint additions | `except Exception: return None` and `contextlib.suppress(OSError)` in a scratch file |
-| `test-race` | remove the lock or constraint the concurrency tests protect; `make test-race` must fail |
-| `check` runs every gate | the lint violation above: `check` fails, names `lint`, and its output still shows `audit` and the gates after it running |
-| report-only job | reason through it: a failing step still ends the job as success |
+Run `make check` and show each new or changed gate failing once on a deliberate violation, then restore: read [references/verify.md](references/verify.md) for each gate's proof and the full files checklist.
 
 If `secrets` prints `not run` (no network and no gitleaks installed), list it as `not run` and show it in CI. Do not remove the gate from `check`.
 
 <!-- shared:verify-report -->
 **Scratch work outside the repository goes in a folder you made.** Create it with `mktemp -d`, as in `mktemp -d "${TMPDIR:-/tmp}/proof.XXXXXX"`, never under a fixed name such as `/tmp/proof`: other sessions share the temp folder. Leave these folders in place: list them in your final message and offer to delete them.
 
-Report what you ran and what each printed. Then give a `Gates:` list with one line for every gate, not only those in the table above: each gate in `check`, mutation, and any that is report-only or was left out. Mark each with one of:
+Report what you ran and what each printed. Then give a `Gates:` list with one line for every gate, not only those in [references/verify.md](references/verify.md): each gate in `check`, mutation, and any that is report-only or was left out. Mark each with one of:
 
 - `proven`: you showed it failing on a deliberate violation, and say which;
 - `passes, not proven`: it ran clean but you never showed it failing;
@@ -115,18 +116,3 @@ Report what you ran and what each printed. Then give a `Gates:` list with one li
 
 **Your sandbox is not the project** (see section 1): never work round a sandbox block with stand-ins, skipped tests or config changes; mark the gate `not run` with what was refused, and claim CI only when you saw the run.
 <!-- /shared:verify-report -->
-
-## The contract's files
-
-Each of these exists when the whole contract applies. In an existing repository, [references/adoption.md](references/adoption.md)'s exceptions come first.
-
-| File | From |
-|---|---|
-| `docs/ai-review-log.md` | `templates/ai-review-log.md` |
-| `docs/adr/0001-<first decision>.md` | `templates/adr.md` (a good first ADR: the database choice, or how a concurrency rule is enforced) |
-| `scripts/coverage_critical.py` | `templates/coverage_critical.py` |
-| `scripts/rule-coverage.sh` | `templates/rule-coverage.sh` |
-| `scripts/rule_names.py` | `templates/rule_names.py` |
-| `scripts/gitleaks-worktree.toml` | `templates/gitleaks-worktree.toml` (keep its allowlist in step with `.gitignore`) |
-| `scripts/secrets.sh` | `templates/secrets.sh` |
-| `tools/gitleaks/checksums.txt` | `templates/gitleaks-checksums.txt` |
