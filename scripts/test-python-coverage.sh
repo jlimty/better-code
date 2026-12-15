@@ -286,22 +286,20 @@ for fixture in booking ci-service; do
   expect "make_test_failed_suite_still_measures_$fixture" 2 'app/booking.py 95.0% (min 95%) ok'
 done
 
-# The project's addopts apply: the tests fail without an option it sets.
-project addopts_kept
-module booking.py 20
-cat > "$d/tests/conftest.py" <<'EOF'
-def pytest_addoption(parser):
-    parser.addoption("--needed", default="")
-
-
-def pytest_collection_modifyitems(config, items):
-    assert config.getoption("--needed") == "yes", "addopts was dropped"
-EOF
-test_calling test_booking.py booking
-sed -i.bak 's/^pythonpath = .*/&\naddopts = "--needed=yes"/' "$d/pyproject.toml"
-entry app/booking.py 95 tests/test_booking.py
-gate
-expect addopts_kept 0 'app/booking.py 95.0% (min 95%) ok'
+# Neither addopts nor PYTEST_ADDOPTS widens the run: a test path there would
+# run test_other too, which covers the rest of booking.
+for how in addopts env; do
+  project "paths_ignored_$how"
+  module booking.py 20
+  test_calling test_booking.py booking
+  printf 'import app.booking\n\n\ndef test_rest():\n    assert app.booking.unused() == 1\n' > "$d/tests/test_other.py"
+  if [ "$how" = addopts ]; then
+    sed -i.bak 's/^pythonpath = .*/&\naddopts = "tests"/' "$d/pyproject.toml"
+  fi
+  entry app/booking.py 100 tests/test_booking.py
+  if [ "$how" = env ]; then PYTEST_ADDOPTS=tests gate; else gate; fi
+  expect "paths_ignored_$how" 1 'app/booking.py is 95.0% from its own tests, below 100%'
+done
 
 # A pytest-cov floor in addopts, which one module's tests cannot meet for the
 # whole suite, does not fail the gate.

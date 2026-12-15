@@ -20,9 +20,9 @@ rounding. Every entry is checked, and any failure fails the run.
 Needs Python 3.11 or later (tomllib).
 """
 
-import importlib.util
 import json
 import math
+import os
 import subprocess
 import sys
 import tempfile
@@ -89,14 +89,14 @@ def check(entry: dict[str, object], workdir: Path) -> bool:
         "-q",
         "-p",
         "no:cacheprovider",
+        "-o",
+        "addopts=",
         *tests,
     ]
-    # The project's addopts stay: tests may need them (a plugin's settings, an
-    # import mode). Only pytest-cov is turned off, so its floor for the whole
-    # suite cannot fail a run that measures one module.
-    if importlib.util.find_spec("pytest_cov") is not None:
-        run.append("--no-cov")
-    if subprocess.run(run, check=False).returncode != 0:
+    # Neither addopts nor PYTEST_ADDOPTS applies: a test path there would run
+    # the whole suite, and tests for other modules would count towards this one.
+    env = {k: v for k, v in os.environ.items() if k != "PYTEST_ADDOPTS"}
+    if subprocess.run(run, check=False, env=env).returncode != 0:
         print(f"FAIL: the tests for {path} failed", file=sys.stderr)
         return False
     coverage = [sys.executable, "-m", "coverage"]
