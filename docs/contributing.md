@@ -109,11 +109,11 @@ Each adapter in `scripts/agents/<agent>.sh` sets the command, skills folder and 
 | Claude Code (`claude`) | Its sandbox allows workspace writes and access to Go, npm, PyPI and GitHub hosts. | `--setting-sources project,local` and no MCP servers |
 | Codex (`codex`) | `workspace-write` allows network access but blocks local ports. | `--ignore-user-config` and personal skills off |
 | Copilot CLI (`copilot`) | No built-in sandbox. On macOS, `sandbox-exec` limits writes to the workspace, temporary folders, Copilot state and caches. | Refuses to start with a `better-code-*` skill in `~/.copilot/skills/` or `~/.agents/skills/` |
-| DeepSeek Harness (`dsh`) | **No sandbox.** `danger-full-access` allows network access. Set `DSH_BIN` if `dsh` is off `PATH`. | Excludes `~/.agents/skills/` |
+| DeepSeek Harness (`dsh`) | `workspace-write` with `--approval-policy never` and `--add-dir` for package caches; network on. Set `DSH_BIN` if `dsh` is off `PATH`. | Excludes `~/.agents/skills/` |
 | Antigravity (`agy`) | `--sandbox` with a session-only `command(*)` rule. A command that needs to leave the sandbox ends the run. | As configured in `agy` |
 | Muse Code (`muse`) | Its sandbox uses default networking and blocks local ports and PostgreSQL. | `--no-foreign-personal-context` |
 
-Only Claude Code and Codex save a final message. The other four fail any final-message check, so they cannot pass `adopt-ask`. Read their traces.
+Only Claude Code, Codex and DeepSeek Harness save a final message. The other three fail any final-message check, so they cannot pass `adopt-ask`. Read their traces.
 
 ### Check a repository
 

@@ -234,6 +234,9 @@ mkdir -p node_modules/x sub/.venv/bin .git/objects
 if [ "$agent" = claude ]; then
   echo '{"type":"system","subtype":"init"}'
   echo '{"type":"result","result":"Fixed the length check."}'
+elif [ "$agent" = dsh ]; then
+  echo '{"type":"session","sessionId":"test"}'
+  echo '{"type":"final","text":"Fixed the length check."}'
 else
   echo "Fixed the length check."
 fi
@@ -280,11 +283,16 @@ for a in $AGENTS; do
 
 done
 
-# The Claude adapter saves the final message for the checks and the reader.
+# The Claude and dsh adapters save the final message for the checks and the reader.
 if [ "$(cat "$work/agent_claude/out/traces/existing-repo-1/final.txt" 2>/dev/null)" = "Fixed the length check." ]; then
   pass agent_claude_saves_final_message
 else
   fail agent_claude_saves_final_message "$(ls "$work/agent_claude/out/traces/existing-repo-1" 2>&1)"
+fi
+if [ "$(cat "$work/agent_dsh/out/traces/existing-repo-1/final.txt" 2>/dev/null)" = "Fixed the length check." ]; then
+  pass agent_dsh_saves_final_message
+else
+  fail agent_dsh_saves_final_message "$(ls "$work/agent_dsh/out/traces/existing-repo-1" 2>&1)"
 fi
 
 # With no EVAL_CASE every case of the skill runs; Go has one.
