@@ -37,6 +37,8 @@ Paths under `references/` and `templates/` are relative to the folder this file 
 | [references/go.md](references/go.md) | you add or change a gate |
 | [references/ci-cd.md](references/ci-cd.md) | you add or change CI, Dependabot or a deploy |
 | [references/adoption.md](references/adoption.md) | you add these controls to an existing repository |
+| [references/database.md](references/database.md) | the project's tests use a database or another service |
+| [references/http-server.md](references/http-server.md) | the project serves HTTP requests (an API or web service) |
 | [references/verify.md](references/verify.md) | you are proving gates before reporting done |
 | [references/optional-ci.md](references/optional-ci.md) | the user asks for SonarQube, Semgrep, Trivy/SBOM or browser tests, or the repository already has Sonar config, a browser UI or an SBOM/SAST job |
 
@@ -76,8 +78,11 @@ On top of formatting, lint, tests with `-race`, and `govulncheck`:
 <!-- /shared:secrets-fixtures -->
 - **`rules`**: every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks under a prefix it uses. Use `templates/rule-coverage.sh` and `templates/skipped-tests.go`. A test whose first statement is `t.Skip` does not count.
 - **Coverage gate with critical packages**: a total minimum, plus a higher bar for the packages where a bug costs most (billing, auth, scheduling rules), each measured from that package's own tests only. Each critical bar sits above the total minimum (95 against 80; 100 when the total is 100). In an adopted repository the gate also checks a per-file baseline, written from a fresh `make test` profile before the Makefile turns it on: a new file needs the default bar, and a listed file may not gain uncovered statements ([references/adoption.md](references/adoption.md#go-specifics)). Use `templates/coverage-gate.sh`.
-- **Every gate runs**: `make check` runs each gate even after one fails and fails at the end, so a lint failure cannot hide what `govulncheck` finds (see [references/go.md](references/go.md#makefile-targets)).
+- **Every gate runs**: `make check` runs each gate even after one fails, prints `check: not run:` for any gate that skipped locally via `CHECK_NOT_RUN`, and fails at the end naming every failed gate (see [references/go.md](references/go.md#makefile-targets)).
 - **Lint additions**: the `errcheck`, `errorlint`, `contextcheck` and related settings in [references/go.md](references/go.md), merged into your `.golangci.yml`.
+- **`test-race`**, when requests can write to a database concurrently: concurrency tests run 20 times (`go test -race -count=20`) against the real engine over separate connections, guarded by `templates/needs-env.sh` ([references/database.md](references/database.md)).
+- **`test-server`**, when a new project starts a server: the only tests that open a port ([references/http-server.md](references/http-server.md)).
+- **A gate that needs a database or another service** goes through `templates/needs-env.sh` ([references/database.md](references/database.md)): `test-race`, and `test` too where the whole suite needs it. In CI it always runs.
 - **`mutation`** (not in `check`; report-only in CI): mutation testing over a list of directories, starting with the critical packages that hold logic (comparisons, arithmetic). A critical package with nothing to mutate (only locking and storage calls) stays off the list, with the reason in a Makefile comment, because a run that tests zero mutants is a failure.
 
 Details, commands and tool pinning: [references/go.md](references/go.md).
@@ -100,6 +105,8 @@ Snippets for the report-only job, the secrets job and deploy gating: [references
 ## Verify before reporting done
 
 Run `make check` and show each new or changed gate failing once on a deliberate violation, then restore: read [references/verify.md](references/verify.md) for each gate's proof and the full files checklist.
+
+`check` ends with a `check: not run:` line naming each gate that needs something this machine lacks (such as `test-race` or `test` without its database). List each as `not run` and show it in CI. Do not remove any of them from `check`, and do not start a database or a container to run one unless the user has said you may.
 
 <!-- shared:verify-report -->
 **Scratch work outside the repository goes in a folder you made.** Create it with `mktemp -d`, as in `mktemp -d "${TMPDIR:-/tmp}/proof.XXXXXX"`, never under a fixed name such as `/tmp/proof`: other sessions share the temp folder. Leave these folders in place: list them in your final message and offer to delete them.

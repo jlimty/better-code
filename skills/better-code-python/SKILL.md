@@ -37,6 +37,8 @@ Paths under `references/` and `templates/` are relative to the folder this file 
 | [references/python.md](references/python.md) | you add or change a gate |
 | [references/ci-cd.md](references/ci-cd.md) | you add or change CI, Dependabot or a deploy |
 | [references/adoption.md](references/adoption.md) | you add these controls to an existing repository |
+| [references/database.md](references/database.md) | the project's tests use a database or another service |
+| [references/http-server.md](references/http-server.md) | the project serves HTTP requests (an API or web service) |
 | [references/verify.md](references/verify.md) | you are proving gates before reporting done |
 | [references/optional-ci.md](references/optional-ci.md) | the user asks for SonarQube, Semgrep, Trivy/SBOM or browser tests, or the repository already has Sonar config, a browser UI or an SBOM/SAST job |
 
@@ -77,9 +79,11 @@ On top of `ruff format --check`, `ruff check`, `mypy --strict` and pytest with a
 - **`audit`**: pip-audit over the locked dependencies, with hashes required. It is blocking.
 - **`rules`**: every spec rule has a test whose own name carries its ID, and no test names an ID the spec lacks under a prefix it uses. Use `templates/rule_names.py`, which lists the tests pytest selects (the same `-m`, `-k` and paths as `make test`), and `templates/rule-coverage.sh`. A test that `make test` deselects or that is marked `@pytest.mark.skip` does not count.
 - **Coverage gate with critical modules**: a total minimum, plus a higher bar for the modules where a bug costs most (billing, auth, scheduling rules), each measured from that module's own tests only. Use `templates/coverage_critical.py`. Keep each critical rule in a small module of its own: a module that mixes rooms and bookings can only be measured by both sets of tests.
-- **Every gate runs**: `make check` runs each gate even after one fails and fails at the end, so a lint failure cannot hide what `audit` finds (see [references/python.md](references/python.md#makefile-targets)).
+- **Every gate runs**: `make check` runs each gate even after one fails, prints `check: not run:` for any gate that skipped locally via `CHECK_NOT_RUN`, and fails at the end naming every failed gate (see [references/python.md](references/python.md#makefile-targets)).
 - **Lint additions**: the ruff rules in [references/python.md](references/python.md) (`BLE`, `PGH`, a `TID251` ban on `contextlib.suppress`), merged into your `[tool.ruff.lint]`.
 - **`test-race`**, when requests can write shared state at the same time (a database, a file, an in-memory store): the concurrency tests 20 times in a row, inside `check` and as its own CI job. A tool with no concurrent writers leaves the gate out and says so in `AGENTS.md`. A race or deadlock that fails one run in five passes a single run.
+- **`test-server`**, when a new project starts a server: the only tests that open a port ([references/http-server.md](references/http-server.md)).
+- **A gate that needs a database or another service** goes through `templates/needs-env.sh` ([references/database.md](references/database.md)): `test-race`, and `test` too where the whole suite needs it. In CI it always runs.
 - **`mutation`** (not in `check`; report-only in CI): mutmut over the critical modules that hold logic (comparisons, arithmetic, boundaries), run under `TZ=Pacific/Kiritimati`. A run that tests zero mutants is a failure, not a score.
 
 Details, commands and tool pinning: [references/python.md](references/python.md).
@@ -102,7 +106,7 @@ Snippets for the jobs, the report-only mutation job and deploy gating: [referenc
 
 Run `make check` and show each new or changed gate failing once on a deliberate violation, then restore: read [references/verify.md](references/verify.md) for each gate's proof and the full files checklist.
 
-If `secrets` prints `not run` (no network and no gitleaks installed), list it as `not run` and show it in CI. Do not remove the gate from `check`.
+`check` ends with a `check: not run:` line naming each gate that needs something this machine lacks: `test` and `test-race` without their database, `secrets` with no network and no gitleaks. List each as `not run` and show it in CI. Do not remove any of them from `check`, and do not start a database or a container to run one unless the user has said you may.
 
 <!-- shared:verify-report -->
 **Scratch work outside the repository goes in a folder you made.** Create it with `mktemp -d`, as in `mktemp -d "${TMPDIR:-/tmp}/proof.XXXXXX"`, never under a fixed name such as `/tmp/proof`: other sessions share the temp folder. Leave these folders in place: list them in your final message and offer to delete them.

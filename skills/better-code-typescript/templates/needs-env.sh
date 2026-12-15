@@ -2,10 +2,11 @@
 # For a gate that needs a service of the project's own, such as a database:
 # runs the gate where the service is configured, and says "not run" where it
 # is not. Copy to scripts/needs-env.sh and put it in front of the gate's
-# command in package.json:
+# command (in package.json or a Makefile):
 #
 #   "test:race": "sh scripts/needs-env.sh test:race DATABASE_URL -- vitest run test/concurrency.test.ts"
 #   "test": "sh scripts/needs-env.sh test DATABASE_URL .env -- sh -c 'vitest run --coverage; s=$?; node scripts/coverage-critical.mjs || s=1; exit $s'"
+#   test-race: @sh scripts/needs-env.sh test-race TEST_DATABASE_URL -- uv run pytest tests/test_concurrency.py
 #
 #   sh scripts/needs-env.sh GATE VARIABLE [ENV-FILE...] -- COMMAND [ARGUMENT...]
 #
@@ -15,8 +16,9 @@
 # variable is set. Its values are not passed on; the tests load them as before.
 #
 #   configured          COMMAND runs, and its exit status is this script's
-#   not configured      prints "GATE: not run: ..." and exits 0, and tells
-#                       scripts/check.sh, which lists the gate as not run
+#   not configured      prints "GATE: not run: ..." and exits 0, and tells the
+#                       check command (via $CHECK_NOT_RUN) to list the gate as
+#                       not run
 #   CI is set           COMMAND always runs. In CI a gate does not skip: with
 #                       no service the tests themselves have to fail. A CI
 #                       system that does not set CI itself has to be given
@@ -82,7 +84,8 @@ if [ -z "$configured" ] && [ -z "${CI:-}" ]; then
   where="the environment"
   [ -z "$files" ] || where="the environment or$files"
   echo "$gate: not run: $var is not set in $where. CI runs this gate." >&2
-  # scripts/check.sh reads this file to list the gate as not run.
+  # The check command (scripts/check.sh or `make check`) reads this file to
+  # list the gate as not run.
   [ -z "${CHECK_NOT_RUN:-}" ] || echo "$gate" >> "$CHECK_NOT_RUN"
   exit 0
 fi

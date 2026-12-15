@@ -658,6 +658,16 @@ for fx in booking ci-service; do
   fi
 done
 
+# Every skill's copy of needs-env.sh matches shared/templates/needs-env.sh.
+ok=1
+for copy in "$root"/skills/*/templates/needs-env.sh; do
+  if ! cmp -s "$root/shared/templates/needs-env.sh" "$copy"; then
+    fail needs_env_copies_match "${copy#"$root"/} differs from shared/templates/needs-env.sh"
+    ok=0
+  fi
+done
+[ "$ok" -eq 1 ] && pass needs_env_copies_match
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"
   exit 1

@@ -48,9 +48,19 @@ secrets: ## gitleaks over git history and the working tree
 # what audit reports; check fails when any gate failed, and names them.
 CHECK_GATES := lint typecheck test test-race audit secrets rules
 check: ## Every blocking gate
-	@failed=; for gate in $(CHECK_GATES); do \
-		$(MAKE) --no-print-directory $$gate || failed="$$failed $$gate"; \
+	@tmp=$$(mktemp -d "$${TMPDIR:-/tmp}/check.XXXXXX") || exit 1; \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	trap 'exit 130' HUP INT TERM; \
+	failed=; skipped=; \
+	for gate in $(CHECK_GATES); do \
+		: > "$$tmp/not-run"; \
+		if ! CHECK_NOT_RUN="$$tmp/not-run" $(MAKE) --no-print-directory $$gate; then \
+			failed="$$failed $$gate"; \
+		elif [ -s "$$tmp/not-run" ]; then \
+			skipped="$$skipped $$gate"; \
+		fi; \
 	done; \
+	[ -z "$$skipped" ] || echo "check: not run:$$skipped" >&2; \
 	if [ -n "$$failed" ]; then echo "check: failed:$$failed" >&2; exit 1; fi
 
 # Every spec rule needs a test whose own name carries its ID. scripts/rule_names.py

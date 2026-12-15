@@ -4,25 +4,7 @@
 
 Lint cannot check these. Copy the ones that fit the project into its AGENTS.md: a rule about HTTP handlers, a database or concurrent writers does not belong in a command-line tool that has none.
 
-1. **A concurrency rule is enforced by the database, and writers that race are ordered, not retried blindly.** A constraint, a unique index or a row lock holds the rule; a count or a "check, then insert" in Python never does, and neither does a comment that names a lock the code does not take. When many writers target one parent row (one room, one account), lock that row first so they queue instead of deadlocking inside the constraint check. Retrying `40P01` (deadlock) or `40001` (serialization failure) alone is not enough under contention, and neither may surface as a 500. The concurrency tests run against the real database, which they find in `TEST_DATABASE_URL`: a database whose name ends in `_test`, in the form the driver takes (`postgresql+psycopg://postgres:postgres@localhost:5432/app_test` through SQLAlchemy). The project's CI sets it to a PostgreSQL service. Without it the tests fail with a message naming the variable; they never skip.
-
-   ```python
-   def create_booking(session: Session, room_id: uuid.UUID, data: BookingCreate) -> Booking:
-       # Orders concurrent writers for one room; the exclusion constraint stays the guarantee.
-       if session.scalar(select(Room.id).where(Room.id == room_id).with_for_update()) is None:
-           raise RoomNotFoundError
-       session.add(booking := Booking(room_id=room_id, **data.model_dump()))
-       try:
-           session.commit()
-       except IntegrityError as exc:
-           session.rollback()
-           if _violated_constraint(exc) == BOOKING_OVERLAP_CONSTRAINT:
-               raise BookingConflictError from exc
-           raise
-       return booking
-   ```
-
-   One green run proves nothing about a race: the concurrency tests run 20 times in a row as the `test-race` gate (below), inside `make check` and in CI. Show it failing once with the lock or constraint removed.
+1. **Database concurrency:** if the project writes to a database concurrently, copy the concurrency rule from [database.md](database.md#database-concurrency-rule-for-agentsmd).
 
 2. **"Today" and day boundaries come from one named business zone, passed in.** `datetime.now(UTC)` for instants; `datetime.now(ZoneInfo(BUSINESS_TZ)).date()` for "today". Never `date.today()` or a naive `datetime.now()` (ruff `DTZ` catches those, the rule covers which zone). Add `tzdata` as a dependency so the host's zone database does not matter, and a `test-tz` target that runs the date-dependent tests under two zones:
 
@@ -44,6 +26,8 @@ Lint cannot check these. Copy the ones that fit the project into its AGENTS.md: 
    for a, b in session.execute(select(Model.a, Model.b)):
        ...
    ```
+
+6. **HTTP tests:** if the project serves HTTP requests, copy the HTTP test rule from [http-server.md](http-server.md#rule-for-agentsmd).
 
 ## Lint additions
 
@@ -101,9 +85,19 @@ curl -fsSL -o tools/gitleaks/checksums.txt \
 # what audit reports; check fails when any gate failed, and names them.
 CHECK_GATES := lint typecheck test test-race audit secrets rules
 check: ## Every blocking gate
-	@failed=; for gate in $(CHECK_GATES); do \
-		$(MAKE) --no-print-directory $$gate || failed="$$failed $$gate"; \
+	@tmp=$$(mktemp -d "$${TMPDIR:-/tmp}/check.XXXXXX") || exit 1; \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	trap 'exit 130' HUP INT TERM; \
+	failed=; skipped=; \
+	for gate in $(CHECK_GATES); do \
+		: > "$$tmp/not-run"; \
+		if ! CHECK_NOT_RUN="$$tmp/not-run" $(MAKE) --no-print-directory $$gate; then \
+			failed="$$failed $$gate"; \
+		elif [ -s "$$tmp/not-run" ]; then \
+			skipped="$$skipped $$gate"; \
+		fi; \
 	done; \
+	[ -z "$$skipped" ] || echo "check: not run:$$skipped" >&2; \
 	if [ -n "$$failed" ]; then echo "check: failed:$$failed" >&2; exit 1; fi
 
 # Selection arguments for the suite (e.g. -m "not slow"), shared by test and
@@ -167,7 +161,7 @@ mutation: ## Mutation testing over [tool.mutmut] source_paths
 
 Add `rules` to `CHECK_GATES`. Why each detail is there:
 
-- `check` runs each gate through `$(MAKE)` and fails at the end, instead of listing gates as prerequisites, where make stops at the first failure. A dependency change can fail `lint` or `typecheck` and must still show what `audit` finds.
+- `check` runs each gate through `$(MAKE)` and fails at the end, instead of listing gates as prerequisites, where make stops at the first failure. A dependency change can fail `lint` or `typecheck` and must still show what `audit` finds. It exports `CHECK_NOT_RUN` to each gate; a gate counts as `not run` only when it exits 0 after writing a line to that file, as `scripts/secrets.sh` and `scripts/needs-env.sh` do. Where a gate's tests need a database or another service, guard its target with `scripts/needs-env.sh` ([database.md](database.md)).
 
 - `mutation` lists two kinds of mutant. `survived`: a test ran the changed code and still passed. `no tests`: no test runs that code at all, so mutmut did not try it. Both mean the code can change without a test failing. Tried on 14 December 2026 with mutmut 3.10.0: a module with no test gave only `no tests` lines and exit 0.
 - `audit` exports and runs with `--locked`: both fail when `uv.lock` is out of date with `pyproject.toml`, so the audit never reads one dependency set while the project uses another.
