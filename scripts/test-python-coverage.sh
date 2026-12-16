@@ -328,6 +328,105 @@ entry app/booking.py 95 tests/test_booking.py
 gate
 expect addopts_cov_floor 0 'app/booking.py 95.0% (min 95%) ok'
 
+# Optional per-entry pytest_args passes CLI-only flags such as
+# --import-mode=importlib and plugin options (e.g. pytest-django's --ds=...).
+project pytest_args_importlib
+module booking.py 20
+mkdir -p "$d/tests/a" "$d/tests/b"
+cat > "$d/tests/a/test_dup.py" <<'EOF'
+import app.booking
+
+
+def test_import_mode(request):
+    assert request.config.getoption("--import-mode") == "importlib"
+    assert app.booking.used() == 0
+EOF
+cat > "$d/tests/b/test_dup.py" <<'EOF'
+def test_second():
+    assert True
+EOF
+entry app/booking.py 95 tests/a/test_dup.py tests/b/test_dup.py
+printf 'pytest_args = ["--import-mode=importlib"]\n' >> "$d/pyproject.toml"
+gate
+expect pytest_args_importlib 0 'app/booking.py 95.0% (min 95%) ok'
+
+project pytest_args_custom_flag
+module booking.py 20
+cat > "$d/tests/conftest.py" <<'EOF'
+def pytest_addoption(parser):
+    parser.addoption("--ds", action="store", default=None)
+EOF
+cat > "$d/tests/test_booking.py" <<'EOF'
+import app.booking
+
+
+def test_ds_option(request):
+    assert request.config.getoption("--ds") == "app.settings.test"
+    assert app.booking.used() == 0
+EOF
+entry app/booking.py 95 tests/test_booking.py
+printf 'pytest_args = ["--ds=app.settings.test"]\n' >> "$d/pyproject.toml"
+gate
+expect pytest_args_custom_flag 0 'app/booking.py 95.0% (min 95%) ok'
+
+# pytest_args rejects non-lists, positional paths, bare --, short/bundled flags,
+# whitespace in the option name, and coverage/config/override/pyargs flags.
+project pytest_args_non_list
+module booking.py 20
+test_calling test_booking.py booking
+entry app/booking.py 95 tests/test_booking.py
+printf 'pytest_args = "--import-mode=importlib"\n' >> "$d/pyproject.toml"
+gate
+expect pytest_args_non_list 1 'FAIL: app/booking.py pytest_args must be a list of --flag strings'
+
+for spec in \
+  'positional:"tests/test_other.py":must be a --flag or --flag=value option' \
+  'bare_sep:"--":must be a --flag or --flag=value option' \
+  'short_flag:"-v":must be a --flag or --flag=value option' \
+  'bundled_addopts:"-qoaddopts=tests":must be a --flag or --flag=value option' \
+  'short_plugin:"-pwiden":must be a --flag or --flag=value option' \
+  'non_string:123:must be a --flag or --flag=value option' \
+  'whitespace_flag:"--ds app.settings":has whitespace in the option name' \
+  'override_ini:"--override-ini=addopts=tests":pytest_args forbids --override-ini' \
+  'config_file:"--config-file=other.toml":pytest_args forbids --config-file' \
+  'cov:"--cov=app":pytest_args forbids --cov' \
+  'cov_fail:"--cov-fail-under=0":pytest_args forbids --cov-fail-under' \
+  'no_cov:"--no-cov":pytest_args forbids --no-cov' \
+  'pyargs:"--pyargs":pytest_args forbids --pyargs'; do
+  cname=${spec%%:*}
+  rest=${spec#*:}
+  val=${rest%%:*}
+  want=${rest#*:}
+  project "pytest_args_reject_$cname"
+  module booking.py 20
+  test_calling test_booking.py booking
+  printf 'import app.booking\n\n\ndef test_rest():\n    assert app.booking.unused() == 1\n' > "$d/tests/test_other.py"
+  entry app/booking.py 100 tests/test_booking.py
+  printf 'pytest_args = [%s]\n' "$val" >> "$d/pyproject.toml"
+  gate
+  expect "pytest_args_reject_$cname" 1 'FAIL: app/booking.py pytest_args' "$want"
+done
+
+# A dangling option expecting a value cannot swallow a test path and widen the run.
+project pytest_args_dangling_flag
+module booking.py 20
+test_calling test_booking.py booking
+printf 'import app.booking\n\n\ndef test_rest():\n    assert app.booking.unused() == 1\n' > "$d/tests/test_other.py"
+entry app/booking.py 100 tests/test_booking.py
+printf 'pytest_args = ["--import-mode"]\n' >> "$d/pyproject.toml"
+gate
+expect pytest_args_dangling_flag 1 'FAIL: the tests for app/booking.py failed'
+
+# A test entry starting with - is placed after -- so it cannot act as a flag and
+# trigger whole-suite collection from testpaths.
+project test_entry_flag_blocked
+module booking.py 20
+test_calling test_booking.py booking
+printf 'import app.booking\n\n\ndef test_rest():\n    assert app.booking.unused() == 1\n' > "$d/tests/test_other.py"
+entry app/booking.py 100 -v
+gate
+expect test_entry_flag_blocked 1 'FAIL: the tests for app/booking.py failed'
+
 # The fixtures carry a copy of the gate; it must match the template.
 ok=1
 for f in booking ci-service; do
