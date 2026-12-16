@@ -1,8 +1,8 @@
 #!/bin/sh
-# Tests for skills/better-code-go/templates/coverage-gate.sh and the `test`
-# recipe of both Go eval fixtures' Makefiles. The recipe cases build a tiny Go
-# module in a fresh directory with a fixture's Makefile and gate, and run its
-# real `make test` with real `go test`; the check cases run the fixtures'
+# Tests for skills/better-code-go/templates/coverage-gate.sh and the Makefile
+# targets in skills/better-code-go/references/go.md. The recipe cases build a
+# tiny Go module in a fresh directory with the reference Makefile and gate, and
+# run its real `make test` with real `go test`; the check cases run its
 # `make check` over stand-in gates. The gate cases feed the shipped gate
 # synthetic profiles, including the new-code baseline (COVERAGE_BASELINE). Prints PASS or FAIL per case; exits 1 if any failed.
 # Needs go, make and python3; a missing one fails. Run from anywhere:
@@ -52,15 +52,25 @@ expect_absent() {
   esac
 }
 
-# --- the fixture recipe on a real module ---
+# --- the reference Makefile on a real module ---
 
-# module FIXTURE: a module in $d with internal/a/b at 0% from its own tests and
+REF=$root/skills/better-code-go/references/go.md
+REF_MK=$work/reference.mk
+awk '
+  /^## Makefile targets$/ { sec = 1; next }
+  sec && /^```make$/ { in_block = 1; next }
+  in_block && /^```$/ { exit }
+  in_block { print }
+' "$REF" > "$REF_MK"
+[ -s "$REF_MK" ] || { echo "test-go-coverage: no Makefile block under '## Makefile targets' in $REF" >&2; exit 1; }
+
+# module: a module in $d with internal/a/b at 0% from its own tests and
 # internal/a-b at 100%, whose old profile names were the same file.
 module() {
-  d=$work/$1-module
+  d=$work/reference-module
   rm -rf "$d"
   mkdir -p "$d/scripts" "$d/internal/a/b" "$d/internal/a-b"
-  cp "$root/evals/better-code-go/fixtures/$1/Makefile" "$d/Makefile"
+  cp "$REF_MK" "$d/Makefile"
   cp "$GATE" "$d/scripts/coverage-gate.sh"
   printf 'module example.com/m\n\ngo 1.21\n' > "$d/go.mod"
   printf 'package b\n\nfunc F(x int) int {\n\tif x > 0 {\n\t\treturn 1\n\t}\n\treturn 0\n}\n' > "$d/internal/a/b/b.go"
@@ -75,63 +85,59 @@ make_test() {
   out=$(cd "$d" && make -s test COVERAGE_MIN=0 CRITICAL="$1" 2>&1) || status=$?
 }
 
-for fixture in booking ci-service; do
-  module "$fixture"
-  # The covered package last: with one shared file name it read 100% for both.
-  make_test 'internal/a/b:95 internal/a-b:95'
-  expect "colliding_names_covered_last_$fixture" nonzero 'FAIL: internal/a/b (own tests) coverage is below 95%'
-  expect_absent "colliding_names_covered_last_$fixture" 'FAIL: internal/a-b'
-  make_test 'internal/a-b:95 internal/a/b:95'
-  expect "colliding_names_covered_first_$fixture" nonzero 'FAIL: internal/a/b (own tests) coverage is below 95%'
-  expect_absent "colliding_names_covered_first_$fixture" 'FAIL: internal/a-b'
-  for f in coverage.out coverage-critical-1.out coverage-critical-2.out; do
-    [ -f "$d/$f" ] || fail "indexed_profiles_$fixture" "no $f after make test"
-  done
-
-  # The control: both packages covered.
-  printf 'package b\n\nimport "testing"\n\nfunc TestF(t *testing.T) {\n\tif F(1) != 1 || F(0) != 0 {\n\t\tt.Fatal("F")\n\t}\n}\n' > "$d/internal/a/b/b_test.go"
-  make_test 'internal/a/b:95 internal/a-b:95'
-  expect "both_covered_$fixture" 0 'internal/a/b (own tests): 3 of 3 statements = 100.0%' 'internal/a-b (own tests): 1 of 1 statements = 100.0%'
-
-  # A failing test does not stop the recipe: the critical runs and the gate
-  # still report, so one failure cannot hide the critical bars, and the target
-  # still fails.
-  printf 'package ab\n\nimport "testing"\n\nfunc TestG(t *testing.T) {\n\tt.Fatal("broken")\n}\n' > "$d/internal/a-b/ab_test.go"
-  make_test 'internal/a/b:95 internal/a-b:95'
-  expect "failed_test_still_measures_$fixture" nonzero 'broken' 'internal/a/b (own tests): 3 of 3 statements = 100.0%'
-
-  # A package that does not build, or is gone, still gets a profile from go
-  # test, an empty one, so the gate never reads the last good run's numbers.
-  printf 'package ab\n\nfunc TestG( {\n' > "$d/internal/a-b/ab_test.go"
-  make_test 'internal/a/b:95 internal/a-b:95'
-  expect "broken_build_has_no_numbers_$fixture" nonzero 'FAIL: internal/a-b (own tests) has no statements in its coverage profile'
+module
+# The covered package last: with one shared file name it read 100% for both.
+make_test 'internal/a/b:95 internal/a-b:95'
+expect colliding_names_covered_last nonzero 'FAIL: internal/a/b (own tests) coverage is below 95%'
+expect_absent colliding_names_covered_last 'FAIL: internal/a-b'
+make_test 'internal/a-b:95 internal/a/b:95'
+expect colliding_names_covered_first nonzero 'FAIL: internal/a/b (own tests) coverage is below 95%'
+expect_absent colliding_names_covered_first 'FAIL: internal/a-b'
+for f in coverage.out coverage-critical-1.out coverage-critical-2.out; do
+  [ -f "$d/$f" ] || fail indexed_profiles "no $f after make test"
 done
 
-# The fixture `check` runs every gate after one fails (a nolintlint finding
+# The control: both packages covered.
+printf 'package b\n\nimport "testing"\n\nfunc TestF(t *testing.T) {\n\tif F(1) != 1 || F(0) != 0 {\n\t\tt.Fatal("F")\n\t}\n}\n' > "$d/internal/a/b/b_test.go"
+make_test 'internal/a/b:95 internal/a-b:95'
+expect both_covered 0 'internal/a/b (own tests): 3 of 3 statements = 100.0%' 'internal/a-b (own tests): 1 of 1 statements = 100.0%'
+
+# A failing test does not stop the recipe: the critical runs and the gate
+# still report, so one failure cannot hide the critical bars, and the target
+# still fails.
+printf 'package ab\n\nimport "testing"\n\nfunc TestG(t *testing.T) {\n\tt.Fatal("broken")\n}\n' > "$d/internal/a-b/ab_test.go"
+make_test 'internal/a/b:95 internal/a-b:95'
+expect failed_test_still_measures nonzero 'broken' 'internal/a/b (own tests): 3 of 3 statements = 100.0%'
+
+# A package that does not build, or is gone, still gets a profile from go
+# test, an empty one, so the gate never reads the last good run's numbers.
+printf 'package ab\n\nfunc TestG( {\n' > "$d/internal/a-b/ab_test.go"
+make_test 'internal/a/b:95 internal/a-b:95'
+expect broken_build_has_no_numbers nonzero 'FAIL: internal/a-b (own tests) has no statements in its coverage profile'
+
+# The reference `check` runs every gate after one fails (a nolintlint finding
 # once hid govulncheck), and still fails. Stand-in gates come from MAKEFILES,
 # which the recursive make reads too.
-for fixture in booking ci-service; do
-  d=$work/$fixture-check
-  mkdir -p "$d"
-  cp "$root/evals/better-code-go/fixtures/$fixture/Makefile" "$d/Makefile"
-  printf 'lintfail:\n\t@echo "x.go:1:1: directive is unused (nolintlint)"; exit 1\nvulnstub:\n\t@echo "vuln ran"\nok1:\n\t@true\nskipstub:\n\t@echo "skipstub: not run" >&2; echo skipstub >> "$$CHECK_NOT_RUN"\nskipfail:\n\t@echo skipfail >> "$$CHECK_NOT_RUN"; exit 1\n' > "$d/stubs.mk"
-  status=0
-  out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='lintfail vulnstub' 2>&1) || status=$?
-  expect "check_runs_every_gate_$fixture" nonzero 'vuln ran' 'check: failed: lintfail'
-  status=0
-  out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='ok1 vulnstub' 2>&1) || status=$?
-  expect "check_passes_when_all_pass_$fixture" 0 'vuln ran'
-  expect_absent "check_passes_when_all_pass_$fixture" 'check: failed'
-  expect_absent "check_passes_when_all_pass_$fixture" 'check: not run'
-  status=0
-  out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='skipstub ok1' 2>&1) || status=$?
-  expect "check_not_run_named_$fixture" 0 'skipstub: not run' 'check: not run: skipstub'
-  expect_absent "check_not_run_named_$fixture" 'check: not run: skipstub ok1'
-  status=0
-  out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='skipfail ok1' 2>&1) || status=$?
-  expect "check_failed_not_listed_as_skipped_$fixture" nonzero 'check: failed: skipfail'
-  expect_absent "check_failed_not_listed_as_skipped_$fixture" 'check: not run'
-done
+d=$work/reference-check
+mkdir -p "$d"
+cp "$REF_MK" "$d/Makefile"
+printf 'lintfail:\n\t@echo "x.go:1:1: directive is unused (nolintlint)"; exit 1\nvulnstub:\n\t@echo "vuln ran"\nok1:\n\t@true\nskipstub:\n\t@echo "skipstub: not run" >&2; echo skipstub >> "$$CHECK_NOT_RUN"\nskipfail:\n\t@echo skipfail >> "$$CHECK_NOT_RUN"; exit 1\n' > "$d/stubs.mk"
+status=0
+out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='lintfail vulnstub' 2>&1) || status=$?
+expect check_runs_every_gate nonzero 'vuln ran' 'check: failed: lintfail'
+status=0
+out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='ok1 vulnstub' 2>&1) || status=$?
+expect check_passes_when_all_pass 0 'vuln ran'
+expect_absent check_passes_when_all_pass 'check: failed'
+expect_absent check_passes_when_all_pass 'check: not run'
+status=0
+out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='skipstub ok1' 2>&1) || status=$?
+expect check_not_run_named 0 'skipstub: not run' 'check: not run: skipstub'
+expect_absent check_not_run_named 'check: not run: skipstub ok1'
+status=0
+out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='skipfail ok1' 2>&1) || status=$?
+expect check_failed_not_listed_as_skipped nonzero 'check: failed: skipfail'
+expect_absent check_failed_not_listed_as_skipped 'check: not run'
 
 # --- the shipped gate on synthetic profiles ---
 
@@ -442,16 +448,6 @@ profile coverage.out 1 0
 status=0
 out=$(cd "$d" && CRITICAL=internal/x:95 sh scripts/coverage-gate.sh --write-baseline 2>&1) || status=$?
 expect write_needs_baseline 1 '--write-baseline needs COVERAGE_BASELINE'
-
-# The fixtures carry a copy of the gate; it must match the template.
-ok=1
-for f in booking ci-service; do
-  if ! cmp -s "$GATE" "$root/evals/better-code-go/fixtures/$f/scripts/coverage-gate.sh"; then
-    fail fixture_copies_match "$f/scripts/coverage-gate.sh differs from the template or is missing"
-    ok=0
-  fi
-done
-[ "$ok" -eq 1 ] && pass fixture_copies_match
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"

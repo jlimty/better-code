@@ -270,4 +270,80 @@ else
   fail rewrite-stopped "exit $status; $out; $err; check ran $(wc -l < "$work/stopped-runs" | tr -d ' ') times"
 fi
 
+# A uv project's .venv is omitted from copies (while dotfiles like .env.example
+# are still copied) so `uv run` builds a copy-local environment instead of
+# reusing editable pointers into the original checkout. VIRTUAL_ENV pointing at
+# the original repo is cleared too.
+mkadopted uv-venv-skipped
+mkdir -p "$d/.venv"
+printf 'uv = 0.11.32\n' > "$d/.venv/pyvenv.cfg"
+printf 'stale\n' > "$d/.venv/poison"
+printf 'version = 1\n' > "$d/uv.lock"
+printf 'KEY=placeholder\n' > "$d/.env.example"
+cat > "$d/check.sh" <<'SH'
+#!/bin/sh
+[ ! -e .venv ] || { echo "stale .venv was copied" >&2; exit 1; }
+[ -f .env.example ] || { echo "dotfile missing" >&2; exit 1; }
+[ -z "${VIRTUAL_ENV:-}" ] || { echo "VIRTUAL_ENV leaked: $VIRTUAL_ENV" >&2; exit 1; }
+sh rule-coverage.sh docs/spec.md < tests/names.txt
+SH
+before=$(tree "$d")
+status=0
+out=$(VIRTUAL_ENV="$d/.venv" sh "$HP" --count 1 "$d" "sh check.sh" 2> "$work/err") || status=$?
+err=$(cat "$work/err")
+if [ "$status" -eq 0 ] && printf '%s\n' "$out" | grep -q '^PASS  BOOK-1$' && [ "$(tree "$d")" = "$before" ]; then
+  pass uv-venv-skipped
+else
+  fail uv-venv-skipped "exit $status; $out; $err"
+fi
+
+# A .venv with uv in pyvenv.cfg is skipped even without uv.lock.
+mkadopted uv-pyvenv-cfg-skipped
+mkdir -p "$d/.venv"
+printf 'uv = 0.11.32\n' > "$d/.venv/pyvenv.cfg"
+printf '#!/bin/sh\n[ ! -e .venv ] || exit 1\nsh rule-coverage.sh docs/spec.md < tests/names.txt\n' > "$d/check.sh"
+probe --count 1
+if [ "$status" -eq 0 ] && printf '%s\n' "$out" | grep -q '^PASS  BOOK-1$'; then
+  pass uv-pyvenv-cfg-skipped
+else
+  fail uv-pyvenv-cfg-skipped "exit $status; $out; $err"
+fi
+
+# A non-uv .venv with an editable install pointing at the original repository
+# stops the probe before running the check command (both canonical and logical
+# paths, e.g. /var vs /private/var on macOS).
+mkadopted editable-venv-refused
+mkdir -p "$d/.venv/lib/python3.12/site-packages"
+printf '%s/src\n' "$(cd "$d" && pwd -P)" > "$d/.venv/lib/python3.12/site-packages/app.pth"
+printf '#!/bin/sh\necho ran >> "%s"\nsh rule-coverage.sh docs/spec.md < tests/names.txt\n' "$work/editable-runs" > "$d/check.sh"
+probe --count 1
+if [ "$status" -eq 2 ] && printf '%s' "$err" | grep -q 'editable install' && [ ! -e "$work/editable-runs" ]; then
+  pass editable-venv-refused
+else
+  fail editable-venv-refused "exit $status; $out; $err"
+fi
+
+mkadopted editable-venv-logical-refused
+mkdir -p "$d/.venv/lib/python3.12/site-packages"
+printf '%s/src\n' "$(cd "$d" && pwd -L)" > "$d/.venv/lib/python3.12/site-packages/app.pth"
+printf '#!/bin/sh\necho ran >> "%s"\nsh rule-coverage.sh docs/spec.md < tests/names.txt\n' "$work/editable-logical-runs" > "$d/check.sh"
+probe --count 1
+if [ "$status" -eq 2 ] && printf '%s' "$err" | grep -q 'editable install' && [ ! -e "$work/editable-logical-runs" ]; then
+  pass editable-venv-logical-refused
+else
+  fail editable-venv-logical-refused "exit $status; $out; $err"
+fi
+
+# A non-uv .venv without editable pointers into the repository is still copied.
+mkadopted non-editable-venv-kept
+mkdir -p "$d/.venv/lib/python3.12/site-packages"
+printf '/usr/local/share/extra\n' > "$d/.venv/lib/python3.12/site-packages/extra.pth"
+printf '#!/bin/sh\n[ -f .venv/lib/python3.12/site-packages/extra.pth ] || exit 1\nsh rule-coverage.sh docs/spec.md < tests/names.txt\n' > "$d/check.sh"
+probe --count 1
+if [ "$status" -eq 0 ] && printf '%s\n' "$out" | grep -q '^PASS  BOOK-1$'; then
+  pass non-editable-venv-kept
+else
+  fail non-editable-venv-kept "exit $status; $out; $err"
+fi
+
 [ "$failures" -eq 0 ] || { echo "$failures failed"; exit 1; }

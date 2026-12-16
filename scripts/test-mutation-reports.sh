@@ -4,7 +4,8 @@
 # directory and prints PASS or FAIL; exits 1 if any failed.
 #
 # Stryker itself needs no double: the Node reporter reads a prepared
-# reports/mutation/mutation.json. The fixture's npm script chain is run with a
+# reports/mutation/mutation.json. The npm script chain from
+# skills/better-code-typescript/references/typescript.md is run with a
 # `stryker` double that fails, to show stale output cannot pass.
 # Needs node; a missing one fails. Run from anywhere:
 #   sh scripts/test-mutation-reports.sh
@@ -100,7 +101,18 @@ printf '{"files":{"src/a.ts":{"mutants":[%s]}}}\n' "$(mutant Killed)" > "$d/repo
 cp "$TS" "$d/scripts/mutation-report.mjs"
 printf '#!/bin/sh\necho "stryker double: failing" >&2\nexit 1\n' > "$d/node_modules/.bin/stryker"
 chmod +x "$d/node_modules/.bin/stryker"
-script=$(cd "$root/evals/better-code-typescript/fixtures/booking" && node -p 'require("./package.json").scripts.mutation')
+REF=$root/skills/better-code-typescript/references/typescript.md
+script=$(awk '
+  /^## package\.json scripts$/ { sec = 1; next }
+  sec && /^```json$/ { in_block = 1; next }
+  in_block && /^```$/ { exit }
+  in_block { print }
+' "$REF" | node -e '
+  const data = JSON.parse(require("fs").readFileSync(0, "utf8"));
+  const cmd = data && data.scripts && data.scripts.mutation;
+  if (typeof cmd !== "string" || !cmd) process.exit(1);
+  process.stdout.write(cmd);
+')
 status=0
 out=$(cd "$d" && PATH="$d/node_modules/.bin:$PATH" sh -c "$script" 2>&1) || status=$?
 if [ "$status" -ne 0 ] && [ ! -e "$d/reports/mutation/mutation.json" ]; then

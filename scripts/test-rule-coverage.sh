@@ -305,33 +305,16 @@ expect_no_err no_hint_for_orphan_only 'covers no rule'
 
 # --- copies ---
 
-# Every skill and every eval fixture carries a copy; each must match the
-# template, so the tests above cover what projects actually run.
+# Every skill carries a copy; each must match the template, so the tests above
+# cover what projects actually run.
 ok=1
-for copy in "$here"/../skills/*/templates/rule-coverage.sh \
-  "$here"/../evals/better-code-go/fixtures/booking/scripts/rule-coverage.sh \
-  "$here"/../evals/better-code-go/fixtures/ci-service/scripts/rule-coverage.sh \
-  "$here"/../evals/better-code-python/fixtures/booking/scripts/rule-coverage.sh \
-  "$here"/../evals/better-code-python/fixtures/ci-service/scripts/rule-coverage.sh \
-  "$here"/../evals/better-code-typescript/fixtures/booking/scripts/rule-coverage.sh \
-  "$here"/../evals/better-code-typescript/fixtures/ci-service/scripts/rule-coverage.sh; do
+for copy in "$here"/../skills/*/templates/rule-coverage.sh; do
   if ! cmp -s "$RC" "$copy"; then
     fail copies_match "${copy#"$here"/../} differs from shared/templates/rule-coverage.sh or is missing"
     ok=0
   fi
 done
 [ "$ok" -eq 1 ] && pass copies_match
-
-# Every fixture spec still parses: its fences close and it defines rules.
-for spec in "$here"/../evals/*/fixtures/*/docs/spec.md; do
-  [ -f "$spec" ] || continue
-  status=0
-  err=$(echo x | sh "$RC" "$spec" 2>&1 >/dev/null) || status=$?
-  case $err in
-    *"never closed"* | *"defines no rules"*) fail fixture_spec_parses "${spec#"$here"/../}: $err" ;;
-    *) pass "fixture_spec_parses ${spec#"$here"/../evals/}" ;;
-  esac
-done
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"

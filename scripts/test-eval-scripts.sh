@@ -170,6 +170,23 @@ else
   fail signature_checks_pass_on_fingerprints "$got"
 fi
 
+# audit-existing's names-the-lint-gap accepts either the typescript-eslint gap
+# or the TypeScript 7 oxlint route, and fails when neither is named.
+w="$work/audit_ws"
+mkdir -p "$w"
+audit_lint() {
+  printf '%s\n' "$1" > "$work/audit_final.txt"
+  python3 -I "$here/eval-grade.py" "$TS_EVALS/audit-existing/graders" "$w" "$work/audit_final.txt" \
+    | jq -r '.graders[] | select(.name == "names-the-lint-gap") | .passed'
+}
+if [ "$(audit_lint "ESLint's typescript-eslint does not support TypeScript 7.0.")" = true ] \
+  && [ "$(audit_lint "Use oxlint, because ESLint's TypeScript rules don't support your TypeScript 7.0.2.")" = true ] \
+  && [ "$(audit_lint "No linter is configured; add a linter and CI job.")" = false ]; then
+  pass audit_lint_gap_matches_eslint_or_oxlint
+else
+  fail audit_lint_gap_matches_eslint_or_oxlint "unexpected audit-existing lint-gap results"
+fi
+
 # A fake agent for eval-agent, linked under each adapter's binary name: it
 # checks the skill is in that adapter's skills folder, that the workspace is
 # its own git repository with nothing but the skill left uncommitted, logs its arguments,
