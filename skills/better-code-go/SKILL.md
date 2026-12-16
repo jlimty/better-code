@@ -49,7 +49,7 @@ For an audit, read each one that fits the repository (except `verify.md`). They 
 ### 1. AGENTS.md has these sections
 
 <!-- shared:agents-md-sections -->
-The rules live in `AGENTS.md`, which most agents read directly. A new repository also gets a `CLAUDE.md` containing only `@AGENTS.md`, for Claude Code. An existing `CLAUDE.md` keeps everything it says, plus an `@AGENTS.md` line if it has none. Besides your usual commands, layout and conventions, `AGENTS.md` contains each of these, worded for the project:
+The rules live in `AGENTS.md`, which most agents read directly. A new repository also gets a `CLAUDE.md` containing only `@AGENTS.md`, for Claude Code. An existing `CLAUDE.md` keeps its content, plus `@AGENTS.md` unless `AGENTS.md` is ignored ([adoption.md](references/adoption.md)). Besides your usual commands, layout and conventions, `AGENTS.md` contains each of these, worded for the project:
 
 | Section | What it must say |
 |---|---|
