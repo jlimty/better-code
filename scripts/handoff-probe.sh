@@ -7,7 +7,10 @@
 #   sh scripts/handoff-probe.sh [--spec PATH] [--count N] REPO CHECK_COMMAND
 #
 # REPO is the adopted repository, with its dependencies installed. It is never
-# changed: every run happens in a copy under TMPDIR. CHECK_COMMAND is one
+# changed: every run happens in a copy under TMPDIR. For uv projects, .venv is
+# left out of the copy so `uv run` builds a copy-local environment instead of
+# importing REPO through an editable install; a non-uv .venv with an editable
+# install pointing at REPO stops the probe with exit 2. CHECK_COMMAND is one
 # string, run with `sh -c` in the copy (for example "pnpm run gates"). PATH is
 # the spec, relative to REPO and inside it (default docs/spec.md). N is how many rules to
 # probe (default 3: the first, the middle one and the last).
@@ -56,6 +59,7 @@ case $count in '' | *[!0-9]* | 0) die "--count takes a number above 0" ;; esac
 [ ! -L "${1%/}" ] || die "not run: $1 is a symlink"
 [ -d "$1" ] || die "no directory $1"
 repo=$(cd "$1" && pwd -P)
+repo_logical=$(cd "$1" && pwd -L)
 cmd=$2
 [ -f "$repo/$spec" ] || die "not run: no spec at $spec in $1 (use --spec)"
 # The spec's path as find prints it, so that ./docs/spec.md and docs/spec.md
@@ -94,14 +98,64 @@ awk '
 total=$(wc -l < "$work/ids" | tr -d ' ')
 [ "$total" -gt 0 ] || die "not run: $spec_given defines no rules"
 
+# A copied Python .venv keeps shebangs and editable .pth pointers into $repo,
+# so tests run against the original checkout instead of the copy (coverage
+# reads 0% and mutations miss). For uv projects, skip .venv so `uv run` builds
+# a fresh copy-local environment from cache. For other .venv layouts that hold
+# an editable install into $repo, stop rather than testing the wrong tree.
+skip_venv=0
+if [ -d "$repo/.venv" ]; then
+  if [ -f "$repo/uv.lock" ] || grep -q '^uv[[:space:]]*=' "$repo/.venv/pyvenv.cfg" 2> /dev/null; then
+    skip_venv=1
+  else
+    if [ "$repo_logical" != "$repo" ]; then
+      editable=$(find "$repo/.venv/" -maxdepth 5 \
+        \( -name '*.pth' -o -name '*editable*.py' -o -name 'direct_url.json' \) \
+        -type f -exec grep -Fl -e "$repo" -e "$repo_logical" {} + 2> /dev/null | sed -n '1p')
+    else
+      editable=$(find "$repo/.venv/" -maxdepth 5 \
+        \( -name '*.pth' -o -name '*editable*.py' -o -name 'direct_url.json' \) \
+        -type f -exec grep -Fl -e "$repo" {} + 2> /dev/null | sed -n '1p')
+    fi
+    if [ -n "$editable" ]; then
+      die "not run: $1/.venv has an editable install pointing at $repo; remove .venv or use a check command that builds its own environment (such as uv run)"
+    fi
+  fi
+fi
+
 # copy DIR: a fresh copy of the repository.
 copy() {
   mkdir -p "$1"
-  cp -R "$repo/." "$1/"
+  if [ "$skip_venv" -eq 1 ]; then
+    for entry in "$repo"/* "$repo"/.[!.]* "$repo"/..?*; do
+      [ -e "$entry" ] || [ -L "$entry" ] || continue
+      [ "${entry##*/}" = .venv ] && continue
+      cp -RP "$entry" "$1/"
+    done
+  else
+    cp -R "$repo/." "$1/"
+  fi
+}
+
+# run_check DIR: runs CHECK_COMMAND in DIR, dropping VIRTUAL_ENV if it points
+# into the original repository so tools do not reuse the original .venv.
+run_check() {
+  (
+    cd "$1"
+    if [ -n "${VIRTUAL_ENV:-}" ]; then
+      venv_real=$(cd "$VIRTUAL_ENV" 2> /dev/null && pwd -P || true)
+      case $VIRTUAL_ENV:$venv_real in
+        "$repo":* | "$repo"/*:* | *:"$repo" | *:"$repo"/* | "$repo_logical":* | "$repo_logical"/*:*)
+          unset VIRTUAL_ENV
+          ;;
+      esac
+    fi
+    sh -c "$cmd" < /dev/null
+  )
 }
 
 copy "$work/baseline"
-if ! (cd "$work/baseline" && sh -c "$cmd" < /dev/null) > "$work/baseline.out" 2>&1; then
+if ! run_check "$work/baseline" > "$work/baseline.out" 2>&1; then
   tail -n 20 "$work/baseline.out" >&2
   die "not run: the check command fails before any change, so a failure after one would prove nothing"
 fi
@@ -170,7 +224,7 @@ while IFS= read -r id; do
   fi
   probed=$((probed + 1))
   status=0
-  (cd "$dir" && sh -c "$cmd" < /dev/null) > "$work/probe.out" 2>&1 || status=$?
+  run_check "$dir" > "$work/probe.out" 2>&1 || status=$?
   if [ "$status" -eq 0 ]; then
     echo "FAIL  $id: check still passes"
     failed=$((failed + 1))
