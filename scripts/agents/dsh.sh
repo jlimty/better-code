@@ -4,6 +4,8 @@
 # --approval-policy never` so writes stay inside the workspace, temp folders and
 # the usual package caches (via --add-dir), with network on. Model and effort go
 # in a --patch overlay written to the trace folder; your profile is not changed.
+# Set DSH_PATCH to an extra patch file (for example a BYOK llm-pi-ai provider
+# overlay) applied before the model overlay.
 # DSH_AGENTS_HOME points at an empty folder so your personal ~/.agents/skills/
 # is left out.
 AGENT_BIN=${DSH_BIN:-dsh}
@@ -20,7 +22,9 @@ agent_run() {
   mkdir -p "$td/agents-home"
   printf -- '- id: agent-default-model\n  name: "@deepseek-ai/dsh-agent-default-model"\n  config:\n    provider: %s\n    model: %s\n    reasoningEffort: %s\n' \
     "${DSH_PROVIDER:-deepseek-account}" "$AGENT_MODEL" "$AGENT_EFFORT" > "$td/model.patch.yml"
-  set -- "$AGENT_BIN" --profile headless --patch "$td/model.patch.yml" \
+  set -- "$AGENT_BIN" --profile headless
+  [ -z "${DSH_PATCH:-}" ] || set -- "$@" --patch "$DSH_PATCH"
+  set -- "$@" --patch "$td/model.patch.yml" \
     --json --permission-mode workspace-write --approval-policy never
   for p in "$HOME/Library/Caches" "$HOME/go" "$HOME/.npm" "$HOME/.cache" "$HOME/.local/share/uv"; do
     [ -d "$p" ] && set -- "$@" --add-dir "$(cd "$p" && pwd -P)"

@@ -294,6 +294,13 @@ if [ "$(cat "$work/agent_dsh/out/traces/existing-repo-1/final.txt" 2>/dev/null)"
 else
   fail agent_dsh_saves_final_message "$(ls "$work/agent_dsh/out/traces/existing-repo-1" 2>&1)"
 fi
+o="$work/agent_dsh_patch/out"
+run_agent dsh "$o" EVAL_CASE=existing-repo DSH_PATCH="$work/extra.patch.yml"
+if [ "$status" -eq 0 ] && grep -q -- "--patch $work/extra.patch.yml --patch " "$work/args.dsh"; then
+  pass agent_dsh_passes_extra_patch_before_model
+else
+  fail agent_dsh_passes_extra_patch_before_model "status $status: $(cat "$work/args.dsh" 2>&1)"
+fi
 
 # With no EVAL_CASE every case of the skill runs; Go has one.
 o="$work/agent_default_cases"
