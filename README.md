@@ -61,31 +61,62 @@ If you tell the agent not to ask or you're unavailable, it keeps your project's 
 
 ## Skills
 
-| Skill | For | Claude Code | Codex | Copilot | Antigravity | DeepSeek Harness | Muse Code |
-|---|---|:-:|:-:|:-:|:-:|:-:|:-:|
-| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and tools | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ |
-| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and tools (uv, ruff, mypy, pytest) | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ |
-| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | TypeScript and Node.js services (npm, ESLint with typescript-eslint, Vitest) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Skill | Role | Supported stacks (new-project defaults first) |
+|---|---|---|
+| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | Primary — TypeScript and Node.js services and CLIs | npm, pnpm, Yarn, Bun · ESLint (TS ≤ 6) or oxlint (TS 7+) · Vitest · StrykerJS |
+| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and CLIs | Go modules (`go tool`) · golangci-lint · `go test -race` · govulncheck · Gremlins |
+| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and CLIs | uv, Poetry, PDM, pip · Ruff · mypy · pytest · pip-audit · mutmut |
 
-✅ Graded · ⚠️ Tested but incomplete
-
-The experimental Java and Rust skills were removed for now. They are available at the tag [`java-rust-last`](https://github.com/jlimty/better-code/tree/java-rust-last/skills) and can return when someone maintains them.
-
-The marks are for new projects, from the [cases and models tested](docs/results.md) in December 2026. They are not rerun on every change. Adoption in an existing repository is checked [another way](docs/evals/design.md).
+Works with any agent that reads `SKILL.md` (Claude Code, Codex, Copilot, Antigravity, DeepSeek Harness, Muse Code). Model tier matters more than the harness: frontier models follow the full contract reliably, while smaller or `auto` tiers (such as Copilot `auto`, `gpt-6.1-terra`, `muse-spark-1.3`, or lower effort) often skip gates or proofs. See [tested models and misses](docs/results.md) and the [evaluation design](docs/evals/design.md).
 
 ## Install
 
-Clone once. For a personal install, link the whole skill folder so updates to your clone take effect. This example installs Go for Codex. Change `skill` and `dest` for your language and agent.
+Most users only need the skills (not the repository's evaluation suite or test scripts). Pick whichever method fits your setup.
+
+### Plugin or CLI install (recommended)
+
+This repository includes `.claude-plugin/marketplace.json` and `.claude-plugin/plugin.json`, so plugin-capable agents can add it straight from GitHub:
+
+- **Claude Desktop / Claude Code UI:** **Customize → Plugins → Add via repo** → `jlimty/better-code` → install `better-code`.
+- **Claude Code CLI:**
+  ```sh
+  # One step (Claude Code 2.1.275+):
+  /plugin install better-code --marketplace jlimty/better-code
+
+  # Or two steps:
+  /plugin marketplace add jlimty/better-code
+  /plugin install better-code@better-code
+  ```
+- **Codex:**
+  ```sh
+  codex plugin marketplace add jlimty/better-code
+  codex plugin add better-code@better-code
+  ```
+- **GitHub Copilot CLI:**
+  ```sh
+  copilot plugin marketplace add jlimty/better-code
+  copilot plugin install better-code@better-code
+  ```
+- **Any agent via the Skills CLI (requires Node.js):**
+  ```sh
+  npx skills add jlimty/better-code
+  ```
+  Lets you pick individual skills and target agents interactively; installs only `skills/`.
+
+### Manual install (Git only, or shared team install)
+
+Use a sparse checkout so only `skills/` is checked out (no `evals/` or repo scripts). For a personal install, link the skill folder so `git pull` updates it. Change `skill` and `dest` for your language and agent:
 
 ```sh
-git clone https://github.com/jlimty/better-code.git ~/GitHub/better-code
-skill=better-code-go
+git clone --filter=blob:none --sparse https://github.com/jlimty/better-code.git ~/GitHub/better-code
+cd ~/GitHub/better-code && git sparse-checkout set skills
+skill=better-code-typescript
 dest=~/.agents/skills
 mkdir -p "$dest"
 ln -s ~/GitHub/better-code/skills/"$skill" "$dest/$skill"
 ```
 
-For a shared install, copy the whole skill folder into the project skills folder and commit it. A link to your personal clone breaks for teammates and CI.
+For a shared team install, copy `~/GitHub/better-code/skills/<skill>` into the project skills folder and commit it. A link to your personal clone breaks for teammates and CI.
 
 ### Skills folder by agent
 
@@ -100,7 +131,9 @@ For a shared install, copy the whole skill folder into the project skills folder
 | DeepSeek Harness | `~/.dsh/skills/` or `~/.agents/skills/` | `.dsh/skills/` or `.agents/skills/` |
 | Muse Code | `~/.agents/skills/` (it also reads `~/.claude/skills/` and `~/.codex/skills/`) | `.agents/skills/`, once the workspace is trusted |
 
-Agents can load the skill from the request. To invoke it directly, use `/better-code-go` in Claude Code, Copilot or Antigravity, or `$better-code-go` in Codex. If your agent can't load skills, ask it to read and apply `~/GitHub/better-code/skills/better-code-go/SKILL.md`.
+Agents can load the skill from a plain request. To invoke one directly, use `/better-code-go` (or `/better-code:better-code-go` when installed as a Claude Code plugin) in Claude Code, Copilot or Antigravity, or `$better-code-go` in Codex. If your agent can't load skills, ask it to read and apply `~/GitHub/better-code/skills/better-code-go/SKILL.md`.
+
+**Developing skills or running evaluations?** Do a full clone (`git clone https://github.com/jlimty/better-code.git`) so you get `shared/`, `scripts/` and `evals/`, then see [Contributing](docs/contributing.md).
 
 ## What runs
 

@@ -1,5 +1,11 @@
 # Contributing
 
+Contributors and maintainers need a full clone (not the skills-only install in the [README](../README.md#install)), so you have `shared/`, `scripts/` and `evals/`:
+
+```sh
+git clone https://github.com/jlimty/better-code.git
+```
+
 ## Changing a skill
 
 1. Edit the source below. Run `make sync` after changing shared files. It overwrites generated blocks and shared template copies.

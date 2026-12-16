@@ -2,7 +2,7 @@
 
 In early December 2026 we tested agents on new projects. This page is a dated record. We removed most of those cases later that month, so you can no longer repeat the full evaluation: of the new-project cases only TypeScript `plain-prompt` remains.
 
-The [README marks](../README.md#skills) use the first model and effort listed for each agent. Defaults may differ. ✅ means graded. ⚠️ means tested but incomplete.
+Recent adoption and audit verification (mid-December 2026) runs on Claude Code and DeepSeek Harness; see the [evaluation design](evals/design.md) for how adoption is checked. The table below is kept for its model-tier warnings (defaults may differ from the model and effort tested).
 
 ## Models tested
 
