@@ -1,0 +1,10 @@
+{
+  "name": "better-code",
+  "version": "1.0.0",
+  "description": "Quality gates, CI/CD, AGENTS.md and review controls for AI-written code in TypeScript, Go and Python repositories.",
+  "author": {
+    "name": "jlimty"
+  },
+  "repository": "https://github.com/jlimty/better-code",
+  "license": "MIT"
+}
