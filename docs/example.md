@@ -17,68 +17,64 @@ Run on 16 December 2026 against a clean clone of [`jlimty/atrip-all-in`](https:/
 
 **Unedited agent output**
 
-Heading levels are shifted down one level to nest under this page; otherwise nothing below was edited or corrected after the run (for example, `package.json` has 6 dependencies using `^`, not 5). To repeat it, clone `jlimty/atrip-all-in` at `01f9df5` and run the same prompt.
+Heading levels are shifted down one level to nest under this page; otherwise nothing in the quoted block below was edited or corrected after the run (for example, `package.json` has 6 dependencies using `^`, not 5). To repeat it, clone `jlimty/atrip-all-in` at `01f9df5` and run the same prompt.
 
----
-
-### Audit result
-
-**This repository has almost none of the contract.** It has a strict typecheck and a good-sized test suite, but nothing runs them automatically. There is no CI, lint, `check` command, coverage floor or tracked review instructions. I changed no tracked files and ran everything in scratch clones.
-
-#### Fix first
-1. **`next` 16.3.2 has 5 critical advisories, all remote code execution.** I didn't check which ones this app is exposed to. Clearing every `next` advisory needs 16.4.5 or later, a minor upgrade. In total, `pnpm audit` finds 50 advisories (5 critical, 13 high).
-2. **`pnpm test` fails today.** The result is 1 failed, 1260 passed, 3 skipped. The failure is in `app/page.test.ts:1693` and depends on the date: it passes with the clock set to 18 October and fails at today's date. The likely cause is the fixed expiry of 2026-10-23 at `app/page.test.ts:342`.
-3. **Review instructions can't be committed normally.** `.gitignore:38-39,47` ignores `/AGENTS.md`, `/CLAUDE.md` and `/docs/`, so the rules, review log and decision records would stay on one machine.
-4. **Errors are dropped on payment and booking paths.** There are 71 `catch` blocks outside tests that never bind the error. In `app/api/book/route.ts`, if saving fails after the Atlas order is created, the operator is told to reconcile, but the cause is neither logged nor returned.
-
-#### Contract items
-
-| Item | Status | Evidence |
-|---|---|---|
-| `AGENTS.md`, `CLAUDE.md` | Missing | None tracked, so all the required sections are missing |
-| Spec with rule IDs, `rules` gate | Missing | No test name carries a rule ID; README lines 109-116 state behaviour that could seed the spec |
-| Review log, decision records | Missing | `docs/` is ignored |
-| `check` command | Missing | `package.json` has only `test` and `typecheck` |
-| Typecheck | Weaker | Strict and passing, but `tsconfig.json:34` excludes `supabase/functions`. A type error I planted in the webhook still passed. |
-| Tests | Weaker | `passWithNoTests: true` (`vitest.config.ts:5`): a run matching no tests exits 0 |
-| Coverage floor, critical modules | Missing | See the coverage figures below |
-| Lint, format check | Missing | No linter or formatter |
-| `secrets` | Missing | A trial gitleaks run over history and files found no leaks |
-| `audit` | Missing | Would fail today; pnpm 9.0.0 has no signature check |
-| `test:race` | Missing | Concurrent writes are possible, but the app's concurrency tests use mocks |
-| SQL tests | Not wired up | No script or document mentions the 7 files in `supabase/tests/` |
-| Mutation testing | Missing | No Stryker config |
-| CI, Dependabot, deploy gating | Missing | No `.github/` or deploy config |
-| Toolchain pinning | Weaker | The lockfile and `packageManager` are pinned, but there is no `.nvmrc`, `engines` or `.npmrc`, and 5 dependencies use `^` |
-
-#### What new gates would find today
-- **Coverage** is 77.1% of lines and 65.7% of branches across `app`, `components`, `lib` and `proxy.ts`. Weak spots:
-  - `lib/supabase/proxy.ts` (session refresh): 6.7% of lines
-  - `lib/supabase/server.ts`: 29.4% of lines
-  - `app/api/order-references/[orderReferenceId]/route.ts`: 0%
-  - `lib/booking/servicing.ts`: 62.7% of branches
-- **Lint** (oxlint with the skill's config) reports 309 findings, so it needs a baseline. None are unhandled promises. ESLint isn't an option because typescript-eslint doesn't support TypeScript 7.
-
-#### Also worth knowing
-- **Live orders from tests:** if `ATLAS_CLIENT_ID` is set in the environment, `pnpm test` runs a test that creates a real sandbox order (`lib/booking/bookOne.test.ts:1267`). The README asks for explicit authorization for that. Keep the variable out of CI.
-- **Docs gap:** README line 82 says `.env.example` lists every variable, but `ATLAS_ENABLED_RAILS` and `SUPABASE_SERVICE_ROLE_KEY` are missing.
-
-#### Not checked
-- **Build:** the sandbox blocked Turbopack from opening a port, so I don't know whether it passes.
-- **SQL tests:** they need a database, which I didn't start.
-- **GitHub branch rules:** `gh` couldn't connect from the sandbox, so check on GitHub whether `main` is protected.
-
-#### Suggested order
-1. Fix the failing test and decide on the `next` upgrade.
-2. Stop ignoring the instruction files, then add `AGENTS.md` and the first rules.
-3. Add `check`, with lint and coverage starting from today's figures.
-4. Add CI with one job per gate, then require those jobs on `main`.
-
-**Decision for you:** were `AGENTS.md`, `CLAUDE.md` and `docs/` ignored on purpose, perhaps to keep them private? If so, the shared rules need another tracked location.
-
-**Leftovers:** the scratch clones are in `/tmp/claude-501/audit.o1TPTX`, and I can delete them if you like. My session also left an empty, git-ignored folder at `.claude/skills/better-code-typescript/.claude/`, which is safe to remove.
-
----
+> ### Audit result
+>
+> **This repository has almost none of the contract.** It has a strict typecheck and a good-sized test suite, but nothing runs them automatically. There is no CI, lint, `check` command, coverage floor or tracked review instructions. I changed no tracked files and ran everything in scratch clones.
+>
+> #### Fix first
+> 1. **`next` 16.3.2 has 5 critical advisories, all remote code execution.** I didn't check which ones this app is exposed to. Clearing every `next` advisory needs 16.4.5 or later, a minor upgrade. In total, `pnpm audit` finds 50 advisories (5 critical, 13 high).
+> 2. **`pnpm test` fails today.** The result is 1 failed, 1260 passed, 3 skipped. The failure is in `app/page.test.ts:1693` and depends on the date: it passes with the clock set to 18 October and fails at today's date. The likely cause is the fixed expiry of 2026-10-23 at `app/page.test.ts:342`.
+> 3. **Review instructions can't be committed normally.** `.gitignore:38-39,47` ignores `/AGENTS.md`, `/CLAUDE.md` and `/docs/`, so the rules, review log and decision records would stay on one machine.
+> 4. **Errors are dropped on payment and booking paths.** There are 71 `catch` blocks outside tests that never bind the error. In `app/api/book/route.ts`, if saving fails after the Atlas order is created, the operator is told to reconcile, but the cause is neither logged nor returned.
+>
+> #### Contract items
+>
+> | Item | Status | Evidence |
+> |---|---|---|
+> | `AGENTS.md`, `CLAUDE.md` | Missing | None tracked, so all the required sections are missing |
+> | Spec with rule IDs, `rules` gate | Missing | No test name carries a rule ID; README lines 109-116 state behaviour that could seed the spec |
+> | Review log, decision records | Missing | `docs/` is ignored |
+> | `check` command | Missing | `package.json` has only `test` and `typecheck` |
+> | Typecheck | Weaker | Strict and passing, but `tsconfig.json:34` excludes `supabase/functions`. A type error I planted in the webhook still passed. |
+> | Tests | Weaker | `passWithNoTests: true` (`vitest.config.ts:5`): a run matching no tests exits 0 |
+> | Coverage floor, critical modules | Missing | See the coverage figures below |
+> | Lint, format check | Missing | No linter or formatter |
+> | `secrets` | Missing | A trial gitleaks run over history and files found no leaks |
+> | `audit` | Missing | Would fail today; pnpm 9.0.0 has no signature check |
+> | `test:race` | Missing | Concurrent writes are possible, but the app's concurrency tests use mocks |
+> | SQL tests | Not wired up | No script or document mentions the 7 files in `supabase/tests/` |
+> | Mutation testing | Missing | No Stryker config |
+> | CI, Dependabot, deploy gating | Missing | No `.github/` or deploy config |
+> | Toolchain pinning | Weaker | The lockfile and `packageManager` are pinned, but there is no `.nvmrc`, `engines` or `.npmrc`, and 5 dependencies use `^` |
+>
+> #### What new gates would find today
+> - **Coverage** is 77.1% of lines and 65.7% of branches across `app`, `components`, `lib` and `proxy.ts`. Weak spots:
+>   - `lib/supabase/proxy.ts` (session refresh): 6.7% of lines
+>   - `lib/supabase/server.ts`: 29.4% of lines
+>   - `app/api/order-references/[orderReferenceId]/route.ts`: 0%
+>   - `lib/booking/servicing.ts`: 62.7% of branches
+> - **Lint** (oxlint with the skill's config) reports 309 findings, so it needs a baseline. None are unhandled promises. ESLint isn't an option because typescript-eslint doesn't support TypeScript 7.
+>
+> #### Also worth knowing
+> - **Live orders from tests:** if `ATLAS_CLIENT_ID` is set in the environment, `pnpm test` runs a test that creates a real sandbox order (`lib/booking/bookOne.test.ts:1267`). The README asks for explicit authorization for that. Keep the variable out of CI.
+> - **Docs gap:** README line 82 says `.env.example` lists every variable, but `ATLAS_ENABLED_RAILS` and `SUPABASE_SERVICE_ROLE_KEY` are missing.
+>
+> #### Not checked
+> - **Build:** the sandbox blocked Turbopack from opening a port, so I don't know whether it passes.
+> - **SQL tests:** they need a database, which I didn't start.
+> - **GitHub branch rules:** `gh` couldn't connect from the sandbox, so check on GitHub whether `main` is protected.
+>
+> #### Suggested order
+> 1. Fix the failing test and decide on the `next` upgrade.
+> 2. Stop ignoring the instruction files, then add `AGENTS.md` and the first rules.
+> 3. Add `check`, with lint and coverage starting from today's figures.
+> 4. Add CI with one job per gate, then require those jobs on `main`.
+>
+> **Decision for you:** were `AGENTS.md`, `CLAUDE.md` and `docs/` ignored on purpose, perhaps to keep them private? If so, the shared rules need another tracked location.
+>
+> **Leftovers:** the scratch clones are in `/tmp/claude-501/audit.o1TPTX`, and I can delete them if you like. My session also left an empty, git-ignored folder at `.claude/skills/better-code-typescript/.claude/`, which is safe to remove.
 
 ## Daily use
 
