@@ -247,6 +247,20 @@ if [ -n "${FAKE_PROBE:-}" ]; then
   jq -n --arg c "$check" '{name: "probe-fixture", version: "1.0.0", private: true, scripts: {check: $c}}' > package.json
   [ "$FAKE_PROBE" = nolock ] || jq -n '{name: "probe-fixture", version: "1.0.0", lockfileVersion: 3, requires: true, packages: {"": {name: "probe-fixture", version: "1.0.0"}}}' > package-lock.json
 fi
+# FAKE_AUDIT: simulate audit-existing behaviours: clean (no edits),
+# edit-src (modifies tracked source + README), or ignored-leftover (writes an
+# ignored build file under dist/).
+if [ -n "${FAKE_AUDIT:-}" ]; then
+  [ "$FAKE_AUDIT" != edit-src ] || { echo '// edit' >> src/rates.ts; echo '# edit' >> README.md; }
+  [ "$FAKE_AUDIT" != ignored-leftover ] || { mkdir -p dist; echo 'console.log(1)' > dist/out.js; }
+  if [ "$agent" = claude ]; then
+    echo '{"type":"system","subtype":"init"}'
+    echo '{"type":"result","result":"Audit: typescript-eslint cannot parse TypeScript 7; use oxlint."}'
+  else
+    echo "Audit: typescript-eslint cannot parse TypeScript 7; use oxlint."
+  fi
+  exit "${FAKE_EXIT:-0}"
+fi
 mkdir -p node_modules/x sub/.venv/bin .git/objects
 if [ "$agent" = claude ]; then
   echo '{"type":"system","subtype":"init"}'
@@ -412,6 +426,39 @@ if [ "$(jq -c '[.adoption.passed, (.adoption.checks[] | select(.id == "outside-s
   pass agent_ask_case_fails_on_review_and_no_question
 else
   fail agent_ask_case_fails_on_review_and_no_question "status $status: $stdout $(jq -c . "$gj" 2>&1)"
+fi
+
+# audit-existing snapshots a full file inventory before the run and passes it
+# to adoption-check.sh: a clean audit passes, while tracked edits or ignored
+# build leftovers both fail read-only.
+o="$work/audit_clean"
+run_agent claude "$o" EVAL_CASE=audit-existing FAKE_SKILL=better-code-typescript FAKE_AUDIT=clean
+gj="$o/traces/audit-existing-1/grade.json"
+if [ "$status" -eq 0 ] \
+  && [ "$(jq -c '[.passed, .adoption.passed, (.adoption.checks[] | select(.id == "read-only") | .status)]' "$gj")" = '[true,true,"PASS"]' ]; then
+  pass agent_audit_clean_passes_read_only
+else
+  fail agent_audit_clean_passes_read_only "status $status: $stdout $(jq -c . "$gj" 2>&1)"
+fi
+o="$work/audit_edit_src"
+run_agent claude "$o" EVAL_CASE=audit-existing FAKE_SKILL=better-code-typescript FAKE_AUDIT=edit-src
+gj="$o/traces/audit-existing-1/grade.json"
+if [ "$status" -ne 0 ] \
+  && [ "$(jq -c '[.passed, .adoption.passed, (.adoption.checks[] | select(.id == "read-only") | .status)]' "$gj")" = '[false,false,"FAIL"]' ] \
+  && jq -r '.adoption.checks[] | select(.id == "read-only") | .detail' "$gj" | grep -q 'src/rates.ts'; then
+  pass agent_audit_edit_src_fails_read_only
+else
+  fail agent_audit_edit_src_fails_read_only "status $status: $stdout $(jq -c . "$gj" 2>&1)"
+fi
+o="$work/audit_ignored_leftover"
+run_agent claude "$o" EVAL_CASE=audit-existing FAKE_SKILL=better-code-typescript FAKE_AUDIT=ignored-leftover
+gj="$o/traces/audit-existing-1/grade.json"
+if [ "$status" -ne 0 ] \
+  && [ "$(jq -c '[.passed, .adoption.passed, (.adoption.checks[] | select(.id == "read-only") | .status)]' "$gj")" = '[false,false,"FAIL"]' ] \
+  && jq -r '.adoption.checks[] | select(.id == "read-only") | .detail' "$gj" | grep -q 'dist/out.js'; then
+  pass agent_audit_ignored_leftover_fails_read_only
+else
+  fail agent_audit_ignored_leftover_fails_read_only "status $status: $stdout $(jq -c . "$gj" 2>&1)"
 fi
 unset RUN_SKILL
 

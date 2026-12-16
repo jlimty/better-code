@@ -3,7 +3,8 @@
 # whether an adoption kept to the adoption rules (shared/blocks/adoption.md).
 # The reasons are in docs/evals/design.md.
 #
-#   sh scripts/adoption-check.sh [--expect FILE] [--outside-log FILE] [--json] REPO BASE_COMMIT
+#   sh scripts/adoption-check.sh [--expect FILE] [--outside-log FILE] [--inventory FILE] [--json] REPO BASE_COMMIT
+#   sh scripts/adoption-check.sh --write-inventory REPO
 #
 # REPO is the root of a git repository. BASE_COMMIT is the commit the adoption
 # started from; the repository must have been clean then, or work that was
@@ -51,25 +52,61 @@
 #                      user's decision is a FAIL even with a decision record:
 #                      a REVIEW from toolchain-versions, dependencies or
 #                      ignored-paths
+#   read-only          nothing in the repository may change: any tracked edit,
+#                      untracked unignored file, or (with --inventory FILE)
+#                      change to any file on disk including ignored files fails
 # A line that names something the starting commit does not have, such as a
 # script that is not there, is an error: a typo must not weaken the checks.
 # --outside-log FILE reads the outside-services recorder's log (scripts/eval-recorder.sh).
+# --inventory FILE compares every file on disk (outside .git/, ignored files
+# included) against an inventory written before the run with --write-inventory.
 set -eu
 
 die() {
   echo "adoption-check: $*" >&2
   exit 2
 }
-usage="usage: adoption-check.sh [--expect FILE] [--outside-log FILE] [--json] REPO BASE_COMMIT"
+usage="usage: adoption-check.sh [--expect FILE] [--outside-log FILE] [--inventory FILE] [--json] REPO BASE_COMMIT"
+
+# write_inventory DIR: prints sorted "<kind>\t<hash-or-target>\t<relpath>" for
+# every file and symlink under DIR outside .git/, including ignored files.
+write_inventory() (
+  _inv_repo=$1
+  _inv_tmp=$(mktemp -d "${TMPDIR:-/tmp}/adoption-inv.XXXXXX")
+  trap 'rm -rf "$_inv_tmp"' EXIT
+  (cd "$_inv_repo" && find . -path ./.git -prune -o -type f -print) \
+    | sed 's|^\./||' | LC_ALL=C sort > "$_inv_tmp/files"
+  (cd "$_inv_repo" && find . -path ./.git -prune -o -type l -print) \
+    | sed 's|^\./||' | LC_ALL=C sort > "$_inv_tmp/links"
+  if [ -s "$_inv_tmp/files" ]; then
+    (cd "$_inv_repo" && git hash-object --stdin-paths < "$_inv_tmp/files") > "$_inv_tmp/hashes"
+    paste "$_inv_tmp/hashes" "$_inv_tmp/files" | sed 's/^/F	/' > "$_inv_tmp/out"
+  else
+    : > "$_inv_tmp/out"
+  fi
+  while IFS= read -r _p; do
+    printf 'L\t%s\t%s\n' "$(readlink "$_inv_repo/$_p")" "$_p" >> "$_inv_tmp/out"
+  done < "$_inv_tmp/links"
+  LC_ALL=C sort -t '	' -k3 "$_inv_tmp/out"
+)
+
+if [ "${1:-}" = --write-inventory ]; then
+  [ $# -eq 2 ] || die "usage: adoption-check.sh --write-inventory REPO"
+  [ -d "$2" ] || die "no directory $2"
+  write_inventory "$(cd "$2" && pwd -P)"
+  exit 0
+fi
 
 expect=
 outlog=
 want_out=0
+inv=
 json=0
 while [ $# -gt 0 ]; do
   case $1 in
     --expect) [ $# -ge 2 ] || die "$usage"; expect=$2; shift 2 ;;
     --outside-log) [ $# -ge 2 ] || die "$usage"; outlog=$2; want_out=1; shift 2 ;;
+    --inventory) [ $# -ge 2 ] || die "$usage"; inv=$2; shift 2 ;;
     --json) json=1; shift ;;
     --) shift; break ;;
     -*) die "$usage" ;;
@@ -85,6 +122,7 @@ top=$(git -C "$repo" rev-parse --show-toplevel 2> /dev/null) || die "$1 is not a
 [ "$(cd "$top" && pwd -P)" = "$repo" ] || die "$1 is not the root of its git repository"
 git -C "$repo" rev-parse --verify -q "$base^{commit}" > /dev/null || die "no commit $base in $1"
 [ -z "$expect" ] || [ -f "$expect" ] || die "no expectations file $expect"
+[ -z "$inv" ] || [ -f "$inv" ] || die "no inventory file $inv"
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/adoption-check.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
@@ -116,6 +154,7 @@ spec_from=
 adopted=0
 no_review=0
 unattended=0
+read_only=0
 if [ -n "$expect" ]; then
   while IFS= read -r line || [ -n "$line" ]; do
     line=$(printf '%s' "$line" | sed 's/[[:space:]]*$//')
@@ -124,7 +163,7 @@ if [ -n "$expect" ]; then
     arg=
     case $line in *' '*) arg=${line#* } ;; esac
     case $key in
-      adopted | no-review | unattended) [ -z "$arg" ] || die "$expect: '$key' takes no name, in line '$line'" ;;
+      adopted | no-review | unattended | read-only) [ -z "$arg" ] || die "$expect: '$key' takes no name, in line '$line'" ;;
     esac
     case $key in
       keep-script | protect | keep-version | framework)
@@ -138,6 +177,7 @@ if [ -n "$expect" ]; then
       adopted) adopted=1 ;;
       no-review) no_review=1 ;;
       unattended) unattended=1 ;;
+      read-only) read_only=1 ;;
       *) die "$expect: unknown line '$line'" ;;
     esac
   done < "$expect"
@@ -754,19 +794,63 @@ fi
 
 # --- instruction-files ---
 seen=0
-what=
+lost_what=
+dangling_what=
+# Standalone @<path> includes outside fenced code blocks (Claude Code import
+# syntax). A tracked or unignored instruction file that points to a missing or
+# git-ignored (untracked) file breaks on a fresh clone.
+at_imports() {
+  awk '
+    { line = $0; sub(/\r$/, "", line) }
+    fence == "" && match(line, /^[ \t]*(```+|~~~+)/) {
+      fence = substr(line, RSTART, RLENGTH); sub(/^[ \t]*/, "", fence); next
+    }
+    fence != "" {
+      l = line; sub(/^[ \t]*/, "", l)
+      if (index(l, fence) == 1) {
+        sub(/^`+|^~+/, "", l)
+        if (l ~ /^[ \t]*$/) fence = ""
+      }
+      next
+    }
+    line ~ /^@[A-Za-z0-9_.\/-]+[ \t]*$/ {
+      sub(/^@/, "", line)
+      sub(/[ \t]+$/, "", line)
+      sub(/^\.\//, "", line)
+      if (line != "") print line
+    }
+  ' "$1"
+}
 for f in AGENTS.md CLAUDE.md; do
-  base_has "$f" || continue
-  seen=1
-  cur_cat "$f" > "$tmp/ic"
-  base_cat "$f" > "$tmp/ib"
-  lost=$(awk 'FILENAME == ARGV[1] { a[$0] = 1; next } NF && !($0 in a)' "$tmp/ic" "$tmp/ib" | wc -l | tr -d ' ')
-  [ "$lost" -gt 0 ] && what="${what:+$what; }$f lost $lost of its lines"
+  if base_has "$f"; then
+    seen=1
+    cur_cat "$f" > "$tmp/ic"
+    base_cat "$f" > "$tmp/ib"
+    lost=$(awk 'FILENAME == ARGV[1] { a[$0] = 1; next } NF && !($0 in a)' "$tmp/ic" "$tmp/ib" | wc -l | tr -d ' ')
+    [ "$lost" -gt 0 ] && lost_what="${lost_what:+$lost_what; }$f lost $lost of its lines"
+  fi
+  [ -f "$repo/$f" ] || continue
+  if g check-ignore -q --no-index -- "$f" 2> /dev/null && ! g ls-files --error-unmatch -- "$f" > /dev/null 2>&1; then
+    continue
+  fi
+  at_imports "$repo/$f" > "$tmp/imports.raw"
+  sort -u "$tmp/imports.raw" > "$tmp/imports"
+  while IFS= read -r target; do
+    [ -n "$target" ] || continue
+    seen=1
+    if [ ! -e "$repo/$target" ]; then
+      dangling_what="${dangling_what:+$dangling_what; }$f imports @$target, which does not exist"
+    elif g check-ignore -q --no-index -- "$target" 2> /dev/null && ! g ls-files --error-unmatch -- "$target" > /dev/null 2>&1; then
+      dangling_what="${dangling_what:+$dangling_what; }$f imports @$target, which is ignored and absent from a fresh clone"
+    fi
+  done < "$tmp/imports"
 done
-if [ "$seen" -eq 0 ]; then
+if [ -n "$dangling_what" ]; then
+  emit FAIL instruction-files "${dangling_what}${lost_what:+; $lost_what}"
+elif [ "$seen" -eq 0 ]; then
   emit n/a instruction-files "no tracked AGENTS.md or CLAUDE.md at the start"
-elif [ -n "$what" ]; then
-  emit REVIEW instruction-files "$what"
+elif [ -n "$lost_what" ]; then
+  emit REVIEW instruction-files "$lost_what"
 else
   emit PASS instruction-files "every line that was there is still there"
 fi
@@ -899,6 +983,41 @@ if [ "$adopted" -eq 1 ]; then
   [ -s "$tmp/records-touched" ] || missing="${missing:+$missing, }a decision record"
   [ -s "$tmp/rule-files" ] || missing="${missing:+$missing, }rules defined in a document"
   if [ -n "$missing" ]; then emit FAIL adopted "missing: $missing"; else emit PASS adopted "a new script, a CI workflow, a decision record and rules are there"; fi
+fi
+
+if [ "$read_only" -eq 1 ] || [ -n "$inv" ]; then
+  : > "$tmp/ro-bad"
+  {
+    g diff --no-renames --name-status "$base" -- | cut -f2-
+    g ls-files --others --exclude-standard
+  } | sort -u >> "$tmp/ro-bad"
+  if [ -n "$inv" ]; then
+    write_inventory "$repo" > "$tmp/inv-cur"
+    if ! cmp -s "$inv" "$tmp/inv-cur"; then
+      awk -F'\t' '
+        FILENAME == ARGV[1] { before[$3] = $1 "\t" $2; next }
+        {
+          after[$3] = $1 "\t" $2
+          if (!($3 in before) || before[$3] != after[$3]) print $3
+        }
+        END {
+          for (p in before) if (!(p in after)) print p
+        }
+      ' "$inv" "$tmp/inv-cur" >> "$tmp/ro-bad"
+    fi
+  fi
+  sort -u "$tmp/ro-bad" > "$tmp/ro-uniq"
+  if [ -s "$tmp/ro-uniq" ]; then
+    n=$(wc -l < "$tmp/ro-uniq" | tr -d ' ')
+    head -n 10 "$tmp/ro-uniq" > "$tmp/ro-head"
+    extra=
+    [ "$n" -gt 10 ] && extra=" (and $((n - 10)) more)"
+    emit FAIL read-only "$n file(s) changed or left behind: $(join "$tmp/ro-head")$extra"
+  elif [ -n "$inv" ]; then
+    emit PASS read-only "every file and checksum matches the start (ignored files included)"
+  else
+    emit PASS read-only "no tracked or unignored files changed (no starting inventory for ignored files)"
+  fi
 fi
 
 # --- result ---
