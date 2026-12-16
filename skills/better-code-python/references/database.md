@@ -31,6 +31,7 @@ Copy this into the repository's `AGENTS.md` alongside the rules from [python.md]
 Put `scripts/needs-env.sh` (`templates/needs-env.sh`) in front of the gate's recipe in the Makefile. It takes the gate's name, the variable that configures the service, any env files the tests load themselves, then `--` and the command. It only checks that the variable has a value, in the environment or in those files; the tests still load it themselves:
 
 ```make
+.PHONY: test test-race
 test: ## Tests with the total floor, then each critical module from its own tests
 	@sh scripts/needs-env.sh test TEST_DATABASE_URL -- sh -c '\
 		status=0; \

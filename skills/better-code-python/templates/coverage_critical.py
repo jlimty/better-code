@@ -131,15 +131,17 @@ def check(entry: dict[str, object], workdir: Path) -> bool:
     rc = workdir / "coveragerc"
     data = workdir / "coverage.data"
     # A config of its own, so the project's [tool.coverage] (source, omit,
-    # fail_under) cannot widen or loosen this measurement. `source` makes
-    # coverage find every file in the directory, imported or not; the report
-    # then keeps the files the path matches.
+    # fail_under) cannot widen or loosen this measurement. `source` plus
+    # `include_namespace_packages` makes coverage find every file in the
+    # directory, imported or not (including PEP 420 namespace packages); the
+    # report then keeps the files the path matches.
     lines = [
         "[run]",
         "branch = True",
         f"source = {source}",
         f"data_file = {data}",
         "[report]",
+        "include_namespace_packages = True",
         f"include = {path}",
     ]
     rc.write_text("\n".join(lines) + "\n")

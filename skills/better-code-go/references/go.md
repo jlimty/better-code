@@ -125,6 +125,7 @@ GO_TEST_TAGS ?=        # e.g. -tags=integration, if any test file has a build ta
 # Every gate runs even when an earlier one fails, so a lint finding cannot hide
 # a vulnerability; check fails when any gate failed, and names them.
 CHECK_GATES := fmt lint test vuln secrets rules
+.PHONY: check fmt lint test vuln secrets rules mutation $(CHECK_GATES)
 check:
 	@tmp=$$(mktemp -d "$${TMPDIR:-/tmp}/check.XXXXXX") || exit 1; \
 	trap 'rm -rf "$$tmp"' EXIT; \
@@ -199,7 +200,7 @@ mutation:
 
 Why each detail is there:
 
-- `check` runs each gate through `$(MAKE)` and fails at the end, instead of listing gates as prerequisites, where make stops at the first failure. A dependency change can fail lint (an upgrade or downgrade leaves a `//nolint` directive unused, which `nolintlint` reports) and must still show what `govulncheck` finds. It exports `CHECK_NOT_RUN` to each gate; a gate counts as `not run` only when it exits 0 after writing a line to that file, as `scripts/needs-env.sh` does ([database.md](database.md)). Keep `govulncheck`'s default text output and scan mode: `-scan module` or `-scan package` reports vulnerabilities the code never calls.
+- `check` runs each gate through `$(MAKE)` and fails at the end, instead of listing gates as prerequisites, where make stops at the first failure. Declare every Make target `.PHONY`, or a directory with the same name (such as `test/`) makes make report the target up to date and exit 0 without running it. A dependency change can fail lint (an upgrade or downgrade leaves a `//nolint` directive unused, which `nolintlint` reports) and must still show what `govulncheck` finds. It exports `CHECK_NOT_RUN` to each gate; a gate counts as `not run` only when it exits 0 after writing a line to that file, as `scripts/needs-env.sh` does ([database.md](database.md)). Keep `govulncheck`'s default text output and scan mode: `-scan module` or `-scan package` reports vulnerabilities the code never calls.
 - Every gate checks its tool's exit status. `fmt` runs `out=$(gofmt -l .) || exit 1`, then tests the output. `out=$(gofmt -l .)` alone passes when the tool is missing or crashes.
 - `CRITICAL` bars sit above `COVERAGE_MIN` (95 against 80); without `COVERAGE_BASELINE` the gate fails a critical bar at or under the total (under it when the total is 100, so that bar must be 100 too). An adopted repository, once its baseline is set, may start a critical package lower, at its measured figure ([adoption.md](adoption.md#go-specifics)); until then that check fails, but `make test` has already written `coverage.out` for the first `--write-baseline`.
 

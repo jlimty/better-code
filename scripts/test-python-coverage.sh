@@ -229,6 +229,23 @@ entry 'app/*.py' 50 tests/test_booking.py
 gate
 expect unimported_module 1 'below 50%'
 
+# Unimported files inside a nested PEP 420 namespace package (no __init__.py)
+# must still be measured, not omitted with a false 100%.
+for pat_case in 'glob:app/billing/**/*.py' 'star:app/billing/*'; do
+  cname=${pat_case%%:*}
+  pat=${pat_case#*:}
+  project "unimported_namespace_$cname"
+  mkdir -p "$d/app/billing/sub"
+  : > "$d/app/billing/__init__.py"
+  printf 'def f():\n    return 1\n' > "$d/app/billing/tested.py"
+  printf 'def g():\n    return 2\n' > "$d/app/billing/sub/untested.py"
+  printf 'from app.billing.tested import f\n\n\ndef test_f():\n    assert f() == 1\n' > "$d/tests/test_billing.py"
+  entry "$pat" 95 tests/test_billing.py
+  gate
+  expect "unimported_namespace_$cname" 1 'is 50.0% from its own tests, below 95%'
+  case $out in *CoverageWarning*) fail "unimported_namespace_${cname}_no_warning" "$out" ;; *) pass "unimported_namespace_${cname}_no_warning" ;; esac
+done
+
 # Tests for other modules cannot supply the score: test_other covers booking
 # fully, but only test_booking (which covers nothing) is listed.
 project unrelated_tests
@@ -301,6 +318,38 @@ printf 'def test_fails():\n    assert False\n' > "$d/tests/test_other.py"
 status=0
 out=$(cd "$d" && make -s test 2>&1) || status=$?
 expect make_test_failed_suite_still_measures 2 'app/booking.py 95.0% (min 95%) ok'
+
+# .PHONY keeps directories named test/ or check/ from making Make skip gates.
+mkdir -p "$d/test" "$d/check"
+status=0
+out=$(cd "$d" && make -s test 2>&1) || status=$?
+expect make_test_phony_with_test_dir 2 'app/booking.py 95.0% (min 95%) ok'
+status=0
+out=$(cd "$d" && make -s check CHECK_GATES='test' 2>&1) || status=$?
+expect make_check_phony_with_dirs 2 'check: failed: test'
+
+# The reference [tool.coverage] block in python.md must also measure unimported
+# files inside nested PEP 420 namespace packages.
+REF_COV=$work/reference-cov.toml
+awk '
+  /^## Critical-module coverage$/ { sec = 1; next }
+  sec && /^```toml$/ { in_block = 1; next }
+  in_block && /^```$/ { exit }
+  in_block && /^\[\[tool\.critical-coverage\]\]/ { exit }
+  in_block { print }
+' "$REF" > "$REF_COV"
+[ -s "$REF_COV" ] || { echo "test-python-coverage: no TOML block under '## Critical-module coverage' in $REF" >&2; exit 1; }
+project ref_total_namespace_package
+mkdir -p "$d/src/app/sub"
+: > "$d/src/app/__init__.py"
+printf 'def f():\n    return 1\n' > "$d/src/app/tested.py"
+printf 'def g():\n    return 2\n' > "$d/src/app/sub/untested.py"
+printf 'from app.tested import f\n\n\ndef test_f():\n    assert f() == 1\n' > "$d/tests/test_app.py"
+printf '[tool.pytest.ini_options]\ntestpaths = ["tests"]\npythonpath = ["src"]\n\n' > "$d/pyproject.toml"
+cat "$REF_COV" >> "$d/pyproject.toml"
+status=0
+out=$(cd "$d" && "$venv/bin/pytest" --cov --cov-report=term-missing 2>&1) || status=$?
+expect ref_total_namespace_package 1 'FAIL Required test coverage of 90' '50%'
 
 # Neither addopts, PYTEST_ADDOPTS nor PYTEST_PLUGINS widens the run: a test
 # path there, or a plugin that adds one, would run test_other too, which covers
