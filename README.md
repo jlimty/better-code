@@ -70,7 +70,7 @@ Choose the skill for your language and one installation method. For a full clone
 | [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and CLIs | Go modules (`go tool`) · golangci-lint · `go test -race` · govulncheck · Gremlins |
 | [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and CLIs | uv, Poetry, PDM, pip · Ruff · mypy · pytest · pip-audit · mutmut |
 
-Works with any agent that reads `SKILL.md`. Model tier matters more than the harness: frontier models follow the full contract reliably, while smaller or `auto` tiers and lower effort often skip gates or proofs. See [tested models and misses](docs/results.md) and the [evaluation design](docs/evals/design.md).
+Works with any agent that reads `SKILL.md`. Model tier matters more than the harness: frontier models at medium or high effort follow most of the contract, though you still need to review the diff and report before merging, while smaller or `auto` tiers and lower effort often skip gates or proofs. See [tested models and misses](docs/results.md) and the [evaluation design](docs/evals/design.md).
 
 ### Plugin or CLI install
 
@@ -178,4 +178,4 @@ New projects use `make check` for Go and Python or `npm run check` for TypeScrip
 
 Leave out secrets and private code. Describe the language, package manager, test runner and CI system instead.
 
-See [Contributing](docs/contributing.md) to change a skill or run evaluations. The [decision records](docs/adr/README.md) explain the project's choices.
+See [Contributing](docs/contributing.md) to change a skill or run evaluations.

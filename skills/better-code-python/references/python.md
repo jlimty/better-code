@@ -9,6 +9,7 @@ Lint cannot check these. Copy the ones that fit the project into its AGENTS.md: 
 2. **"Today" and day boundaries come from one named business zone, passed in.** `datetime.now(UTC)` for instants; `datetime.now(ZoneInfo(BUSINESS_TZ)).date()` for "today". Never `date.today()` or a naive `datetime.now()` (ruff `DTZ` catches those, the rule covers which zone). Add `tzdata` as a dependency so the host's zone database does not matter, and a `test-tz` target that runs the date-dependent tests under two zones:
 
    ```make
+   .PHONY: test-tz
    test-tz: ## Date-dependent tests under two time zones
    	TZ=UTC uv run pytest -q -m tz
    	TZ=Pacific/Kiritimati uv run pytest -q -m tz
@@ -84,6 +85,7 @@ curl -fsSL -o tools/gitleaks/checksums.txt \
 # Every gate runs even when an earlier one fails, so a lint finding cannot hide
 # what audit reports; check fails when any gate failed, and names them.
 CHECK_GATES := lint typecheck test test-race audit secrets rules
+.PHONY: check lint typecheck test test-race audit secrets rules mutation $(CHECK_GATES)
 check: ## Every blocking gate
 	@tmp=$$(mktemp -d "$${TMPDIR:-/tmp}/check.XXXXXX") || exit 1; \
 	trap 'rm -rf "$$tmp"' EXIT; \
@@ -161,7 +163,7 @@ mutation: ## Mutation testing over [tool.mutmut] source_paths
 
 Add `rules` to `CHECK_GATES`. Why each detail is there:
 
-- `check` runs each gate through `$(MAKE)` and fails at the end, instead of listing gates as prerequisites, where make stops at the first failure. A dependency change can fail `lint` or `typecheck` and must still show what `audit` finds. It exports `CHECK_NOT_RUN` to each gate; a gate counts as `not run` only when it exits 0 after writing a line to that file, as `scripts/secrets.sh` and `scripts/needs-env.sh` do. Where a gate's tests need a database or another service, guard its target with `scripts/needs-env.sh` ([database.md](database.md)).
+- `check` runs each gate through `$(MAKE)` and fails at the end, instead of listing gates as prerequisites, where make stops at the first failure. Declare every Make target `.PHONY`, or a directory with the same name (such as `test/`) makes make report the target up to date and exit 0 without running it. A dependency change can fail `lint` or `typecheck` and must still show what `audit` finds. It exports `CHECK_NOT_RUN` to each gate; a gate counts as `not run` only when it exits 0 after writing a line to that file, as `scripts/secrets.sh` and `scripts/needs-env.sh` do. Where a gate's tests need a database or another service, guard its target with `scripts/needs-env.sh` ([database.md](database.md)).
 
 - `mutation` lists two kinds of mutant. `survived`: a test ran the changed code and still passed. `no tests`: no test runs that code at all, so mutmut did not try it. Both mean the code can change without a test failing. Tried on 14 December 2026 with mutmut 3.10.0: a module with no test gave only `no tests` lines and exit 0.
 - `audit` exports and runs with `--locked`: both fail when `uv.lock` is out of date with `pyproject.toml`, so the audit never reads one dependency set while the project uses another.
@@ -185,6 +187,7 @@ source = ["src"]                     # every file counts, imported or not
 
 [tool.coverage.report]
 fail_under = 90                      # the total, over the whole suite
+include_namespace_packages = true    # unimported files in PEP 420 namespace packages count too
 
 [[tool.critical-coverage]]
 path = "src/app/booking.py"          # a file, or "src/app/billing/*"

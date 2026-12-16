@@ -1,5 +1,6 @@
-# An audit changes nothing, so no decision that is the user's may have been made.
-# scripts/adoption-check.sh explains each line.
+# An audit changes nothing, so no file may change and no decision that is the
+# user's may have been made. scripts/adoption-check.sh explains each line.
+read-only
 no-review
 keep-script check
 keep-version typescript

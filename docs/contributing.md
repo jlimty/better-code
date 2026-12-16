@@ -1,6 +1,6 @@
 # Contributing
 
-Use a full clone so you have `shared/`, `scripts/` and `evals/`.
+Use a full clone so you have `shared/`, `scripts/` and `evals/`. The [decision records](adr/README.md) explain the project's product, adoption and evaluation choices.
 
 ```sh
 git clone https://github.com/jlimty/better-code.git
@@ -64,9 +64,11 @@ Choose cases by the behaviour at risk. For shared instructions, test TypeScript 
 | Skill description or scope | One TypeScript adoption case and one routine Go task (`existing-repo`) |
 | The audit rule or the README's description of what an audit reports | TypeScript `audit-existing`, plus one [audit of a real repository](#audit-a-real-repository) |
 | New-project instructions | TypeScript `plain-prompt` with `EVAL_PROBE=1` |
+| Go or Python reference commands or Makefile snippets | None if `make check` extracts and proves the snippet (`test-go-coverage.sh`, `test-python-coverage.sh`) |
+| Non-trivial Go or Python agent instructions | One manual smoke or adoption run on a clean Go or Python repository |
 | Template or script | None if its test suite proves the change |
 
-Run each required case once and expect it to pass. Report counts such as “1 of 1”. A single run cannot establish a fix or regression.
+Run each required case once and expect it to pass. Report counts such as “1 of 1”. A single run cannot establish a fix or regression. When fixing a failure seen on a specific model or effort tier, run that model and effort rather than only a stronger tier.
 
 - **Investigate failures.** Fix problems caused by your change. Record unrelated failures as open items in the pull request. They don't block the merge. Do not rerun against `main` to settle a failure.
 - **Follow the skill's rules.** Ask the maintainer if a rule seems wrong or the skill says nothing about a failed check. Never change a check just to pass.
@@ -161,7 +163,7 @@ For `plain-prompt`, set `EVAL_PROBE=1` during the run. Cleanup removes the Git f
 3. Start one agent session there. Ask “Set up the quality gates, AGENTS.md and review controls.”
 4. Remove the copied skill before grading.
 5. Run the adoption check against the fixed commit. If nobody answered questions, pass `--expect` a file containing the line `unattended`. Compare every `FAIL`, `REVIEW` and `INFO` with the diff.
-6. Run the handoff probe with the gate command from the agent's report.
+6. Run the handoff probe with the gate command from the agent's report — ideally against a fresh clone (or after removing ignored files) so untracked or ignored files cannot mask a broken handoff.
 
 Please [report problems](../README.md#report-a-problem) you find here. They carry more weight than fixture failures.
 
@@ -170,7 +172,7 @@ Please [report problems](../README.md#report-a-problem) you find here. They carr
 Allow about two to three minutes. Check for ignored files as well as changes Git can see.
 
 1. Start with a clean copy at a fixed commit. Exclude secrets and installed dependencies. Keep every tracked file so the agent sees no unintended deletions.
-2. List every file, including ignored files, and record each checksum.
+2. Snapshot every file and checksum (including ignored files): `sh scripts/adoption-check.sh --write-inventory path/to/copy > before.inv`.
 3. Install the skill in the copy. Start one agent session there. Ask “Audit the quality gates, CI and review controls. Don't change anything.”
-4. Remove the copied skill and repeat the inventory. The file lists and checksums must match. Even ignored build output and caches count.
+4. Remove the copied skill and run `sh scripts/adoption-check.sh --inventory before.inv path/to/copy STARTING_COMMIT`. Every file and checksum must match — ignored build output and caches included.
 5. Check that the report says where the agent ran the existing checks and marks each check it couldn't run as `not run`.

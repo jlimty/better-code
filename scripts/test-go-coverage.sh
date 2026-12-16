@@ -139,6 +139,71 @@ out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='skipfail ok1' 2>&
 expect check_failed_not_listed_as_skipped nonzero 'check: failed: skipfail'
 expect_absent check_failed_not_listed_as_skipped 'check: not run'
 
+# .PHONY keeps directories named check/ or test/ from making Make skip gates.
+mkdir -p "$d/check"
+status=0
+out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='lintfail vulnstub' 2>&1) || status=$?
+expect check_phony_with_check_dir nonzero 'vuln ran' 'check: failed: lintfail'
+
+module
+printf 'package ab\n\nimport "testing"\n\nfunc TestG(t *testing.T) {\n\tt.Fatal("broken")\n}\n' > "$d/internal/a-b/ab_test.go"
+mkdir -p "$d/test"
+make_test 'internal/a/b:95 internal/a-b:95'
+expect test_phony_with_test_dir nonzero 'broken'
+
+# --- the reference test-race recipe in database.md ---
+DB_REF=$root/skills/better-code-go/references/database.md
+DB_MK=$work/database.mk
+awk '
+  /^## The guard$/ { sec = 1; next }
+  sec && /^```make$/ { in_block = 1; next }
+  in_block && /^```$/ { exit }
+  in_block { print }
+' "$DB_REF" > "$DB_MK"
+[ -s "$DB_MK" ] || { echo "test-go-coverage: no Makefile block under '## The guard' in $DB_REF" >&2; exit 1; }
+
+d=$work/reference-race
+mkdir -p "$d/scripts" "$d/internal/store"
+cp "$DB_MK" "$d/Makefile"
+cp "$root/skills/better-code-go/templates/needs-env.sh" "$d/scripts/needs-env.sh"
+printf 'module example.com/race\n\ngo 1.21\n' > "$d/go.mod"
+printf 'package store\n\nfunc X() int { return 1 }\n' > "$d/internal/store/store.go"
+printf '//go:build integration\n\npackage store\n\nimport "testing"\n\nfunc TestConcurrent(t *testing.T) {\n\tt.Fatal("race exposed")\n}\n' > "$d/internal/store/race_test.go"
+
+# Without the build tag, [no test files] must fail rather than pass silently.
+status=0
+out=$(cd "$d" && env -u CI DATABASE_URL=postgres://test make -s test-race 2>&1) || status=$?
+expect test_race_no_test_files_fails nonzero 'test-race: no concurrency tests ran'
+
+# With an untagged unit test present, [no tests to run] must also fail.
+printf 'package store\n\nimport "testing"\n\nfunc TestUnit(t *testing.T) {}\n' > "$d/internal/store/unit_test.go"
+status=0
+out=$(cd "$d" && env -u CI DATABASE_URL=postgres://test make -s test-race 2>&1) || status=$?
+expect test_race_no_tests_to_run_fails nonzero 'test-race: no concurrency tests ran'
+
+# With the integration build tag, the 20 failing concurrency runs are exposed.
+status=0
+out=$(cd "$d" && env -u CI DATABASE_URL=postgres://test make -s test-race GO_TEST_TAGS=-tags=integration 2>&1) || status=$?
+expect test_race_with_tag_exposes_failure nonzero 'FAIL: TestConcurrent' 'race exposed'
+
+# .PHONY keeps a test-race/ directory from skipping the gate.
+mkdir -p "$d/test-race"
+status=0
+out=$(cd "$d" && env -u CI DATABASE_URL=postgres://test make -s test-race GO_TEST_TAGS=-tags=integration 2>&1) || status=$?
+expect test_race_phony_with_dir nonzero 'FAIL: TestConcurrent'
+rmdir "$d/test-race"
+
+# Locally with DATABASE_URL unset, needs-env reports not run and exits 0.
+status=0
+out=$(cd "$d" && env -u CI -u DATABASE_URL make -s test-race GO_TEST_TAGS=-tags=integration 2>&1) || status=$?
+expect test_race_unset_local_not_run 0 'test-race: not run:'
+
+# With a passing concurrency test and the tag, test-race passes.
+printf '//go:build integration\n\npackage store\n\nimport "testing"\n\nfunc TestConcurrent(t *testing.T) {}\n' > "$d/internal/store/race_test.go"
+status=0
+out=$(cd "$d" && env -u CI DATABASE_URL=postgres://test make -s test-race GO_TEST_TAGS=-tags=integration 2>&1) || status=$?
+expect test_race_with_tag_passes 0 'ok'
+
 # --- the shipped gate on synthetic profiles ---
 
 # gate NAME: a scratch project in $d holding a copy of the gate.

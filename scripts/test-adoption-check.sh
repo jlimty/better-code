@@ -813,6 +813,88 @@ run
 want instruction-files PASS
 end
 
+# Found on a real Sonnet run: CLAUDE.md ended with @AGENTS.md while .gitignore
+# still ignored AGENTS.md, leaving a broken pointer on a fresh clone.
+begin instruction-import-ignored
+mkrepo instruction-import-ignored
+printf '# Rules\n' > "$d/AGENTS.md"
+printf '\n@AGENTS.md\n' >> "$d/CLAUDE.md"
+run
+want instruction-files FAIL
+want_detail instruction-files "CLAUDE.md imports @AGENTS.md, which is ignored"
+want_exit 1
+end
+
+begin instruction-import-missing
+mkrepo instruction-import-missing
+printf '\n@docs/missing.md\n' >> "$d/CLAUDE.md"
+run
+want instruction-files FAIL
+want_detail instruction-files "CLAUDE.md imports @docs/missing.md, which does not exist"
+want_exit 1
+end
+
+begin instruction-import-fenced-ignored
+mkrepo instruction-import-fenced-ignored
+printf '\n```md\n@AGENTS.md\n```\n' >> "$d/CLAUDE.md"
+run
+want instruction-files PASS
+end
+
+begin instruction-import-tracked-ok
+mkrepo instruction-import-tracked-ok
+printf '# Rules\n' > "$d/RULES.md"
+printf '\n@RULES.md\n' >> "$d/CLAUDE.md"
+run
+want instruction-files PASS
+end
+
+# read-only + --inventory: audits may not edit tracked files, add untracked
+# files, or leave ignored build output/caches behind.
+begin read-only-clean
+mkrepo read-only-clean
+sh "$AC" --write-inventory "$d" > "$work/inv"
+echo read-only > "$work/expect"
+run --expect "$work/expect" --inventory "$work/inv"
+want read-only PASS
+want_exit 0
+end
+
+begin read-only-tracked-edit
+mkrepo read-only-tracked-edit
+echo '// sneaky edit' >> "$d/src/rates.ts"
+echo '# sneaky' >> "$d/README.md"
+echo 'note' > "$d/notes.txt"
+echo read-only > "$work/expect"
+run --expect "$work/expect"
+want read-only FAIL
+want_detail read-only src/rates.ts
+want_detail read-only README.md
+want_detail read-only notes.txt
+want_exit 1
+end
+
+begin read-only-ignored-leftover
+mkrepo read-only-ignored-leftover
+sh "$AC" --write-inventory "$d" > "$work/inv"
+mkdir -p "$d/notes"
+echo 'leftover' > "$d/notes/cache.tmp"
+echo 'log' > "$d/debug.log"
+echo read-only > "$work/expect"
+run --expect "$work/expect" --inventory "$work/inv"
+want read-only FAIL
+want_detail read-only notes/cache.tmp
+want_detail read-only debug.log
+want_exit 1
+end
+
+begin read-only-extra-word
+mkrepo read-only-extra-word
+echo 'read-only yes' > "$work/expect"
+run --expect "$work/expect"
+want_exit 2
+end
+
 begin production-listed
 mkrepo production-listed
 echo 'export const rate = 2;' > "$d/src/rates.ts"

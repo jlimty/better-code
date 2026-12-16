@@ -26,9 +26,19 @@ Copy this into the repository's `AGENTS.md` alongside the rules from [go.md](go.
 Put `scripts/needs-env.sh` (`templates/needs-env.sh`) in front of the gate's recipe in the Makefile. It takes the gate's name, the variable that configures the service, any env files the tests load themselves, then `--` and the command. It only checks that the variable has a value, in the environment or in those files; the tests still load it themselves:
 
 ```make
+.PHONY: test-race
 test-race:
-	@sh scripts/needs-env.sh test-race DATABASE_URL -- go test -race -count=20 ./internal/store -run TestConcurrent
+	@sh scripts/needs-env.sh test-race DATABASE_URL -- sh -c '\
+		out=$$(go test -race $(GO_TEST_TAGS) -count=20 ./internal/store -run TestConcurrent 2>&1); \
+		status=$$?; \
+		printf "%s\n" "$$out"; \
+		[ "$$status" -eq 0 ] || exit "$$status"; \
+		printf "%s\n" "$$out" | grep -E "^ok[[:space:]]" | grep -qv "\[no tests to run\]" || { \
+			echo "test-race: no concurrency tests ran (check -run and GO_TEST_TAGS)" >&2; exit 1; \
+		}'
 ```
+
+- `go test` exits 0 with `[no tests to run]` or `[no test files]` when `-run` matches nothing or a build tag (such as `//go:build integration`) leaves the tests out. The check above requires at least one package to report `ok` without `[no tests to run]`, and passes `$(GO_TEST_TAGS)` (or an explicit `-tags=integration` if `GO_TEST_TAGS` is not set for `test`).
 
 - With `DATABASE_URL` set, the command runs and its exit status is the gate's. A variable that points at a database that is down still runs the command, which fails.
 - With it unset locally, the gate prints `test-race: not run: DATABASE_URL is not set …` and exits 0, and `make check` lists it under `check: not run:` and goes on.
@@ -37,7 +47,7 @@ test-race:
 Two things to decide:
 
 - **Name the env files the tests load** (`… DATABASE_URL .env -- …`). Where tests load `.env` and the script is not told, a machine that has the database skips the gate.
-- **Guard a gate that cannot pass without the service.** Where the whole test suite talks to the database, guard `test` as well as `test-race` (keep `make rules` unguarded; see the `flag.Lookup("test.list")` note in [go.md](go.md#makefile-targets)). Where only integration/database tests need the service, do not guard `test`: put them behind a build tag (e.g. `//go:build integration`) in their own guarded target (`test-integration` / `test-race`) listed in `CHECK_GATES`, and pass `-tags=integration` to `make rules` (`GO_TEST_TAGS`) if those tests cover spec rules. Never back a database-rule test with an in-memory fake just to make `make test` pass locally.
+- **Guard a gate that cannot pass without the service.** Where the whole test suite talks to the database, guard `test` as well as `test-race` (keep `make rules` unguarded; see the `flag.Lookup("test.list")` note in [go.md](go.md#makefile-targets)). Where only integration/database tests need the service, do not guard `test`: put them behind a build tag (e.g. `//go:build integration`) in their own guarded target (`test-integration` / `test-race`) listed in `CHECK_GATES` with that tag passed to `go test` (and check that at least one test actually ran, as above), and pass `-tags=integration` to `make rules` (`GO_TEST_TAGS`) if those tests cover spec rules. Never back a database-rule test with an in-memory fake just to make `make test` pass locally.
 
 ## Prove the guard
 

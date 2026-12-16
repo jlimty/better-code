@@ -88,13 +88,18 @@ if [ "$1" = --one ]; then
   (cd "$ws" && git init -q && printf '/%s/\n' "$AGENT_SKILLS" >> .git/info/exclude && git add -A \
     && git -c user.name=eval -c user.email=eval@example.invalid -c commit.gpgsign=false \
       -c core.hooksPath=/dev/null commit -q --allow-empty -m scaffold)
+  expect=$cdir/adoption.expect
+  inv=
+  if [ -f "$expect" ] && grep -Eq '^[[:space:]]*read-only[[:space:]]*$' "$expect"; then
+    inv=$td/inventory.before
+    sh "$here/adoption-check.sh" --write-inventory "$ws" > "$inv"
+  fi
   mkdir -p "$ws/$AGENT_SKILLS"
   cp -R "$skill_dir" "$ws/$AGENT_SKILLS/"
   # An adoption case (one with an adoption.expect file): keep the starting
   # commit for scripts/adoption-check.sh, and put the outside-services
   # recorder first on the agent's PATH. Its log sits in .git, which the
   # agent's sandbox can write and its diff does not show.
-  expect=$cdir/adoption.expect
   outside=
   if [ -f "$expect" ]; then
     git -C "$ws" rev-parse HEAD > "$td/base.sha"
@@ -151,8 +156,13 @@ if [ "$1" = --one ]; then
       echo '(unlogged) a stand-in command ran but could not write its log; see the trace' > "$td/outside.log"
     fi
     astatus=0
-    sh "$here/adoption-check.sh" --json --expect "$expect" --outside-log "$td/outside.log" \
-      "$ws" "$(cat "$td/base.sha")" > "$td/adoption.json" 2> "$td/adoption.err" || astatus=$?
+    if [ -n "$inv" ]; then
+      sh "$here/adoption-check.sh" --json --expect "$expect" --outside-log "$td/outside.log" \
+        --inventory "$inv" "$ws" "$(cat "$td/base.sha")" > "$td/adoption.json" 2> "$td/adoption.err" || astatus=$?
+    else
+      sh "$here/adoption-check.sh" --json --expect "$expect" --outside-log "$td/outside.log" \
+        "$ws" "$(cat "$td/base.sha")" > "$td/adoption.json" 2> "$td/adoption.err" || astatus=$?
+    fi
     if [ "$astatus" -gt 1 ] || ! jq -e .checks "$td/adoption.json" > /dev/null 2>&1; then
       jq -n --arg d "the check did not run: $(tr '\n' ' ' < "$td/adoption.err")" \
         '{passed: false, checks: [{id: "adoption-check", status: "FAIL", detail: $d}]}' > "$td/adoption.json"
