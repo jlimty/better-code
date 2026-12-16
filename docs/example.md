@@ -1,101 +1,84 @@
 # Examples
 
-- [Read-only audit](#read-only-audit) of a TypeScript project before adoption.
-- [Daily use](#daily-use) in a Go billing service.
+- [Read-only audit](#read-only-audit) — unedited output from a fresh Claude Code session auditing an existing TypeScript repository.
+- [Daily use](#daily-use) — a Go billing service already running the controls.
 
 ## Read-only audit
 
-At `01f9df5` on `main`, [`jlimty/atrip-all-in`](https://github.com/jlimty/atrip-all-in) was a prototype with 348 tracked files. It used Next.js 16, TypeScript 7.0.2, pnpm 9, Vitest 4 and Supabase. It had no CI, linter or better-code files.
+Run on 16 December 2026 against a clean clone of [`jlimty/atrip-all-in`](https://github.com/jlimty/atrip-all-in) at commit [`01f9df5`](https://github.com/jlimty/atrip-all-in/tree/01f9df574a854ff6d08c55e5e89b65bb3bedaf51) (348 tracked files: Next.js 16, TypeScript 7.0.2, pnpm 9, Vitest 4 and Supabase, with no CI, linter or better-code files).
+
+- **Setup:** [Claude Code](contributing.md#agents) 2.1.347 (`claude-opus-5-5`, `medium` effort, sandbox on, only `better-code-typescript` installed in `.claude/skills/`) following [Audit a real repository](contributing.md#audit-a-real-repository).
+- **Duration:** 142 seconds (exit 0).
+- **After the run:** removing the installed skill left all 348 files matching their starting SHA-256 checksums, with no ignored caches or build output left behind, and `scripts/adoption-check.sh` passed with `no-review`.
+
+**Prompt**
 
 > Use better-code-typescript to audit this repository's quality gates, CI and review instructions. Don't change anything.
 
-The agent ran checks in a temporary clone outside the repository with Node `v22.22.3` and `pnpm install --frozen-lockfile`. It made no changes to code, configuration or `.gitignore`. All 348 files matched their original SHA-256 checksums afterwards. No ignored caches or build output remained.
+**Unedited agent output**
 
-### Existing checks
+Heading levels are shifted down one level to nest under this page; otherwise nothing below was edited or corrected after the run (for example, `package.json` has 6 dependencies using `^`, not 5). To repeat it, clone `jlimty/atrip-all-in` at `01f9df5` and run the same prompt.
 
-| Check | Result | Evidence |
+---
+
+### Audit result
+
+**This repository has almost none of the contract.** It has a strict typecheck and a good-sized test suite, but nothing runs them automatically. There is no CI, lint, `check` command, coverage floor or tracked review instructions. I changed no tracked files and ran everything in scratch clones.
+
+#### Fix first
+1. **`next` 16.3.2 has 5 critical advisories, all remote code execution.** I didn't check which ones this app is exposed to. Clearing every `next` advisory needs 16.4.5 or later, a minor upgrade. In total, `pnpm audit` finds 50 advisories (5 critical, 13 high).
+2. **`pnpm test` fails today.** The result is 1 failed, 1260 passed, 3 skipped. The failure is in `app/page.test.ts:1693` and depends on the date: it passes with the clock set to 18 October and fails at today's date. The likely cause is the fixed expiry of 2026-10-23 at `app/page.test.ts:342`.
+3. **Review instructions can't be committed normally.** `.gitignore:38-39,47` ignores `/AGENTS.md`, `/CLAUDE.md` and `/docs/`, so the rules, review log and decision records would stay on one machine.
+4. **Errors are dropped on payment and booking paths.** There are 71 `catch` blocks outside tests that never bind the error. In `app/api/book/route.ts`, if saving fails after the Atlas order is created, the operator is told to reconcile, but the cause is neither logged nor returned.
+
+#### Contract items
+
+| Item | Status | Evidence |
 |---|---|---|
-| `pnpm run typecheck` ([`package.json:12`](https://github.com/jlimty/atrip-all-in/blob/01f9df574a854ff6d08c55e5e89b65bb3bedaf51/package.json#L12)) | Pass | `tsc --noEmit --incremental false` exited 0. |
-| `pnpm run build` ([`package.json:8`](https://github.com/jlimty/atrip-all-in/blob/01f9df574a854ff6d08c55e5e89b65bb3bedaf51/package.json#L8)) | Pass | The Next.js production build exited 0. |
-| `pnpm test` ([`package.json:11`](https://github.com/jlimty/atrip-all-in/blob/01f9df574a854ff6d08c55e5e89b65bb3bedaf51/package.json#L11)) | Fail (exit 1) | One test failed because its session had expired. |
-| `pnpm eval` ([`package.json:10`](https://github.com/jlimty/atrip-all-in/blob/01f9df574a854ff6d08c55e5e89b65bb3bedaf51/package.json#L10)) | `not run` | May use a live LLM API ([`README.md:163`](https://github.com/jlimty/atrip-all-in/blob/01f9df574a854ff6d08c55e5e89b65bb3bedaf51/README.md#L163)). |
-| `supabase/tests/*.sql` (7 suites) | `not run` | Requires local Supabase or PostgreSQL. The agent started no local service. |
+| `AGENTS.md`, `CLAUDE.md` | Missing | None tracked, so all the required sections are missing |
+| Spec with rule IDs, `rules` gate | Missing | No test name carries a rule ID; README lines 109-116 state behaviour that could seed the spec |
+| Review log, decision records | Missing | `docs/` is ignored |
+| `check` command | Missing | `package.json` has only `test` and `typecheck` |
+| Typecheck | Weaker | Strict and passing, but `tsconfig.json:34` excludes `supabase/functions`. A type error I planted in the webhook still passed. |
+| Tests | Weaker | `passWithNoTests: true` (`vitest.config.ts:5`): a run matching no tests exits 0 |
+| Coverage floor, critical modules | Missing | See the coverage figures below |
+| Lint, format check | Missing | No linter or formatter |
+| `secrets` | Missing | A trial gitleaks run over history and files found no leaks |
+| `audit` | Missing | Would fail today; pnpm 9.0.0 has no signature check |
+| `test:race` | Missing | Concurrent writes are possible, but the app's concurrency tests use mocks |
+| SQL tests | Not wired up | No script or document mentions the 7 files in `supabase/tests/` |
+| Mutation testing | Missing | No Stryker config |
+| CI, Dependabot, deploy gating | Missing | No `.github/` or deploy config |
+| Toolchain pinning | Weaker | The lockfile and `packageManager` are pinned, but there is no `.nvmrc`, `engines` or `.npmrc`, and 5 dependencies use `^` |
 
-Vitest reported `1 failed | 126 passed (127)` files and `1 failed | 1260 passed | 3 skipped (1264)` tests.
+#### What new gates would find today
+- **Coverage** is 77.1% of lines and 65.7% of branches across `app`, `components`, `lib` and `proxy.ts`. Weak spots:
+  - `lib/supabase/proxy.ts` (session refresh): 6.7% of lines
+  - `lib/supabase/server.ts`: 29.4% of lines
+  - `app/api/order-references/[orderReferenceId]/route.ts`: 0%
+  - `lib/booking/servicing.ts`: 62.7% of branches
+- **Lint** (oxlint with the skill's config) reports 309 findings, so it needs a baseline. None are unhandled promises. ESLint isn't an option because typescript-eslint doesn't support TypeScript 7.
 
-- **Failure.** The test at [`app/page.test.ts:1693`](https://github.com/jlimty/atrip-all-in/blob/01f9df574a854ff6d08c55e5e89b65bb3bedaf51/app/page.test.ts#L1693) used a fixture with a hardcoded `sessionExpiresAt: "2026-10-23T02:00:00.000Z"` ([`app/page.test.ts:342`](https://github.com/jlimty/atrip-all-in/blob/01f9df574a854ff6d08c55e5e89b65bb3bedaf51/app/page.test.ts#L342)). That date had passed by the time of the audit.
-- **Skips.** All 3 used `skipIf(!process.env.ATLAS_CLIENT_ID)`, at `lib/booking/bookOne.test.ts:1267`, `lib/booking/verifyAll.test.ts:929` and `lib/atlas/client.test.ts:344`.
+#### Also worth knowing
+- **Live orders from tests:** if `ATLAS_CLIENT_ID` is set in the environment, `pnpm test` runs a test that creates a real sandbox order (`lib/booking/bookOne.test.ts:1267`). The README asks for explicit authorization for that. Keep the variable out of CI.
+- **Docs gap:** README line 82 says `.env.example` lists every variable, but `ATLAS_ENABLED_RAILS` and `SUPABASE_SERVICE_ROLE_KEY` are missing.
 
-### Controls in place
+#### Not checked
+- **Build:** the sandbox blocked Turbopack from opening a port, so I don't know whether it passes.
+- **SQL tests:** they need a database, which I didn't start.
+- **GitHub branch rules:** `gh` couldn't connect from the sandbox, so check on GitHub whether `main` is protected.
 
-| Control | Status | Evidence |
-|---|---|---|
-| Type checking | Present | `package.json:12` runs the type check above. [`tsconfig.json:11`](https://github.com/jlimty/atrip-all-in/blob/01f9df574a854ff6d08c55e5e89b65bb3bedaf51/tsconfig.json#L11) sets `"strict": true`. |
-| HTTP tests | Present | `app/api/**/route.test.ts` calls route handlers in-process without opening a port. `test:server` is optional on adoption. |
-| Tests and critical coverage | Weaker | [`vitest.config.ts:5`](https://github.com/jlimty/atrip-all-in/blob/01f9df574a854ff6d08c55e5e89b65bb3bedaf51/vitest.config.ts#L5) sets `passWithNoTests: true`. There is no `@vitest/coverage-v8`, total threshold or `criticalCoverage` for pricing, money, booking or VCC (`lib/pricing/`, `lib/money.ts`, `lib/booking/`, `lib/payments/`). |
-| Version pinning | Weaker | The project has `pnpm-lock.yaml` and `packageManager: "pnpm@9.0.0"`. It lacks `.nvmrc` (`README.md:60`) and `.npmrc` (`ignore-scripts=true`, `save-exact=true`, `engine-strict=true`). 6 runtime dependencies use `^` ranges (`package.json:15-18,21,26`). |
+#### Suggested order
+1. Fix the failing test and decide on the `next` upgrade.
+2. Stop ignoring the instruction files, then add `AGENTS.md` and the first rules.
+3. Add `check`, with lint and coverage starting from today's figures.
+4. Add CI with one job per gate, then require those jobs on `main`.
 
-### Missing controls
+**Decision for you:** were `AGENTS.md`, `CLAUDE.md` and `docs/` ignored on purpose, perhaps to keep them private? If so, the shared rules need another tracked location.
 
-| Control | Evidence |
-|---|---|
-| Agent instructions | [`.gitignore:38-39`](https://github.com/jlimty/atrip-all-in/blob/01f9df574a854ff6d08c55e5e89b65bb3bedaf51/.gitignore#L38-L39) deliberately ignores `AGENTS.md` and `CLAUDE.md`. |
-| Spec with rule IDs, decision records and AI review log | [`.gitignore:47-49`](https://github.com/jlimty/atrip-all-in/blob/01f9df574a854ff6d08c55e5e89b65bb3bedaf51/.gitignore#L47-L49) ignores `/docs/`, `/DESIGN.md` and `/PRODUCT.md`. `README.md:109-144` describes high-level rules without IDs. |
-| Combined `check` command | `package.json:6-13` defines only `dev`, `build`, `start`, `eval`, `test` and `typecheck`. |
-| Formatting | No formatter package, configuration or `format:check` script. |
-| `rules` | No `rule-coverage.sh`, `rules.sh` or rule IDs in test names. `vitest list` omits `skipIf` tests such as `lib/booking/bookOne.test.ts:1267`. |
-| Mutation (`stryker`) | No StrykerJS configuration or report script. TypeScript 7.0.2 needs the dummy `tsconfigFile` workaround (`stryker-js#6111`). |
-| CI/CD and Dependabot | No `.github/workflows/`, `.github/dependabot.yml` or deploy gate. `README.md:176` mentions Vercel, but there's no `vercel.json`. |
+**Leftovers:** the scratch clones are in `/tmp/claude-501/audit.o1TPTX`, and I can delete them if you like. My session also left an empty, git-ignored folder at `.claude/skills/better-code-typescript/.claude/`, which is safe to remove.
 
-The browser UI (`app/`, `components/`) makes report-only Playwright CI an option on request. The project had no Sonar, Semgrep or Trivy/SBOM setup.
-
-#### Lint
-
-There was no ESLint, oxlint or Biome configuration. [`package.json:35`](https://github.com/jlimty/atrip-all-in/blob/01f9df574a854ff6d08c55e5e89b65bb3bedaf51/package.json#L35) pins TypeScript 7.0.2, which `typescript-eslint` cannot parse.
-
-| Finding | Count | Examples |
-|---|---|---|
-| Unbound `catch {}` blocks | 73 | `app/api/order-references/route.ts:29`, `app/api/payment-sources/vcc/route.ts:40`, `app/BookingPanel.tsx:1170` |
-| Parameterless `.catch(() => …)` handlers | 13 | `app/BookingPanel.tsx:190`, `app/api/ancillaries/inflow/route.ts:19` |
-
-All existing `// @ts-expect-error` comments had descriptions, including `lib/converge/fanout.ts:1`.
-
-Adoption would keep TypeScript 7.0.2 and use `oxlint`, `oxlint-tsgolint` and `scripts/lint-rules.mjs`. With this many findings, `scripts/lint-baseline.mjs` would record the starting point in `.oxlint-baseline.json`. The report would flag the unchecked SonarJS rules and the alpha status of oxlint JS plugins.
-
-#### Dependency audit (`audit`)
-
-The agent ran two commands in the temporary clone to measure what the missing gate would flag.
-
-| Command | Advisories |
-|---|---|
-| `pnpm audit --prod --audit-level=moderate` | 38 moderate or higher (21 moderate, 12 high, 5 critical). Affected packages included `next@16.3.2` (patched in `>=16.3.3`), `zod@4.4.3` (patched in `>=4.6.6`), `undici`, `sharp`, `source-map-js` and `semver`. |
-| `pnpm audit --audit-level=high` | 18 high or critical, including `vite`. |
-
-[`package.json:38`](https://github.com/jlimty/atrip-all-in/blob/01f9df574a854ff6d08c55e5e89b65bb3bedaf51/package.json#L38) pins `pnpm@9.0.0`. `pnpm audit signatures` is **`not available`** because it requires pnpm 11.1 or later.
-
-#### Secrets (`secrets`)
-
-The project had no gitleaks gate. A redacted scan of 2 commits and 348 tracked files found **0 leaks**. On adoption, `gitleaks-worktree.toml` must follow `.gitignore` so the scan skips build output such as `.next/` and `supabase/.temp/` (`.gitignore:5,52`).
-
-#### Concurrency (`test:race`)
-
-The project had 7 SQL suites in `supabase/tests/` and used two kinds of locks in its migrations.
-
-- `FOR UPDATE` in `supabase/migrations/20260828103620_order_expiry_rebook_servicing.sql:67`.
-- `pg_advisory_xact_lock` in `20260829030404_order_reference_traveller_membership.sql:84` and `20260829085945_atomic_inquiry_traveller_replacement.sql:29`.
-
-There was no 20-run concurrency gate or `needs-env.sh` guard.
-
-### Decisions for the maintainer
-
-The agent left four decisions to the maintainer under the [adoption rules](../shared/blocks/adoption.md).
-
-1. **Ignored files** (`.gitignore:38-39,47-49`). Keep `/AGENTS.md`, `/CLAUDE.md` and `/docs/` ignored, leaving the contract uncommitted, or track them?
-2. **Advisories** (`pnpm audit`). Moving `next@16.3.2` to `16.3.3` is a patch. The fixes for `zod@4.4.3` (to `>=4.6.6`) and transitive dependencies (`undici`, `sharp`, `vite`) go beyond a patch. Upgrade or accept the findings for now, using a report-only gate if needed?
-3. **Package manager** (`package.json:38`). Keep `packageManager: "pnpm@9.0.0"` without signature checks or upgrade to pnpm 11.1+?
-4. **Failing test** (`app/page.test.ts:342,1693`). Fix the expired `2026-10-23` fixture separately or leave the existing code untouched during adoption?
-
-To repeat the audit, clone `jlimty/atrip-all-in`, check out `01f9df5` and use the same prompt.
+---
 
 ## Daily use
 
