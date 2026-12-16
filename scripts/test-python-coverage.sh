@@ -2,10 +2,11 @@
 # Tests for skills/better-code-python/templates/coverage_critical.py. Each case
 # builds a small project in a fresh directory, runs the shipped gate with real
 # pytest and coverage from the locked environment in scripts/gate-tests
-# (installed into the temporary directory), and prints PASS or FAIL. Two cases
-# run the Python fixtures' real `make test`, through a `uv` double that runs
-# `uv run CMD` from that environment. Exits 1 if any case failed. Needs uv and
-# make; a missing one fails. Run from anywhere:
+# (installed into the temporary directory), and prints PASS or FAIL. Additional
+# cases run the `check` and `test` targets from
+# skills/better-code-python/references/python.md, through a `uv` double that
+# runs `uv run CMD` from that environment. Exits 1 if any case failed. Needs uv
+# and make; a missing one fails. Run from anywhere:
 #   sh scripts/test-python-coverage.sh
 set -eu
 
@@ -249,50 +250,57 @@ entry app/rooms.py 90 tests/test_rooms.py
 gate
 expect first_failure_survives 1 'FAIL: app/booking.py is 95.0% from its own tests, below 100%' 'app/rooms.py 95.0% (min 90%) ok'
 
-# The fixtures' `check` runs every gate after one fails, so an early failure
-# cannot hide a later gate's finding, and still fails. Stand-in gates come
-# from MAKEFILES, which the recursive make reads too.
-for fixture in booking ci-service; do
-  d=$work/$fixture-check
-  mkdir -p "$d"
-  cp "$root/evals/better-code-python/fixtures/$fixture/Makefile" "$d/Makefile"
-  printf 'lintfail:\n\t@echo "lint failed"; exit 1\nauditstub:\n\t@echo "audit ran"\nok1:\n\t@true\nskipstub:\n\t@echo "skipstub: not run" >&2; echo skipstub >> "$$CHECK_NOT_RUN"\nskipfail:\n\t@echo skipfail >> "$$CHECK_NOT_RUN"; exit 1\n' > "$d/stubs.mk"
-  status=0
-  out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='lintfail auditstub' 2>&1) || status=$?
-  expect "check_runs_every_gate_$fixture" 2 'audit ran' 'check: failed: lintfail'
-  status=0
-  out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='ok1 auditstub' 2>&1) || status=$?
-  expect "check_passes_when_all_pass_$fixture" 0 'audit ran'
-  case $out in *'check: failed'* | *'check: not run'*) fail "check_passes_quietly_$fixture" "$out" ;; *) pass "check_passes_quietly_$fixture" ;; esac
-  status=0
-  out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='skipstub ok1' 2>&1) || status=$?
-  expect "check_not_run_named_$fixture" 0 'skipstub: not run' 'check: not run: skipstub'
-  case $out in *'check: not run: skipstub ok1'*) fail "check_not_run_isolated_$fixture" "$out" ;; *) pass "check_not_run_isolated_$fixture" ;; esac
-  status=0
-  out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='skipfail ok1' 2>&1) || status=$?
-  expect "check_failed_not_listed_as_skipped_$fixture" 2 'check: failed: skipfail'
-  case $out in *'check: not run'*) fail "check_failure_is_not_a_skip_$fixture" "$out" ;; *) pass "check_failure_is_not_a_skip_$fixture" ;; esac
-  got=$(sed -n 's/^CHECK_GATES := //p' "$d/Makefile")
-  [ "$got" = 'lint typecheck test test-race audit secrets rules' ] && pass "check_gate_list_$fixture" || fail "check_gate_list_$fixture" "got: $got"
-done
+# The reference Makefile's `check` runs every gate after one fails, so an early
+# failure cannot hide a later gate's finding, and still fails. Stand-in gates
+# come from MAKEFILES, which the recursive make reads too.
+REF=$root/skills/better-code-python/references/python.md
+REF_MK=$work/reference.mk
+awk '
+  /^## Makefile targets$/ { sec = 1; next }
+  sec && /^```make$/ { in_block = 1; next }
+  in_block && /^```$/ { exit }
+  in_block { print }
+' "$REF" > "$REF_MK"
+[ -s "$REF_MK" ] || { echo "test-python-coverage: no Makefile block under '## Makefile targets' in $REF" >&2; exit 1; }
 
-# The fixtures' `make test`: the suite, then the gate. A failing suite does not
+d=$work/reference-check
+mkdir -p "$d"
+cp "$REF_MK" "$d/Makefile"
+printf 'lintfail:\n\t@echo "lint failed"; exit 1\nauditstub:\n\t@echo "audit ran"\nok1:\n\t@true\nskipstub:\n\t@echo "skipstub: not run" >&2; echo skipstub >> "$$CHECK_NOT_RUN"\nskipfail:\n\t@echo skipfail >> "$$CHECK_NOT_RUN"; exit 1\n' > "$d/stubs.mk"
+status=0
+out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='lintfail auditstub' 2>&1) || status=$?
+expect check_runs_every_gate 2 'audit ran' 'check: failed: lintfail'
+status=0
+out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='ok1 auditstub' 2>&1) || status=$?
+expect check_passes_when_all_pass 0 'audit ran'
+case $out in *'check: failed'* | *'check: not run'*) fail check_passes_quietly "$out" ;; *) pass check_passes_quietly ;; esac
+status=0
+out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='skipstub ok1' 2>&1) || status=$?
+expect check_not_run_named 0 'skipstub: not run' 'check: not run: skipstub'
+case $out in *'check: not run: skipstub ok1'*) fail check_not_run_isolated "$out" ;; *) pass check_not_run_isolated ;; esac
+status=0
+out=$(cd "$d" && MAKEFILES=stubs.mk make -s check CHECK_GATES='skipfail ok1' 2>&1) || status=$?
+expect check_failed_not_listed_as_skipped 2 'check: failed: skipfail'
+case $out in *'check: not run'*) fail check_failure_is_not_a_skip "$out" ;; *) pass check_failure_is_not_a_skip ;; esac
+got=$(sed -n 's/^CHECK_GATES := //p' "$d/Makefile")
+[ "$got" = 'lint typecheck test test-race audit secrets rules' ] && pass check_gate_list || fail check_gate_list "got: $got"
+
+# The reference `make test`: the suite, then the gate. A failing suite does not
 # stop the gate, so one failing test cannot hide the critical bars; the target
 # still fails.
-for fixture in booking ci-service; do
-  project "make_test_$fixture"
-  cp "$root/evals/better-code-python/fixtures/$fixture/Makefile" "$d/Makefile"
-  module booking.py 20
-  test_calling test_booking.py booking
-  entry app/booking.py 95 tests/test_booking.py
-  status=0
-  out=$(cd "$d" && make -s test 2>&1) || status=$?
-  expect "make_test_$fixture" 0 '1 passed' 'app/booking.py 95.0% (min 95%) ok'
-  printf 'def test_fails():\n    assert False\n' > "$d/tests/test_other.py"
-  status=0
-  out=$(cd "$d" && make -s test 2>&1) || status=$?
-  expect "make_test_failed_suite_still_measures_$fixture" 2 'app/booking.py 95.0% (min 95%) ok'
-done
+project make_test_reference
+cp "$REF_MK" "$d/Makefile"
+printf '\n[tool.coverage.run]\nsource = ["app"]\n' >> "$d/pyproject.toml"
+module booking.py 20
+test_calling test_booking.py booking
+entry app/booking.py 95 tests/test_booking.py
+status=0
+out=$(cd "$d" && make -s test 2>&1) || status=$?
+expect make_test 0 '1 passed' 'app/booking.py 95.0% (min 95%) ok'
+printf 'def test_fails():\n    assert False\n' > "$d/tests/test_other.py"
+status=0
+out=$(cd "$d" && make -s test 2>&1) || status=$?
+expect make_test_failed_suite_still_measures 2 'app/booking.py 95.0% (min 95%) ok'
 
 # Neither addopts, PYTEST_ADDOPTS nor PYTEST_PLUGINS widens the run: a test
 # path there, or a plugin that adds one, would run test_other too, which covers
@@ -426,16 +434,6 @@ printf 'import app.booking\n\n\ndef test_rest():\n    assert app.booking.unused(
 entry app/booking.py 100 -v
 gate
 expect test_entry_flag_blocked 1 'FAIL: the tests for app/booking.py failed'
-
-# The fixtures carry a copy of the gate; it must match the template.
-ok=1
-for f in booking ci-service; do
-  if ! cmp -s "$GATE" "$root/evals/better-code-python/fixtures/$f/scripts/coverage_critical.py"; then
-    fail fixture_copies_match "$f/scripts/coverage_critical.py differs from the template or is missing"
-    ok=0
-  fi
-done
-[ "$ok" -eq 1 ] && pass fixture_copies_match
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"

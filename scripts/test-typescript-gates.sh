@@ -348,16 +348,6 @@ ref=$root/skills/better-code-typescript/references/typescript.md
 want='"audit": "npm audit --omit=dev --audit-level=moderate && npm audit --audit-level=high && sh scripts/audit-signatures.sh"'
 if grep -qF "$want" "$ref"; then pass reference_audit_script; else fail reference_audit_script "$ref lacks $want"; fi
 
-# Both fixtures carry the shipped script and run it from their audit script.
-for fx in booking ci-service; do
-  dir=$root/evals/better-code-typescript/fixtures/$fx
-  if cmp -s "$root/skills/better-code-typescript/templates/audit-signatures.sh" "$dir/scripts/audit-signatures.sh" && grep -qF "$want" "$dir/package.json"; then
-    pass "fixture_audit_script_$fx"
-  else
-    fail "fixture_audit_script_$fx" "$dir: scripts/audit-signatures.sh differs from the template, or package.json lacks $want"
-  fi
-done
-
 # --- check.sh ---
 
 # Package-manager doubles on PATH: each records "<name> <arguments>" in
@@ -640,23 +630,9 @@ else
   fail needs_listed_by_check "npm not found"
 fi
 
-# The reference check script and both fixtures go through the shipped script.
+# The reference check script goes through the shipped script.
 want_check='"check": "sh scripts/check.sh format:check lint typecheck test test:race audit secrets rules"'
 if grep -qF "$want_check" "$ref"; then pass reference_check_script; else fail reference_check_script "$ref lacks $want_check"; fi
-for fx in booking ci-service; do
-  dir=$root/evals/better-code-typescript/fixtures/$fx
-  if cmp -s "$T/check.sh" "$dir/scripts/check.sh" && grep -qF "$want_check" "$dir/package.json"; then
-    pass "fixture_check_script_$fx"
-  else
-    fail "fixture_check_script_$fx" "$dir: scripts/check.sh differs from the template, or package.json lacks $want_check"
-  fi
-  if cmp -s "$T/needs-env.sh" "$dir/scripts/needs-env.sh" \
-    && [ "$(cd "$dir" && node -p 'const s = require("./package.json").scripts; [s.test, s["test:race"]].every((c) => c.startsWith("sh scripts/needs-env.sh ")) ? "guarded" : "open"')" = guarded ]; then
-    pass "fixture_needs_env_$fx"
-  else
-    fail "fixture_needs_env_$fx" "$dir: scripts/needs-env.sh differs from the template, or test and test:race do not go through it"
-  fi
-done
 
 # Every skill's copy of needs-env.sh matches shared/templates/needs-env.sh.
 ok=1

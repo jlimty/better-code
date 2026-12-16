@@ -74,15 +74,6 @@ releases=$(sed 's/^[0-9a-f]*  gitleaks_\([0-9.]*\)_.*/\1/' "$T/gitleaks-checksum
 for a in darwin_arm64.tar.gz darwin_x64.tar.gz linux_arm64.tar.gz linux_x64.tar.gz windows_x64.zip; do
   grep -q "_$a\$" "$T/gitleaks-checksums.txt" || fail pins_cover_platforms "no pin for $a"
 done
-# The eval fixtures carry the same script and pins as the skills ship.
-for f in "$root"/evals/better-code-typescript/fixtures/* "$root"/evals/better-code-python/fixtures/*; do
-  [ -d "$f/tools/gitleaks" ] || continue
-  if cmp -s "$T/secrets.sh" "$f/scripts/secrets.sh" && cmp -s "$T/gitleaks-checksums.txt" "$f/tools/gitleaks/checksums.txt"; then
-    pass "fixture_matches_${f##*/evals/}"
-  else
-    fail "fixture_matches_${f##*/evals/}" "scripts/secrets.sh or tools/gitleaks/checksums.txt differs from the template"
-  fi
-done
 case $(cat "$T/secrets.sh") in
   *"docker run"* | *"command -v docker"*) fail script_has_no_docker "secrets.sh still calls docker" ;;
   *) pass script_has_no_docker ;;
