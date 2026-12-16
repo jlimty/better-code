@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "better-code",
+  "owner": {
+    "name": "jlimty"
+  },
+  "metadata": {
+    "description": "Quality gates, CI/CD, AGENTS.md and review controls for AI-written code in TypeScript, Go and Python repositories."
+  },
+  "plugins": [
+    {
+      "name": "better-code",
+      "description": "Quality gates, CI/CD, AGENTS.md and review controls for TypeScript, Go and Python repositories.",
+      "source": "./"
+    }
+  ]
+}

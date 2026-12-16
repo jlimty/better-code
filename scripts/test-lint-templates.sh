@@ -133,6 +133,17 @@ export function run(): never {
 	throw "failed";
 }
 EOF
+  cat > "$1/src/return-await.ts" <<'EOF'
+import { log, work } from "./lib.js";
+export async function run(): Promise<number> {
+	try {
+		return work();
+	} catch (error) {
+		log(error);
+		throw new Error("work failed", { cause: error });
+	}
+}
+EOF
   cat > "$1/src/stale-disable.ts" <<'EOF'
 export function run(value: number): number {
 	// eslint-disable-next-line no-console -- nothing here logs
@@ -202,6 +213,7 @@ cases() {
   expect "$1_rethrow_without_cause" "$2" src/rethrow-without-cause.ts 'preserve-caught-error'
   expect "$1_empty_catch" "$2" src/empty-catch.ts 'no-empty'
   expect "$1_throw_literal" "$2" src/throw-literal.ts 'only-throw-error'
+  expect "$1_return_await" "$2" src/return-await.ts 'return-await'
   expect "$1_stale_disable" "$2" src/stale-disable.ts 'Unused eslint-disable directive'
   expect "$1_coverage_ignore" "$2" src/coverage-ignore.ts 'no-warning-comments'
   expect "$1_coverage_exclude" "$2" vitest.config.ts "$5"

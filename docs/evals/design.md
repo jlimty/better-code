@@ -34,7 +34,7 @@ Agents can choose their own gate commands. The checks look for files and text fr
 | `mutation` | A path containing `stryker.config.` for Stryker |
 | `audit` | A package manager's `audit` command in `package.json` |
 | `race` | The 20-run loop condition `-le 20` in `package.json` |
-| `lint-error-rules` | `CatchClause[param=null]`, the rule for catches that cannot use the error. A new project has it in `eslint.config.mjs`. The adoption fixture is on TypeScript 7, so there it is in `scripts/lint-rules.mjs`. See [lint on TypeScript 7](#open-lint-on-typescript-7). |
+| `lint-error-rules` | `CatchClause[param=null]`, the rule for catches that cannot use the error. A new project has it in `eslint.config.mjs`. The adoption fixture is on TypeScript 7, so there it is in `scripts/lint-rules.mjs`. See [lint on TypeScript 7](#lint-on-typescript-7). |
 
 On 14 December we checked runs saved between 5 and 13 December. All 15 adoption runs matched all six adoption patterns. All 3 Claude new-project runs matched all seven. The untouched fixture matched none.
 
@@ -118,10 +118,10 @@ We reran the audit once on each repository and once on the fixture. Claude left 
 - **A script checking the agent's gate list in `AGENTS.md`** would miss the fixture's contract in `CLAUDE.md`. A single status cannot express "lint without the type-aware rules". A row could also point to an existing script.
 - **Planting a defect for every gate** would prove each gate works but requires knowing each project's layout. Reconsider this when a real run installs a gate that fails to work.
 
-## Open: lint on TypeScript 7
+## Lint on TypeScript 7
 
 The fixture uses TypeScript 7, which typescript-eslint refuses. Until 14 December 2026 the TypeScript adoption reference said to add ESLint without type-aware rules. Three runs under those instructions took three different approaches. That instruction could not be followed: the typescript-eslint parser stops on TypeScript 7 with any rule set. On 14 December 2026 the maintainer decided that a project on TypeScript 7 gets oxlint with `oxlint-tsgolint`, which needs no TypeScript 6 beside the project's. The reference now says so. `adopt-existing` now has its own `lint-error-rules` check, which looks for the rule in `scripts/lint-rules.mjs`. That makes seven checks for the adoption case. The check shows the rules file is there. It does not show the linter runs: `make lint-templates` runs both lint templates on every case the gate must flag.
 
-## The published marks
+## Historical results
 
-The [README](../../README.md#skills) and [results](../results.md) show new-project marks from early December 2026. We do not rerun those cases on every change.
+[Results by agent](../results.md) keeps the new-project runs from early December 2026 for their model-tier warnings. We do not rerun those cases on every change.
