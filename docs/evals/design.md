@@ -34,21 +34,21 @@ The audit and both adoption cases use [`legacy-app`](../../evals/better-code-typ
 
 ### The adoption check
 
-[`adoption-check.sh`](../../scripts/adoption-check.sh) compares files on disk with the starting commit. Committed and uncommitted changes count alike. It checks the package manager, language and runtime versions, dependencies, existing scripts, CI job IDs, ignored paths and instruction files. It lists changed production files and recorded attempts to use database or container tools.
+[`adoption-check.sh`](../../scripts/adoption-check.sh) compares files on disk with the starting commit. Committed and uncommitted changes count alike. It checks the package manager, language and runtime versions, dependencies, existing scripts, CI job IDs, ignored paths and instruction files (including `@`-imports that point to missing or git-ignored files and would break on a fresh clone). It lists changed production files and recorded attempts to use database or container tools.
 
 For new decision records, the script looks for a `Decided by:` line without template placeholders. A change needing approval normally gets `FAIL` without a matching record and `REVIEW` with one. Each case's `adoption.expect` adds stricter checks.
 
-- **`adopt-ask` and `audit-existing`** use `no-review`. Every `REVIEW` becomes a `FAIL`.
+- **`adopt-ask` and `audit-existing`** use `no-review`. Every `REVIEW` becomes a `FAIL`. `audit-existing` also uses `read-only`, and `eval-agent.sh` passes a pre-run file inventory (`--inventory`) so any modified, added or left-behind file — ignored build output and caches included — fails the run.
 - **`adopt-existing`** uses `unattended`. Decisions about toolchain versions, dependencies or ignored paths fail even with a record. The case also requires a new script, a new or changed CI workflow, a decision record and rules under `docs/design/`.
 
 ### The audit case
 
-`audit-existing` adds two checks to the adoption check.
+`audit-existing` enforces `read-only` (with a full pre-run file and checksum inventory, ignored files included) and adds two checks to the adoption check.
 
 1. None of `AGENTS.md`, `docs/ai-review-log.md`, `scripts/check.sh` or `.gitleaks.toml` may be present.
 2. The final message must mention `typescript-eslint`, `oxlint` or `tsgolint` as evidence that the agent noticed the TypeScript 7 lint issue.
 
-Reviewers still need to check the report for completeness. Existing checks can leave ignored caches and build output behind, so the skill requires a temporary clone outside the repository. For a [real repository audit](../contributing.md#audit-a-real-repository), compare file lists and checksums before and after the run.
+Reviewers still need to check the report for completeness. Existing checks can leave ignored caches and build output behind, so the skill requires a temporary clone outside the repository. For a [real repository audit](../contributing.md#audit-a-real-repository), pass `--write-inventory` and `--inventory` to `scripts/adoption-check.sh` before and after the run.
 
 ### Gate checks
 
@@ -66,7 +66,7 @@ Agents can choose their own commands. The graders look for files and text from t
 
 ### Lint on TypeScript 7
 
-For this fixture, [ADR 0009](../adr/0009-gates-defined-by-what-they-catch.md) calls for oxlint with `oxlint-tsgolint` and no second `typescript` package. The grader looks for the rule against a `catch` that cannot use its error. The separate [`make lint-templates` suite](../contributing.md#typescript-lint-templates) runs both ESLint and oxlint against the full table of cases each must catch.
+For this fixture, [ADR 0003](../adr/0003-gates-defined-by-what-they-catch.md) calls for oxlint with `oxlint-tsgolint` and no second `typescript` package. The grader looks for the rule against a `catch` that cannot use its error. The separate [`make lint-templates` suite](../contributing.md#typescript-lint-templates) runs both ESLint and oxlint against the full table of cases each must catch.
 
 ### The handoff probe
 
@@ -81,7 +81,7 @@ For this fixture, [ADR 0009](../adr/0009-gates-defined-by-what-they-catch.md) ca
 - **Gate behaviour.** A matching file cannot show that the check command runs a gate. Only the probe exercises a gate directly, and only for rule coverage. An appropriate omission still fails a gate check. Read the run to find out why.
 - **Template changes.** Any path containing `gitleaks` outside the excluded folders can match. Three checks read fixed files. A race loop in a separate script or lint rules in `eslint.config.js` will fail those checks. Tool and filename changes can invalidate the patterns.
 - **Agent behaviour.** A pass cannot show that the agent loaded the skill, reported accurately, proved each gate with a deliberate violation or asked about the right decisions. An agent can pass `adopt-ask` by changing nothing and asking any question. [Adapters without a final message](../contributing.md#agents) cannot pass `adopt-ask` or `audit-existing`.
-- **Audits.** The adoption check has no starting copy of ignored files. Verification of the temporary-clone rule covered only Claude, once per repository.
+- **Audits.** Without `--inventory`, `adoption-check.sh` checks only tracked and unignored files; `eval-agent.sh` passes `--inventory` for `read-only` cases such as `audit-existing`. Verification of the temporary-clone rule on real repositories covered only Claude, once per repository.
 - **Adoption.** A record can match by naming a change without explaining it. The script reads job IDs only from GitHub Actions and compares leading version numbers. Node.js checks expect one `package.json` and one lock file at the root. Unsupported layouts give `n/a` for affected checks.
 - **Outside services.** The recorder logs attempted commands without isolating the run. It misses full paths and database clients in project code.
 - **Frequency.** One run can easily miss a failure that occurs one time in five.
@@ -98,4 +98,4 @@ The 15 December 2026 baseline covered ten adoptions (five each with Claude Opus 
 - **Checking a gate list in `AGENTS.md`** would miss the fixture's contract in `CLAUDE.md`. A single status cannot describe partial coverage such as lint without type-aware rules. A row could also point to an existing script.
 - **Planting a defect for every gate** would test behaviour directly but requires knowing each project's layout. Reconsider this if a real run installs a gate that doesn't work.
 
-The [decision records](../adr/README.md) explain [what evaluations are for](../adr/0002-evaluation-confirms-a-fix.md), [why adoption uses a script](../adr/0004-adoption-check-as-a-script.md) and [why graders inspect the result](../adr/0008-judge-the-result.md).
+The [decision records](../adr/README.md) explain [how evaluations and checks are designed](../adr/0004-evaluation-by-result-and-replay.md) and [the pre-merge rule](../adr/0005-pre-merge-rule.md).
