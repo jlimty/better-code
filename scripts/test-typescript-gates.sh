@@ -668,6 +668,14 @@ for copy in "$root"/skills/*/templates/needs-env.sh; do
 done
 [ "$ok" -eq 1 ] && pass needs_env_copies_match
 
+# oxlintrc.json must be strict JSON (no comments), so formatters such as
+# Prettier and JSON parsers accept .oxlintrc.json without failing.
+if node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$T/oxlintrc.json" 2> /dev/null; then
+  pass oxlintrc_strict_json
+else
+  fail oxlintrc_strict_json "$T/oxlintrc.json is not valid strict JSON"
+fi
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"
   exit 1
