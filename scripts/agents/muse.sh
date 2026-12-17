@@ -16,3 +16,8 @@ agent_run() {
     --disable-web-tools --user-input-auto-resolve --disable-request-user-input \
     --prompt-file "$1"
 }
+
+# agent_final TRACE_FILE: the text of the last terminal event, or nothing.
+agent_final() {
+  jq -rs '[.[] | select(.payload_type? == "run.terminal.completed" or .payload?.kind? == "run_terminal")] | last | .payload.text // "" | strings' "$1"
+}
