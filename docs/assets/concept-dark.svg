@@ -1,0 +1,227 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="694" viewBox="0 0 700 694" role="img" aria-label="How better-code audits or adopts controls that stay in the repository without the skill">
+  <style>
+    text {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    }
+    .node-box {
+      fill: #161b22;
+      stroke: #30363d;
+      stroke-width: 1.25;
+    }
+    .node-skill {
+      fill: #122036;
+      stroke: #58a6ff;
+      stroke-width: 1.45;
+    }
+    .node-merge {
+      fill: #102418;
+      stroke: #3fb950;
+      stroke-width: 1.45;
+    }
+    .node-muted {
+      fill: #161b22;
+      stroke: #30363d;
+      stroke-width: 1.25;
+    }
+    .container-box {
+      fill: #161b22;
+      fill-opacity: 0.45;
+      stroke: #30363d;
+      stroke-width: 1.35;
+      stroke-dasharray: 6 4;
+    }
+    .header-pill {
+      fill: #161b22;
+      stroke: #30363d;
+      stroke-width: 1.15;
+    }
+    .pill {
+      fill: #161b22;
+      stroke: #30363d;
+      stroke-width: 1;
+    }
+    .pill-primary {
+      fill: #122036;
+      stroke: #58a6ff;
+      stroke-width: 1.2;
+    }
+    .edge {
+      fill: none;
+      stroke: #8b949e;
+      stroke-width: 1.4;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .edge-dashed {
+      fill: none;
+      stroke: #8b949e;
+      stroke-width: 1.3;
+      stroke-dasharray: 5 4;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .edge-accent {
+      fill: none;
+      stroke: #58a6ff;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .title {
+      fill: #e6edf3;
+      font-size: 13.5px;
+      font-weight: 600;
+      text-anchor: middle;
+    }
+    .sub {
+      fill: #8b949e;
+      font-size: 11.5px;
+      font-weight: 400;
+      text-anchor: middle;
+    }
+    .pill-text {
+      fill: #c9d1d9;
+      font-size: 11px;
+      font-weight: 500;
+      text-anchor: middle;
+    }
+    .pill-text-primary {
+      fill: #e6edf3;
+      font-size: 12px;
+      font-weight: 600;
+      text-anchor: middle;
+    }
+    .pill-sub-primary {
+      fill: #9ecbff;
+      font-size: 10.5px;
+      font-weight: 400;
+      text-anchor: middle;
+    }
+    .edge-label {
+      fill: #8b949e;
+      font-size: 11px;
+      font-weight: 500;
+      text-anchor: middle;
+    }
+    .edge-label-start {
+      fill: #8b949e;
+      font-size: 11px;
+      font-weight: 500;
+      text-anchor: start;
+    }
+    .section-kicker {
+      fill: #58a6ff;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-anchor: middle;
+    }
+    .controls-text {
+      fill: #e6edf3;
+      font-size: 12px;
+      font-weight: 500;
+      text-anchor: middle;
+    }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#8b949e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#58a6ff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </marker>
+  </defs>
+
+  <!-- 1. Existing repo -->
+  <rect class="node-box" x="225" y="6" width="250" height="42" rx="10" />
+  <text class="title" x="350" y="32">Your existing repository</text>
+
+  <path class="edge" d="M 350 48 L 350 74" marker-end="url(#arrow)" />
+
+  <!-- 2. Agent + better-code -->
+  <rect class="node-skill" x="225" y="76" width="250" height="42" rx="10" />
+  <text class="title" x="350" y="102">Agent + better-code</text>
+
+  <!-- Branch left: Audit only -->
+  <path class="edge" d="M 290 118 L 290 134 Q 290 142 282 142 L 183 142 Q 175 142 175 150 L 175 158" />
+  <rect class="pill" x="131" y="158" width="88" height="22" rx="11" />
+  <text class="pill-text" x="175" y="173">Audit only</text>
+  <path class="edge" d="M 175 180 L 175 196" marker-end="url(#arrow)" />
+
+  <!-- 3. Gap report -->
+  <rect class="node-muted" x="65" y="198" width="220" height="44" rx="10" />
+  <text class="title" x="175" y="225">Gap report · No changes</text>
+
+  <!-- Optional dashed link from Audit to Adopt line -->
+  <path class="edge-dashed" d="M 285 220 L 496 220" marker-end="url(#arrow)" />
+  <text class="edge-label" x="392" y="212">optional: adopt later</text>
+
+  <!-- Branch right: Adopt -->
+  <path class="edge-accent" d="M 410 118 L 410 134 Q 410 142 418 142 L 497 142 Q 505 142 505 150 L 505 238" />
+  <rect class="pill-primary" x="379" y="238" width="252" height="42" rx="12" />
+  <text class="pill-text-primary" x="505" y="256">Adopt selected gates</text>
+  <text class="pill-sub-primary" x="505" y="272">keeps your workflow &amp; stack · review diff</text>
+
+  <!-- Stays in the repo container -->
+  <rect class="container-box" x="18" y="306" width="664" height="380" rx="14" />
+
+  <!-- Container kicker -->
+  <text class="section-kicker" x="334" y="327">STAYS IN THE REPO · WORKS WITHOUT THE SKILL</text>
+
+  <!-- Adopt arrow into committed controls -->
+  <path class="edge-accent" d="M 505 280 L 505 336" marker-end="url(#arrow-accent)" />
+
+  <!-- Committed controls pill -->
+  <rect class="header-pill" x="134" y="338" width="400" height="28" rx="8" />
+  <text class="controls-text" x="334" y="356">Quality gates · CI workflows · Review instructions</text>
+
+  <!-- Controls -> Every subsequent change -->
+  <path class="edge-dashed" d="M 334 366 L 334 402" marker-end="url(#arrow)" />
+  <text class="edge-label-start" x="344" y="388">guides &amp; checks</text>
+
+  <!-- 4. Every subsequent change -->
+  <rect class="node-box" x="214" y="404" width="240" height="40" rx="10" />
+  <text class="title" x="334" y="429">Every subsequent change</text>
+
+  <!-- Split to Gates & Human review -->
+  <path class="edge" d="M 278 444 L 278 458 Q 278 466 270 466 L 175 466 Q 167 466 167 474 L 167 502" marker-end="url(#arrow)" />
+  <text class="edge-label" x="218" y="459">local check &amp; CI</text>
+
+  <path class="edge" d="M 390 444 L 390 458 Q 390 466 398 466 L 493 466 Q 501 466 501 474 L 501 502" marker-end="url(#arrow)" />
+  <text class="edge-label" x="454" y="459">High-risk handoff</text>
+
+  <!-- 5. Quality gates & CI -->
+  <rect class="node-box" x="46" y="504" width="242" height="54" rx="10" />
+  <text class="title" x="167" y="527">Quality gates &amp; CI</text>
+  <text class="sub" x="167" y="546">Lint · types · tests · rules · races · secrets</text>
+
+  <!-- Gates -> Human review -->
+  <path class="edge" d="M 288 531 L 378 531" marker-end="url(#arrow)" />
+  <text class="edge-label" x="334" y="523">checks pass</text>
+
+  <!-- 6. Human review -->
+  <rect class="node-box" x="380" y="504" width="242" height="54" rx="10" />
+  <text class="title" x="501" y="527">Human review</text>
+  <text class="sub" x="501" y="546">Flagged lines &amp; test intent</text>
+
+  <!-- Human review -> Merge (only route to Merge) -->
+  <path class="edge" d="M 442 558 L 442 576 Q 442 584 434 584 L 270 584 Q 262 584 262 592 L 262 604" marker-end="url(#arrow)" />
+  <text class="edge-label" x="352" y="577">checks pass + approved</text>
+
+  <!-- 7. Merge -->
+  <rect class="node-merge" x="199" y="606" width="126" height="42" rx="10" />
+  <text class="title" x="262" y="632">Merge</text>
+
+  <!-- Human review -> Lessons & new safeguards -->
+  <path class="edge" d="M 501 558 L 501 604" marker-end="url(#arrow)" />
+  <text class="edge-label" x="552" y="585">mistake caught</text>
+
+  <!-- 8. Lessons & new safeguards -->
+  <rect class="node-box" x="380" y="606" width="242" height="54" rx="10" />
+  <text class="title" x="501" y="629">Lessons &amp; new safeguards</text>
+  <text class="sub" x="501" y="648">Recorded in AI review log</text>
+
+  <!-- Feedback loop back to committed controls -->
+  <path class="edge-accent" d="M 622 633 L 644 633 Q 652 633 652 625 L 652 360 Q 652 352 644 352 L 536 352" marker-end="url(#arrow-accent)" />
+  <text class="edge-label" transform="translate(666, 494) rotate(-90)">new lint, test, or review rule</text>
+</svg>
