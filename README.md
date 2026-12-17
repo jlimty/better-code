@@ -28,17 +28,20 @@ You choose how to plan, write and review code. better-code works alongside workf
 
 4. **[Review the result](#review-the-result).** Check the diff, answer any outstanding questions, run the project's check command and review CI.
 
-### Recommended models
+### Recommended baseline models
 
 Use a two-tier setup. Run a stronger model at medium or high effort to audit the repository and set up the contract, because smaller or `auto` tiers might skip the skill or stop halfway. Once `AGENTS.md`, spec rule IDs and the gate command are committed, lower-tier models can handle day-to-day follow-up work under those gates without needing the skill invoked.
 
-| Agent | Initial setup (audit & adoption) | Effort | Day-to-day follow-up |
-|---|---|---|---|
-| DeepSeek Harness | `deepseek-flash` | high | Lower tiers under committed gates |
-| Claude Code | `claude-opus-5-5` | medium | Lower tiers under committed gates |
-| Codex | `gpt-6.2-sol` (interactive) | high | `gpt-6-luna` or `gpt-6.1-terra` (medium) |
+| Agent | Initial setup (audit & adoption) | Day-to-day follow-up |
+|---|---|---|
+| DeepSeek Harness | `deepseek-flash` (high) | `deepseek-flash` (low) |
+| Claude Code | `claude-opus-5-5` (medium) | `claude-haiku-5-5` (medium) |
+| Antigravity | `gemini-4-neon-high` (high) | `gemini-4-hydrogen-medium` (medium) |
+| Muse Code | `muse-wonder-1.0` (medium) | `muse-spark-1.3` (medium) |
+| Codex | `gpt-6.2-sol` (high, interactive) | `gpt-6-luna` or `gpt-6.1-terra` (medium) |
+| GitHub Copilot CLI | Stronger hosted or BYOK model (`auto` failed setup) | `auto` (under committed gates) |
 
-More agents will be added as we evaluate them. See [results by agent](docs/results.md) for test results and the [evaluation design](docs/evals/design.md) for how runs are checked.
+See [results by agent](docs/results.md) for test results and the [evaluation design](docs/evals/design.md) for how runs are checked.
 
 ## What changes during adoption
 
@@ -88,7 +91,7 @@ Choose the skill for your language and one installation method. For a full clone
 | [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and CLIs | Go modules (`go tool`) · golangci-lint · `go test -race` · govulncheck · Gremlins |
 | [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and CLIs | uv, Poetry, PDM, pip · Ruff · mypy · pytest · pip-audit · mutmut |
 
-Works with any agent that reads `SKILL.md`. See [Recommended models](#recommended-models) above and [results by agent](docs/results.md).
+Works with any agent that reads `SKILL.md`. See [Recommended baseline models](#recommended-baseline-models) above and [results by agent](docs/results.md).
 
 ### Plugin or CLI install
 

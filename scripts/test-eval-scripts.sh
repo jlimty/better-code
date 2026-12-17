@@ -268,6 +268,16 @@ if [ "$agent" = claude ]; then
 elif [ "$agent" = dsh ]; then
   echo '{"type":"session","sessionId":"test"}'
   echo '{"type":"final","text":"Fixed the length check."}'
+elif [ "$agent" = agy ]; then
+  echo '{"event":"init","conversation_id":"test"}'
+  echo '{"event":"result","result":{"status":"SUCCESS","response":"Fixed the length check."}}'
+elif [ "$agent" = copilot ]; then
+  echo '{"type":"assistant.message","data":{"content":"","toolRequests":[{"id":"1"}]}}'
+  echo '{"type":"assistant.message","data":{"content":"Fixed the length check.","toolRequests":[]}}'
+  echo '{"type":"result","exitCode":0}'
+elif [ "$agent" = muse ]; then
+  echo '{"payload_type":"run.usage","payload":{"kind":"run_usage"}}'
+  echo '{"payload_type":"run.terminal.completed","payload":{"kind":"run_terminal","terminal":"completed","text":"Fixed the length check."}}'
 else
   echo "Fixed the length check."
 fi
@@ -314,17 +324,14 @@ for a in $AGENTS; do
 
 done
 
-# The Claude and dsh adapters save the final message for the checks and the reader.
-if [ "$(cat "$work/agent_claude/out/traces/existing-repo-1/final.txt" 2>/dev/null)" = "Fixed the length check." ]; then
-  pass agent_claude_saves_final_message
-else
-  fail agent_claude_saves_final_message "$(ls "$work/agent_claude/out/traces/existing-repo-1" 2>&1)"
-fi
-if [ "$(cat "$work/agent_dsh/out/traces/existing-repo-1/final.txt" 2>/dev/null)" = "Fixed the length check." ]; then
-  pass agent_dsh_saves_final_message
-else
-  fail agent_dsh_saves_final_message "$(ls "$work/agent_dsh/out/traces/existing-repo-1" 2>&1)"
-fi
+# The JSON-stream adapters save the final message for the checks and the reader.
+for a in claude dsh agy copilot muse; do
+  if [ "$(cat "$work/agent_$a/out/traces/existing-repo-1/final.txt" 2>/dev/null)" = "Fixed the length check." ]; then
+    pass "agent_${a}_saves_final_message"
+  else
+    fail "agent_${a}_saves_final_message" "$(ls "$work/agent_$a/out/traces/existing-repo-1" 2>&1)"
+  fi
+done
 o="$work/agent_dsh_patch/out"
 run_agent dsh "$o" EVAL_CASE=existing-repo DSH_PATCH="$work/extra.patch.yml"
 if [ "$status" -eq 0 ] && grep -q -- "--patch $work/extra.patch.yml --patch " "$work/args.dsh"; then
