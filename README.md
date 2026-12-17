@@ -6,6 +6,14 @@ Suppose rule `BOOK-3` forbids overlapping bookings. The `rules` gate fails if no
 
 You choose how to plan, write and review code. better-code works alongside workflow skills such as Superpowers. The checks, CI, `AGENTS.md` and decision records stay in the repository and keep working without the skill.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/concept-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/concept-light.svg" />
+    <img alt="How better-code audits or adopts controls that stay in the repository without the skill" src="docs/assets/concept-light.svg" width="700" />
+  </picture>
+</p>
+
 ## Quick start
 
 1. **[Install the skill](#install)** for your agent. The prompts below use `better-code-typescript`, the primary skill. For Go or Python, substitute `better-code-go` or `better-code-python`. Open your agent in the project folder.
