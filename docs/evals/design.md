@@ -90,7 +90,7 @@ For this fixture, [ADR 0003](../adr/0003-gates-defined-by-what-they-catch.md) ca
 
 The 15 December 2026 baseline covered ten adoptions (five each with Claude Opus 5.5 and Claude Sonnet 5.5) and one new project (Opus 5.5), all without the skill. None added rule IDs, race tests, mutation testing, ADRs, review logs, high-risk lists or gate proofs. We don't repeat this baseline on every change.
 
-[Results by agent](../results.md) records the early-December 2026 new-project evaluation. Most of those cases have since been removed.
+[Results by agent](../results.md) records the mid-December 2026 audit, adoption and follow-up results and what remains to evaluate for the two-tier setup.
 
 ## Alternatives considered
 
