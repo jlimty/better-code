@@ -2,8 +2,6 @@
 
 better-code provides agent skills for adding quality gates, CI and review instructions to an existing TypeScript, Go or Python repository. The gates run locally and in CI. The agent points reviewers to high-risk changes by file and line or by function.
 
-Suppose rule `BOOK-3` forbids overlapping bookings. The `rules` gate fails if no test carries `BOOK-3` in its name. You still need to read the test to see whether it checks for overlaps.
-
 You choose how to plan, write and review code. better-code works alongside workflow skills such as Superpowers. The checks, CI, `AGENTS.md` and decision records stay in the repository and keep working without the skill.
 
 <p align="center">
@@ -22,13 +20,25 @@ You choose how to plan, write and review code. better-code works alongside workf
 
    > Use better-code-typescript to audit this repository's quality gates, CI and review instructions. Don't change anything.
 
-   The agent makes no edits. For each control, it tells you whether the control is present, missing or weaker than described. The report includes file and line references. See [a TypeScript audit and a Go service in daily use](docs/example.md).
+   The agent makes no edits. For each control, it tells you whether the control is present, missing or weaker than described. The report includes file and line references. See [example](docs/example.md).
 
 3. **Adopt the controls you want.** Commit or stash your work and create a branch. Setup edits the working tree and may commit changes in steps. Ask for a single gate or the full set.
 
    > Use better-code-typescript to add quality gates, CI and review instructions to this repository.
 
 4. **[Review the result](#review-the-result).** Check the diff, answer any outstanding questions, run the project's check command and review CI.
+
+### Recommended models
+
+Use a two-tier setup. Run a stronger model at medium or high effort to audit the repository and set up the contract, because smaller or `auto` tiers might skip the skill or stop halfway. Once `AGENTS.md`, spec rule IDs and the gate command are committed, lower-tier models can handle day-to-day follow-up work under those gates without needing the skill invoked.
+
+| Agent | Initial setup (audit & adoption) | Effort | Day-to-day follow-up |
+|---|---|---|---|
+| DeepSeek Harness | `deepseek-flash` | high | Lower tiers under committed gates |
+| Claude Code | `claude-opus-5-5` | medium | Lower tiers under committed gates |
+| Codex | `gpt-6.2-sol` (interactive) | high | `gpt-6-luna` or `gpt-6.1-terra` (medium) |
+
+More agents will be added as we evaluate them. See [results by agent](docs/results.md) for test results and the [evaluation design](docs/evals/design.md) for how runs are checked.
 
 ## What changes during adoption
 
@@ -78,7 +88,7 @@ Choose the skill for your language and one installation method. For a full clone
 | [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and CLIs | Go modules (`go tool`) · golangci-lint · `go test -race` · govulncheck · Gremlins |
 | [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and CLIs | uv, Poetry, PDM, pip · Ruff · mypy · pytest · pip-audit · mutmut |
 
-Works with any agent that reads `SKILL.md`. Model tier matters more than the harness: frontier models at medium or high effort follow most of the contract, though you still need to review the diff and report before merging, while smaller or `auto` tiers and lower effort often skip gates or proofs. See [tested models and misses](docs/results.md) and the [evaluation design](docs/evals/design.md).
+Works with any agent that reads `SKILL.md`. See [Recommended models](#recommended-models) above and [results by agent](docs/results.md).
 
 ### Plugin or CLI install
 
