@@ -34,6 +34,7 @@ check:
 	sh scripts/test-python-lint-baseline.sh
 	sh scripts/test-go-coverage.sh
 	sh scripts/test-typescript-coverage.sh
+	sh scripts/test-coverage-diff.sh
 	sh scripts/test-typescript-gates.sh
 	sh scripts/test-secrets.sh
 	sh scripts/test-mutation-reports.sh

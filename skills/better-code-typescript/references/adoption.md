@@ -80,3 +80,20 @@ After the `Gates:` list, add an `Adoption:` list:
 - **A check command that is a chain of `&&`.** Keep its steps and report that a failure hides the later ones. Move it to `scripts/check.sh` only as a decision of the user's.
 - **Package manager.** Keep pnpm, Yarn or Bun where the project uses one, with its lockfile. Each `npm` command in this skill becomes that tool's own (`pnpm run check`, `pnpm install --frozen-lockfile`, `pnpm audit`).
 - **Signatures without npm.** Do not copy `scripts/audit-signatures.sh`: it calls npm. On pnpm the signature half is `pnpm audit signatures`, last in the `audit` script. Run it once and read its output before you list it. A pnpm that has the command (11.1 or later) ends with a count, such as `1 package has a verified registry signature`. An older pnpm does not refuse the word: it runs a plain `pnpm audit`, prints `No known vulnerabilities found` and exits 0, so the script would pass and check nothing. Where the output shows no count, leave the command out and list the signature half as `not available`, with the pnpm version; a newer pnpm is the user's decision. It checks registry signatures, not attestations. `yarn npm audit` and `bun audit` document no signature check, so it is `not available` there too.
+
+### Coverage on changed code
+
+**If measured total coverage is below 80% for either lines or branches**, add diff coverage to the required `test` script. Keep the measured total floors and critical-module checks. A low total floor can let a new module go entirely untested.
+
+1. Copy `templates/coverage-diff.mjs` to `scripts/`. Add `"lcov"` to the full Vitest run's `coverage.reporter` (for example, `["text", "lcov"]`). Keep existing reporters. Set `coverage.include` to cover **all production sources**, including files no test imports. Match the template's `expectsCoverage` to those paths and extensions. It fails when a changed source is missing from LCOV. It never limits which reported files count.
+2. Use this form of the [test script](typescript.md) with the project's own commands and report path. Clear the old report first. Run the diff check when Vitest succeeds or writes a fresh report despite a threshold failure. Run the critical checks even if either failed. Keep any failure.
+
+   ```json
+   "test": "rm -f coverage/lcov.info && vitest run --coverage; s=$?; if [ \"$s\" -eq 0 ] || [ -f coverage/lcov.info ]; then node scripts/coverage-diff.mjs || s=1; fi; node scripts/coverage-critical.mjs || s=1; exit $s"
+   ```
+
+3. Fetch the [PR base in the test job](ci-cd.md#diff-coverage-on-adoption). Prove the gate with an [unimported source file](verify.md). Tell maintainers in the project instructions how to run it and which base it uses.
+
+The gate checks added and modified executable lines across the whole diff, including new modules and edits to old ones. Below five executable lines it skips the diff. Otherwise it requires 80% line coverage and, when there are at least five changed branches, 80% branch coverage on changed lines. A failure lists uncovered locations by file. A passing total can still mask gaps in one file. Keep the separate critical bars.
+
+Locally it compares the working tree, including staged edits and untracked files, to the merge base with the default branch (`origin/HEAD`, then `main` or `master` on origin or locally). With no known base it uses `HEAD`. For a different target or a committed change on a local default branch, set `COVERAGE_DIFF_BASE` explicitly, for example `COVERAGE_DIFF_BASE=HEAD^ npm test`.

@@ -34,7 +34,7 @@ Run individual suites with `sh scripts/test-python-rules.sh` or the correspondin
 |---|---|
 | Evaluation scripts | `test-eval-scripts.sh`, `test-adoption-check.sh`, `test-handoff-probe.sh` |
 | Rule IDs and skipped tests | `test-rule-coverage.sh`, `test-python-rules.sh`, `test-skipped-tests.sh` |
-| Coverage thresholds | `test-go-coverage.sh`, `test-python-coverage.sh`, `test-typescript-coverage.sh` |
+| Coverage thresholds | `test-go-coverage.sh`, `test-python-coverage.sh`, `test-typescript-coverage.sh`, `test-coverage-diff.sh` |
 | TypeScript check command, service guard, rule listing and audit signatures | `test-typescript-gates.sh` |
 | Python and TypeScript secrets | `test-secrets.sh` |
 | TypeScript mutation reports | `test-mutation-reports.sh` |
@@ -44,9 +44,9 @@ Register each new template in [test-gate-inventory.sh](../scripts/test-gate-inve
 
 ### TypeScript lint templates
 
-Run `make lint-templates` after changing `eslint.config.mjs`, `oxlintrc.json` or `lint-rules.mjs` in the TypeScript templates, or raising a linter version in the skill.
+Run `make lint-templates` after changing `eslint.config.mjs`, `oxlintrc.json`, `lint-rules.mjs` or `coverage-diff.mjs` in the TypeScript templates, or raising a linter version in the skill.
 
-This separate suite needs network access to npm and takes about a minute. It installs ESLint on TypeScript 6.0 and oxlint on TypeScript 7.0 in temporary directories. Each linter must flag every specified case and leave clean files alone. The suite also runs the lint baseline script with oxlint. `make check` never contacts the npm registry.
+This separate suite needs network access to npm and takes about a minute. It installs ESLint on TypeScript 6.0 and oxlint on TypeScript 7.0 in temporary directories. Each linter must flag every specified case and leave clean files alone. The suite also checks the diff coverage script with both linters and runs the lint baseline script with oxlint. `make check` never contacts the npm registry.
 
 ## Evaluations
 

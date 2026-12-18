@@ -9,8 +9,8 @@
 #     with oxlint and oxlint-tsgolint, and templates/lint-baseline.mjs with
 #     that oxlint
 #
-# Each case is one file. A template passes when it flags every case with the
-# rule named below and flags nothing in the two clean files.
+# Each case is one file. Both linters must flag every case with the rule named
+# below and leave the clean examples and the diff coverage script alone.
 #
 #   sh scripts/test-lint-templates.sh        (or: make lint-templates)
 #
@@ -52,6 +52,7 @@ fail() {
 # project DIR: the case files, the two clean files and a tsconfig.
 project() {
   mkdir -p "$1/src" "$1/scripts"
+  cp "$templates/coverage-diff.mjs" "$1/scripts/coverage-diff.mjs"
   printf 'node_modules/\n' > "$1/.gitignore"
   cat > "$1/tsconfig.json" <<'EOF'
 {
@@ -220,6 +221,7 @@ cases() {
   clean "$1_clean_file" "$2" src/clean.ts
   clean "$1_clean_ignore_with_reason" "$2" src/clean-ignore.ts
   clean "$1_clean_declarations" "$2" src/lib.ts
+  clean "$1_clean_diff_coverage" "$2" scripts/coverage-diff.mjs
 }
 
 # --- templates/eslint.config.mjs on TypeScript 6.0 ---
@@ -230,7 +232,7 @@ cp "$templates/eslint.config.mjs" "$p/eslint.config.mjs"
 if (cd "$p" && npm install --ignore-scripts --no-audit --no-fund --save-exact -D "typescript@$ts6" "eslint@$eslint" "@eslint/js" \
   "typescript-eslint@$tseslint" "eslint-plugin-sonarjs@$sonarjs") > "$p/install.log" 2>&1; then
   # One line a finding: FILE: RULE MESSAGE, with the path relative to the project.
-  (cd "$p" && node_modules/.bin/eslint --format json src vitest.config.ts) > "$p/eslint.json" 2> "$p/eslint.err" || true
+  (cd "$p" && node_modules/.bin/eslint --format json src vitest.config.ts scripts/coverage-diff.mjs) > "$p/eslint.json" 2> "$p/eslint.err" || true
   if jq -r --arg root "$(cd "$p" && pwd -P)/" \
     '.[] | (.filePath | ltrimstr($root)) as $f | .messages[] | "\($f): \(.ruleId // "") \(.message)"' \
     "$p/eslint.json" > "$p/findings" 2> /dev/null; then

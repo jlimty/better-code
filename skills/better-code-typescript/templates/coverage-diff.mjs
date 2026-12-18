@@ -1,0 +1,283 @@
+#!/usr/bin/env node
+// Run after the full Vitest run with the lcov reporter. All reported files
+// count, regardless of the critical-module list. Align this extra check for
+// *missing* files with the project's production paths, relative to the package.
+import { spawnSync } from "node:child_process";
+import { accessSync, constants, readFileSync, realpathSync } from "node:fs";
+import { delimiter, isAbsolute, join, relative, resolve, sep } from "node:path";
+
+function expectsCoverage(file) {
+	return file.startsWith("src/") && /\.[cm]?[jt]sx?$/.test(file)
+		&& !/\.(?:d|test|spec)\.[cm]?[jt]sx?$/.test(file) && !file.includes("/__tests__/");
+}
+
+function fail(message) {
+	console.error("coverage-diff: " + message);
+	process.exit(1);
+}
+
+// --base (or COVERAGE_DIFF_BASE) compares from the merge base to the
+// working tree. Add --head to check a committed range, ignoring local edits.
+function options(args) {
+	const flags = new Map();
+	for (let i = 0; i < args.length; i += 2) {
+		const flag = args[i];
+		if (!["--base", "--head", "--lcov", "--min", "--min-lines", "--min-branches", "--min-changed"].includes(flag)) {
+			fail("unknown argument " + flag);
+		}
+		if (!args[i + 1]?.trim() || args[i + 1].startsWith("--")) fail(flag + " requires a value");
+		flags.set(flag, args[i + 1]);
+	}
+	const base = flags.get("--base") ?? process.env.COVERAGE_DIFF_BASE;
+	const head = flags.get("--head");
+	if (base !== undefined && !base.trim()) fail("empty coverage base");
+	if (head && !base) fail("--head requires --base");
+	const min = flags.get("--min") ?? process.env.COVERAGE_DIFF_MIN ?? "80";
+	function percent(flag) {
+		const value = flags.get(flag) ?? min;
+		if (!/^\d+(?:\.\d+)?$/.test(value) || Number(value) > 100) fail(value + " is not a number from 0 to 100");
+		return Number(value);
+	}
+	const count = flags.get("--min-changed") ?? "5";
+	if (!/^\d+$/.test(count) || !Number.isSafeInteger(Number(count))) fail("--min-changed must be a non-negative integer");
+	return {
+		base, head, lcov: flags.get("--lcov") ?? "coverage/lcov.info",
+		minLines: percent("--min-lines"), minBranches: percent("--min-branches"), minChanged: Number(count),
+	};
+}
+
+// Package managers prepend project binaries to PATH. Use an installed Git,
+// skipping relative directories and node_modules/.bin shims.
+function installedGit() {
+	for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+		if (!isAbsolute(dir) || dir.split(sep).includes("node_modules")) continue;
+		const path = join(dir, process.platform === "win32" ? "git.exe" : "git");
+		try {
+			accessSync(path, constants.X_OK);
+			return path;
+		} catch (error) {
+			if (!["ENOENT", "ENOTDIR", "EACCES"].includes(error.code)) throw error;
+		}
+	}
+	fail("git not found on PATH");
+}
+
+const gitPath = installedGit();
+
+function git(args, optional = false) {
+	const result = spawnSync(gitPath, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+	if (result.error) fail(result.error.message);
+	if (result.status === 0) return result.stdout;
+	if (optional && result.status !== null) return null;
+	fail("git " + args[0] + " failed: " + result.stderr.trim());
+}
+
+function commit(ref) {
+	return git(["rev-parse", "--verify", "--quiet", "--end-of-options", ref + "^{commit}"], true)?.trim();
+}
+
+function localBase() {
+	const remote = git(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], true)?.trim();
+	const head = commit("HEAD");
+	for (const ref of [remote, "origin/main", "origin/master", "main", "master"]) {
+		const id = ref && commit(ref);
+		if (id) return id === head ? "HEAD" : ref;
+	}
+	return "HEAD";
+}
+
+function comparison(opts) {
+	const pr = !opts.base && process.env.GITHUB_BASE_REF;
+	const label = opts.base || (pr ? "origin/" + pr : localBase());
+	const hint = pr ? "; set fetch-depth: 0 on actions/checkout" : "";
+	const head = opts.head || "HEAD";
+	const target = commit(head);
+	if (!target && !pr && !opts.base) return { label: "unborn HEAD" };
+	if (!target) fail("head ref " + JSON.stringify(head) + " not found" + hint);
+	const base = commit(pr ? "refs/remotes/" + label : label);
+	if (!base) fail("base ref " + JSON.stringify(label) + " not found" + hint);
+	const from = git(["merge-base", base, target], true)?.trim();
+	if (!from) fail("cannot find merge-base with " + label + hint);
+	return { label, from, to: pr || opts.head ? target : undefined };
+}
+
+function posix(path) {
+	return path.split(sep).join("/");
+}
+
+function addRecord(record, line, number) {
+	if (line.startsWith("DA:")) {
+		const match = /^DA:([1-9]\d*),(\d+)(?:,[^,]+)?$/.exec(line);
+		if (!match) fail("malformed DA record at line " + number);
+		const n = Number(match[1]);
+		record.lines.set(n, record.lines.get(n) || Number(match[2]) > 0);
+	} else {
+		const match = /^BRDA:([1-9]\d*),(\d+),(\d+),(-|\d+)$/.exec(line);
+		if (!match) fail("malformed BRDA record at line " + number);
+		const id = match.slice(1, 4).join(",");
+		record.branches.set(id, { line: Number(match[1]), hit: record.branches.get(id)?.hit || Number(match[4]) > 0 });
+	}
+}
+
+function readReport(path) {
+	try {
+		return readFileSync(path, "utf8");
+	} catch (error) {
+		if (error.code === "ENOENT") fail(path + ' not found; enable the "lcov" coverage reporter');
+		fail(error.message);
+	}
+}
+
+function startRecord(files, root, name) {
+	if (!name) fail("empty SF in coverage report");
+	const key = posix(relative(root, resolve(name)));
+	if (!files.has(key)) files.set(key, { lines: new Map(), branches: new Map() });
+	return files.get(key);
+}
+
+function readCoverage(path, root) {
+	const contents = readReport(path);
+	const files = new Map();
+	let record;
+	for (const [i, line] of contents.split(/\r?\n/).entries()) {
+		if (line.startsWith("SF:")) {
+			if (record) fail("missing end_of_record before line " + (i + 1));
+			record = startRecord(files, root, line.slice(3));
+		} else if (line === "end_of_record") {
+			record = undefined;
+		} else if (/^(?:DA|BRDA):/.test(line)) {
+			if (!record) fail(line.split(":")[0] + " record outside SF block at line " + (i + 1));
+			addRecord(record, line, i + 1);
+		}
+	}
+	if (record) fail("missing end_of_record at end of " + path);
+	if (![...files.values()].some(file => file.lines.size)) fail(path + " has no executable line records");
+	return files;
+}
+
+// Read only the new side of zero-context hunks. A pure rename or a deletion
+// contributes nothing. A line in the patch body can itself start with +++.
+function addHunk(changed, file, line) {
+	const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line);
+	if (!hunk) fail("invalid git hunk: " + line);
+	const count = Number(hunk[2] ?? 1);
+	if (!count) return;
+	if (!file) fail("missing target path for " + line);
+	const lines = changed.get(file) ?? new Set();
+	for (let i = 0; i < count; i++) lines.add(Number(hunk[1]) + i);
+	changed.set(file, lines);
+}
+
+function trackedChanges(patch) {
+	const changed = new Map();
+	let inHeader = false;
+	let file;
+	for (const line of patch.split("\n")) {
+		if (line.startsWith("diff --git ")) {
+			inHeader = true;
+			file = undefined;
+		} else if (inHeader && line.startsWith("+++ ")) {
+			const name = line.slice(4).replace(/\t$/, "");
+			const path = name.startsWith('"') ? JSON.parse(name) : name;
+			if (path.startsWith("b/")) file = path.slice(2);
+		} else if (line.startsWith("@@ ")) {
+			inHeader = false;
+			addHunk(changed, file, line);
+		}
+	}
+	return changed;
+}
+
+function changes({ from, to }) {
+	const changed = from ? trackedChanges(git([
+		"-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv",
+		"--src-prefix=a/", "--dst-prefix=b/", "-M", "--unified=0", "--inter-hunk-context=0",
+		from, ...(to ? [to] : []), "--",
+	])) : new Map();
+	if (!to) {
+		const files = git(["ls-files", "-z", "--others", "--exclude-standard", ...(from ? [] : ["--cached"])]);
+		for (const name of files.split("\0")) if (name) changed.set(name, null); // whole file
+	}
+	return changed;
+}
+
+function ranges(numbers) {
+	const sorted = [...new Set(numbers)].sort((a, b) => a - b);
+	const result = [];
+	for (let i = 0; i < sorted.length; i++) {
+		const start = sorted[i];
+		while (sorted[i + 1] === sorted[i] + 1) i++;
+		result.push(start === sorted[i] ? start : start + "-" + sorted[i]);
+	}
+	return result.join(", ");
+}
+
+function score(covered, total) {
+	return total ? ((covered * 100) / total).toFixed(1) + "% (" + covered + "/" + total + ")" : "n/a";
+}
+
+function measure(file, record, added) {
+	const includes = n => !added || added.has(n);
+	const lines = [...record.lines].filter(([n]) => includes(n));
+	const branches = [...record.branches.values()].filter(branch => includes(branch.line));
+	const missing = lines.filter(([, hit]) => !hit).map(([n]) => n);
+	const missedBranches = branches.filter(branch => !branch.hit).map(branch => branch.line);
+	const lineHits = lines.length - missing.length;
+	const branchHits = branches.length - missedBranches.length;
+	let detail = "  " + file + ": lines " + score(lineHits, lines.length) + ", branches " + score(branchHits, branches.length);
+	if (missing.length) detail += "; uncovered lines: " + ranges(missing);
+	if (missedBranches.length) detail += "; uncovered branches on lines: " + ranges(missedBranches);
+	return { lineHits, lineCount: lines.length, branchHits, branchCount: branches.length, detail };
+}
+
+function check(opts, plan, files, cwd) {
+	const details = [];
+	let lineCovered = 0, lineTotal = 0, branchCovered = 0, branchTotal = 0;
+	for (const [file, added] of changes(plan)) {
+		const record = files.get(file);
+		if (!record) {
+			if (expectsCoverage(posix(relative(cwd, file)))) fail(file + " missing from " + opts.lcov + "; check coverage.include");
+			continue;
+		}
+		const stats = measure(file, record, added);
+		lineCovered += stats.lineHits;
+		lineTotal += stats.lineCount;
+		branchCovered += stats.branchHits;
+		branchTotal += stats.branchCount;
+		if (stats.lineCount || stats.branchCount) details.push(stats.detail);
+	}
+	if (lineTotal < opts.minChanged) {
+		console.log("coverage-diff: " + lineTotal + " executable changed lines (< " + opts.minChanged + ", base " + plan.label + "), skipped");
+		return;
+	}
+	// Compare counts before rounding the display. A handful of branches can
+	// be too small a sample even when the line check applies.
+	const linesOk = lineCovered * 100 >= opts.minLines * lineTotal;
+	const fewBranches = branchTotal < 5;
+	const branchesOk = fewBranches || branchCovered * 100 >= opts.minBranches * branchTotal;
+	const summary = "lines " + score(lineCovered, lineTotal) + ", branches " + score(branchCovered, branchTotal)
+		+ (fewBranches && branchTotal ? " (< 5, skipped)" : "")
+		+ " (min " + opts.minLines + "%/" + opts.minBranches + "%, base " + plan.label + ")";
+	if (!linesOk || !branchesOk) fail(summary + " FAIL\n" + details.join("\n"));
+	console.log("coverage-diff: " + summary + " ok");
+}
+
+const opts = options(process.argv.slice(2));
+const ci = ![undefined, "", "0", "false"].includes(process.env.CI);
+if (!opts.base && !process.env.GITHUB_BASE_REF && process.env.GITHUB_EVENT_NAME === "pull_request") {
+	fail("pull_request is missing GITHUB_BASE_REF");
+}
+const root = git(["rev-parse", "--show-toplevel"], true)?.trimEnd();
+if (!root) {
+	if (ci || opts.base || process.env.GITHUB_BASE_REF) fail("not a git repository");
+	console.log("coverage-diff: skipped (not a git repository)");
+} else {
+	const cwd = realpathSync(".");
+	const files = readCoverage(opts.lcov, realpathSync(root));
+	if (ci && !opts.base && !process.env.GITHUB_BASE_REF) {
+		console.log("coverage-diff: skipped (no PR base ref in CI)");
+	} else {
+		process.chdir(root);
+		check(opts, comparison(opts), files, cwd);
+	}
+}

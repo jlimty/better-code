@@ -66,6 +66,8 @@ curl -fsSL -o tools/gitleaks/checksums.txt \
 }
 ```
 
+For an existing project with either total below 80%, use the [adoption test script](adoption.md#coverage-on-changed-code) and add the LCOV reporter to the full run.
+
 `test` runs the critical-module coverage even when the full run fails, and fails if either did: with `&&`, one failing test anywhere would mean the critical bars were never measured, and nothing would say so.
 
 `check` runs every gate through `scripts/check.sh` (`templates/check.sh`), with the package manager that started it, and exits 1 when any failed. Its last lines name them:
