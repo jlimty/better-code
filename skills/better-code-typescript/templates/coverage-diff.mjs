@@ -224,15 +224,27 @@ function measure(file, record, added) {
 	const missedBranches = branches.filter(branch => !branch.hit).map(branch => branch.line);
 	const lineHits = lines.length - missing.length;
 	const branchHits = branches.length - missedBranches.length;
-	let detail = "  " + file + ": lines " + score(lineHits, lines.length) + ", branches " + score(branchHits, branches.length);
+	let detail = file + ": lines " + score(lineHits, lines.length) + ", branches " + score(branchHits, branches.length);
 	if (missing.length) detail += "; uncovered lines: " + ranges(missing);
 	if (missedBranches.length) detail += "; uncovered branches on lines: " + ranges(missedBranches);
 	return { lineHits, lineCount: lines.length, branchHits, branchCount: branches.length, detail };
 }
 
+// Use exact counts for both scopes. Zero branch outcomes satisfy the branch
+// floor automatically. Even one outcome counts when the line minimum is met.
+function passes(stats, opts) {
+	return stats.lineHits * 100 >= opts.minLines * stats.lineCount
+		&& stats.branchHits * 100 >= opts.minBranches * stats.branchCount;
+}
+
+function fileStatus(stats, opts) {
+	if (stats.lineCount < opts.minChanged) return "aggregate only";
+	return passes(stats, opts) ? "PASS" : "FAIL";
+}
+
 function check(opts, plan, files, cwd) {
-	const details = [];
-	let lineCovered = 0, lineTotal = 0, branchCovered = 0, branchTotal = 0;
+	const measured = [];
+	const total = { lineHits: 0, lineCount: 0, branchHits: 0, branchCount: 0 };
 	for (const [file, added] of changes(plan)) {
 		const record = files.get(file);
 		if (!record) {
@@ -240,25 +252,26 @@ function check(opts, plan, files, cwd) {
 			continue;
 		}
 		const stats = measure(file, record, added);
-		lineCovered += stats.lineHits;
-		lineTotal += stats.lineCount;
-		branchCovered += stats.branchHits;
-		branchTotal += stats.branchCount;
-		if (stats.lineCount || stats.branchCount) details.push(stats.detail);
+		total.lineHits += stats.lineHits;
+		total.lineCount += stats.lineCount;
+		total.branchHits += stats.branchHits;
+		total.branchCount += stats.branchCount;
+		if (stats.lineCount || stats.branchCount) {
+			measured.push({ status: fileStatus(stats, opts), detail: stats.detail });
+		}
 	}
-	if (lineTotal < opts.minChanged) {
-		console.log("coverage-diff: " + lineTotal + " executable changed lines (< " + opts.minChanged + ", base " + plan.label + "), skipped");
+	if (total.lineCount < opts.minChanged) {
+		console.log("coverage-diff: " + total.lineCount + " executable changed lines (< " + opts.minChanged + ", base " + plan.label + "), skipped");
 		return;
 	}
-	// Compare counts before rounding the display. A handful of branches can
-	// be too small a sample even when the line check applies.
-	const linesOk = lineCovered * 100 >= opts.minLines * lineTotal;
-	const fewBranches = branchTotal < 5;
-	const branchesOk = fewBranches || branchCovered * 100 >= opts.minBranches * branchTotal;
-	const summary = "lines " + score(lineCovered, lineTotal) + ", branches " + score(branchCovered, branchTotal)
-		+ (fewBranches && branchTotal ? " (< 5, skipped)" : "")
+	const overall = passes(total, opts);
+	const summary = "lines " + score(total.lineHits, total.lineCount)
+		+ ", branches " + score(total.branchHits, total.branchCount)
 		+ " (min " + opts.minLines + "%/" + opts.minBranches + "%, base " + plan.label + ")";
-	if (!linesOk || !branchesOk) fail(summary + " FAIL\n" + details.join("\n"));
+	if (!overall || measured.some(file => file.status === "FAIL")) {
+		const details = measured.map(file => "  " + file.status + " " + file.detail);
+		fail("FAIL\n  overall " + (overall ? "PASS" : "FAIL") + ": " + summary + "\n" + details.join("\n"));
+	}
 	console.log("coverage-diff: " + summary + " ok");
 }
 

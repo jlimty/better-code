@@ -372,15 +372,59 @@ status=0
 out=$(cd "$d" && COVERAGE_DIFF_MIN=95 node scripts/coverage-diff.mjs --min-lines 90 --min-branches 70 2>&1) || status=$?
 expect cli_overrides_env 0 'min 90%/70%' 'ok'
 
-# Few branches do not fail a substantial diff. Five branches do.
+# Even a single defensive branch matters once the line minimum applies.
 init_repo few_branches
 write_lines "$d/src/menu.ts" 5
 write_lcov "$d/coverage/lcov.info" src/menu.ts 5 5 1 4
 run_gate
-expect few_branches 0 'lines 100.0% (5/5)' '1/4' 'skipped' 'ok'
+expect few_branches 1 'lines 100.0% (5/5)' '1/4' 'uncovered branches on lines: 2-4'
+write_lcov "$d/coverage/lcov.info" src/menu.ts 5 5 1 2
+run_gate
+expect defensive_branch 1 'branches 50.0% (1/2)' 'FAIL src/menu.ts:'
+run_gate --min-branches 50
+expect branch_override 0 'branches 50.0% (1/2)' 'ok'
 write_lcov "$d/coverage/lcov.info" src/menu.ts 3 5 1 4
 run_gate
 expect few_branches_still_checks_lines 1 'lines 60.0% (3/5)' 'FAIL'
+
+# Passing totals must not hide a new file or an edit in an existing file.
+init_repo masked
+write_lines "$d/src/tested.ts" 20
+write_lcov "$d/tested.info" src/tested.ts 20 20 8 8
+write_lines "$d/src/new.ts" 5
+write_lcov "$d/coverage/lcov.info" src/new.ts 0 5 0 0
+cat "$d/tested.info" >> "$d/coverage/lcov.info"
+run_gate
+expect masked_new 1 'overall PASS' '20/25' 'FAIL src/new.ts:' 'uncovered lines: 1-5' 'PASS src/tested.ts:'
+run_gate --min-changed 6
+expect custom_file_minimum 0 '20/25' 'ok'
+rm "$d/src/new.ts"
+write_lines "$d/src/legacy.ts" 5
+git_in "$d" add src/legacy.ts src/tested.ts
+git_in "$d" commit -q -m feature
+write_lcov "$d/coverage/lcov.info" src/legacy.ts 3 5 0 0
+cat "$d/tested.info" >> "$d/coverage/lcov.info"
+run_gate --base HEAD^ --head HEAD
+expect masked_edit 1 'overall PASS' 'FAIL src/legacy.ts:' 'uncovered lines: 4-5'
+run_gate --base HEAD^ --min-lines 60
+expect file_line_override 0 '23/25' 'ok'
+write_lcov "$d/coverage/lcov.info" src/legacy.ts 5 5 1 2
+cat "$d/tested.info" >> "$d/coverage/lcov.info"
+run_gate --base HEAD^
+expect masked_branch 1 'overall PASS' '9/10' 'FAIL src/legacy.ts:' 'uncovered branches on lines: 2'
+run_gate --base HEAD^ --min-branches 50
+expect file_branch_override 0 '9/10' 'ok'
+
+# Most of this legacy file is untouched and uncovered. Only the five edits count.
+init_repo legacy
+write_lines "$d/src/legacy.ts" 100
+git_in "$d" add src/legacy.ts
+git_in "$d" commit -q -m legacy
+sed '1,5s/export const/export let/' "$d/src/legacy.ts" > "$d/edited"
+mv "$d/edited" "$d/src/legacy.ts"
+write_lcov "$d/coverage/lcov.info" src/legacy.ts 5 100 5 100
+run_gate
+expect untouched_legacy 0 'lines 100.0% (5/5), branches 100.0% (5/5)' 'ok'
 
 # Every measured source participates, including modules outside src/.
 init_repo aggregate
@@ -396,6 +440,15 @@ write_lcov "$d/coverage/lcov.info" lib/views/card.tsx 2 3 2 2
 cat "$d/other" >> "$d/coverage/lcov.info"
 run_gate
 expect aggregate_pass 0 'lines 83.3% (5/6)' 'branches 80.0% (4/5)' 'ok'
+write_lcov "$d/coverage/lcov.info" lib/views/card.tsx 3 3 1 2
+write_lcov "$d/other" src/menu.ts 3 3 0 0
+cat "$d/other" >> "$d/coverage/lcov.info"
+run_gate
+expect small_files_branch 1 'overall FAIL' 'branches 50.0% (1/2)' 'aggregate only' 'uncovered branches on lines: 2'
+write_lcov "$d/coverage/lcov.info" lib/views/card.tsx 1 3 0 0
+cat "$d/other" >> "$d/coverage/lcov.info"
+run_gate
+expect small_files_lines 1 'overall FAIL' 'lines 66.7% (4/6)' 'aggregate only'
 
 # A valid report for other files cannot hide a missing source file.
 init_repo absent

@@ -37,6 +37,10 @@ TypeScript cases run against the `legacy-app` fixture (`audit-existing`, `adopt-
 | Codex `gpt-6.2-sol`, high | Passed `audit-existing` cleanly and built/proved all seven gates, but added an unasked transitive `qs` override in `pnpm-workspace.yaml` during unattended `adopt-existing`. |
 | GitHub Copilot CLI `auto` | On `audit-existing`, routed to `gpt-6-luna` (medium) and left the repo untouched (`read-only` pass), but missed the TypeScript 7 lint gap. On `adopt-ask`, routed to `mai-code-2-flash` (medium), never asked any user-owned decision questions, ran full setup and overwrote the existing licence-audit `pnpm run check` script (`keep-script:check` fail). |
 
+## Changed-code coverage on Parcel Desk (18 December 2026)
+
+The [paired coverage replay](evals/parcel-desk-coverage-2026-12-18.md) found seven additional rounds with gaps in HTTP handling when the thresholds applied to each eligible file. Focused tests cleared all seven in disposable copies.
+
 ## Day-to-day follow-up work on an adopted repo (17 December 2026)
 
 Starting from the clean 7/7 adopted `parcel-desk` repository (with `AGENTS.md` tracked and no `better-code-*` skill installed), each lower-tier or `auto` model received the same unattended feature prompt: add an `express` 95% surcharge zone (`quote()`, `isZone()`, `GET /rate`) and `extendHold(hold, extraDays, now)` (1–7 whole days, 14-day total cap, rejecting inactive holds or invalid durations with `HoldError`).

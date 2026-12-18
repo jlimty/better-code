@@ -94,6 +94,11 @@ After the `Gates:` list, add an `Adoption:` list:
 
 3. Fetch the [PR base in the test job](ci-cd.md#diff-coverage-on-adoption). Prove the gate with an [unimported source file](verify.md). Tell maintainers in the project instructions how to run it and which base it uses.
 
-The gate checks added and modified executable lines across the whole diff, including new modules and edits to old ones. Below five executable lines it skips the diff. Otherwise it requires 80% line coverage and, when there are at least five changed branches, 80% branch coverage on changed lines. A failure lists uncovered locations by file. A passing total can still mask gaps in one file. Keep the separate critical bars.
+Count only added or modified executable lines and branch outcomes reported on those lines. Require **80% line coverage and 80% branch coverage** for both the whole diff and each eligible file.
+
+- **Whole diff.** Skip the thresholds below five changed executable lines in total.
+- **Each file.** Apply the same thresholds independently to every new or existing file with at least five changed executable lines. Smaller edits still count toward the whole diff.
+
+There is no minimum branch count. When a check applies, one missed outcome out of two fails it. No outcomes means branch coverage is inapplicable. A missing production file in LCOV fails even on a tiny diff. On failure, review the totals, file results and uncovered locations. Keep the separate critical checks.
 
 Locally it compares the working tree, including staged edits and untracked files, to the merge base with the default branch (`origin/HEAD`, then `main` or `master` on origin or locally). With no known base it uses `HEAD`. For a different target or a committed change on a local default branch, set `COVERAGE_DIFF_BASE` explicitly, for example `COVERAGE_DIFF_BASE=HEAD^ npm test`.

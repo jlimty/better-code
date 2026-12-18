@@ -42,6 +42,10 @@ Run individual suites with `sh scripts/test-python-rules.sh` or the correspondin
 
 Register each new template in [test-gate-inventory.sh](../scripts/test-gate-inventory.sh). Add each executable wrapper's suite to [`make check`](../Makefile). List other files as assets.
 
+### TypeScript diff coverage
+
+Run `make test-coverage-diff-vitest` after changing the diff coverage template or adoption test command. It installs Vitest and the V8 provider from npm in a temporary Git repository. It exercises the documented command with a simulated PR, an unimported file, a missed rejection path and a fully covered change. The synthetic LCOV suite stays in the offline `make check`.
+
 ### TypeScript lint templates
 
 Run `make lint-templates` after changing `eslint.config.mjs`, `oxlintrc.json`, `lint-rules.mjs` or `coverage-diff.mjs` in the TypeScript templates, or raising a linter version in the skill.
