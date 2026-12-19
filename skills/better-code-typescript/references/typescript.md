@@ -66,6 +66,8 @@ curl -fsSL -o tools/gitleaks/checksums.txt \
 }
 ```
 
+For an existing project with either total below 80%, use the [adoption test script](adoption.md#coverage-on-changed-code) and add the LCOV reporter to the full run.
+
 `test` runs the critical-module coverage even when the full run fails, and fails if either did: with `&&`, one failing test anywhere would mean the critical bars were never measured, and nothing would say so.
 
 `check` runs every gate through `scripts/check.sh` (`templates/check.sh`), with the package manager that started it, and exits 1 when any failed. Its last lines name them:
@@ -144,7 +146,7 @@ export default defineConfig({
 });
 ```
 
-No `coverage.exclude` for source files, and no `include` narrowed to leave one out: an HTTP adapter is tested in-process ([http-server.md](http-server.md)), the server entry file is kept short, and lines `test` cannot reach carry a logged ignore (rule 5). Test files, type-only files and generated code are outside `src/**/*.ts` or already in Vitest's default exclude.
+No `coverage.exclude` for source files, and no `include` narrowed to leave one out: an HTTP adapter is tested in-process ([http-server.md](http-server.md)), the server entry file is kept short, and lines `test` cannot reach carry a logged ignore (rule 5). Test files, type-only files and generated code are outside `src/**/*.ts` or already in Vitest's default exclude. In an existing repository, an exclusion the project made on purpose stays ([adoption.md](adoption.md#coverage-on-changed-code)).
 
 ## Critical-module coverage
 

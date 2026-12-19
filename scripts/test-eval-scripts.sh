@@ -197,6 +197,13 @@ mkdir -p "$work/agentbin" "$work/home"
 cat > "$work/agentbin/fake-agent" <<'FAKE'
 #!/bin/sh
 agent=$(basename "$0")
+if [ "${1:-}" = --version ]; then
+  case "${FAKE_VERSION:-}" in
+    hang) exec sleep 30 ;;
+    fail) echo "$agent broken"; exit 1 ;;
+    *) echo "$agent 9.9.9-fake"; exit 0 ;;
+  esac
+fi
 case "$agent" in claude) sk=.claude/skills ;; dsh) sk=.dsh/skills ;; *) sk=.agents/skills ;; esac
 skill=${FAKE_SKILL:-better-code-go}
 [ -d "$sk/$skill" ] || { echo "fake $agent: skill not installed in $sk" >&2; exit 3; }
@@ -298,6 +305,10 @@ run_agent() {
     sh "$here/eval-agent.sh" "$ra" "$here/../skills/${RUN_SKILL:-better-code-go}" "$ro" 2>&1) || status=$?
 }
 
+# result.json's skill_commit: a short hash, with +dirty for uncommitted skill
+# edits, in a git checkout; empty in an exported tree.
+if git -C "$here/.." rev-parse --git-dir > /dev/null 2>&1; then commit_re='^[0-9a-f]{4,}(\+dirty)?$'; else commit_re='^$'; fi
+
 for a in $AGENTS; do
   case "$a" in claude) sk=.claude ;; dsh) sk=.dsh ;; *) sk=.agents ;; esac
   model_var=$(echo "$a" | tr a-z A-Z)_MODEL
@@ -316,12 +327,25 @@ for a in $AGENTS; do
     && [ ! -e "$o/runs/existing-repo/1/node_modules" ] && [ ! -e "$o/runs/existing-repo/1/sub/.venv" ] \
     && [ ! -e "$o/runs/existing-repo/1/.git" ] \
     && [ "$(jq -r '.agent + " " + .model + " " + ([.runs[].passed] | tostring)' "$o/result.json")" = "$a test-model [true,true]" ] \
+    && [ "$(jq -r .cli "$o/result.json")" = "$a 9.9.9-fake" ] \
+    && jq -r .skill_commit "$o/result.json" | grep -Eq "$commit_re" \
     && printf '%s' "$model_seen" | grep -q test-model; then
     pass "agent_${a}_runs_and_grades_cases"
   else
     fail "agent_${a}_runs_and_grades_cases" "status $status: $stdout"
   fi
 
+done
+
+# A version command that hangs or fails leaves result.json's cli empty and
+# does not stop the run.
+for v in hang fail; do
+  run_agent codex "$work/version_$v/out" EVAL_CASE=existing-repo FAKE_VERSION=$v EVAL_VERSION_TIMEOUT=1
+  if [ "$status" -eq 0 ] && [ "$(jq -r .cli "$work/version_$v/out/result.json" 2>&1)" = "" ]; then
+    pass "agent_version_${v}_leaves_cli_empty"
+  else
+    fail "agent_version_${v}_leaves_cli_empty" "status $status, cli '$(jq -r .cli "$work/version_$v/out/result.json" 2>&1)': $stdout"
+  fi
 done
 
 # The JSON-stream adapters save the final message for the checks and the reader.

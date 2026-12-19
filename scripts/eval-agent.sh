@@ -34,7 +34,7 @@
 #   the case's time limit (EVAL_PROBE_TIMEOUT overrides). Its result is "probe".
 # - Output. One line a run, naming the checks that failed; with EVAL_RUNS above
 #   1, a count per check after the runs. OUT_DIR/result.json holds every run's
-#   grade and those counts.
+#   grade and those counts, with the agent CLI's version and the skill commit.
 #
 # Exits 1 if any run fails.
 set -eu
@@ -250,15 +250,42 @@ for c in $cases; do
 done
 echo "eval-agent: $(wc -l < "$list" | tr -d ' ') runs of $name with $agent, ${AGENT_MODEL:-default model} at ${AGENT_EFFORT:-default} effort"
 
+# The agent CLI's version and the skill's commit go into result.json only,
+# to trace later whether a change came from the model, the CLI or the skill.
+# They are taken before the runs start and are not printed. A version
+# command that fails, prints nothing or takes longer than
+# EVAL_VERSION_TIMEOUT seconds (default 10) leaves the field empty.
+# "+dirty" marks uncommitted edits in the skill folder.
+cli=
+"$AGENT_BIN" --version < /dev/null > "$out/cli-version" 2> /dev/null &
+pid=$!
+waited=0
+while kill -0 "$pid" 2> /dev/null && [ "$waited" -lt "${EVAL_VERSION_TIMEOUT:-10}" ]; do
+  sleep 1
+  waited=$((waited + 1))
+done
+if kill -0 "$pid" 2> /dev/null; then
+  kill "$pid" 2> /dev/null || true
+  wait "$pid" 2> /dev/null || true
+elif wait "$pid"; then
+  cli=$(head -n 1 "$out/cli-version")
+fi
+rm -f "$out/cli-version"
+skill_commit=$(git -C "$skill_dir" rev-parse --short HEAD 2> /dev/null) || skill_commit=
+if [ -n "$skill_commit" ] && [ -n "$(git -C "$skill_dir" status --porcelain -- . 2> /dev/null)" ]; then
+  skill_commit="$skill_commit+dirty"
+fi
+
 xargs -P "${EVAL_JOBS:-4}" -n 2 sh "$here/eval-agent.sh" --one "$agent" "$skill_dir" "$out" < "$list"
 rm -f "$list"
 
 # "checks" counts, for each case and check, the runs that passed it.
-jq -s '{agent: $a, model: $m, effort: $e, runs: .,
+jq -s '{agent: $a, model: $m, effort: $e, cli: $cli, skill_commit: $sc, runs: .,
         checks: ([.[] | .case as $c | .graders[] | {case: $c, check: .name, passed}]
                  | group_by([.case, .check])
                  | map({case: .[0].case, check: .[0].check, passed: ([.[] | select(.passed)] | length), runs: length}))}' \
   --arg a "$agent" --arg m "${AGENT_MODEL:-}" --arg e "${AGENT_EFFORT:-}" \
+  --arg cli "$cli" --arg sc "$skill_commit" \
   "$out"/traces/*/grade.json > "$out/result.json"
 if [ "${EVAL_RUNS:-1}" -gt 1 ]; then
   echo "eval-agent: per check"

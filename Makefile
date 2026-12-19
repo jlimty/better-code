@@ -19,7 +19,7 @@
 # Eval cases live in evals/<skill>/, outside the skill folders, so an installed
 # skill carries none of them. docs/contributing.md#evaluations says which case
 # to run for which change.
-.PHONY: check sync lint-templates eval-agent eval-muse eval-agy
+.PHONY: check sync lint-templates test-coverage-diff-vitest eval-agent eval-muse eval-agy
 
 check:
 	sh scripts/check-frontmatter.sh
@@ -34,6 +34,7 @@ check:
 	sh scripts/test-python-lint-baseline.sh
 	sh scripts/test-go-coverage.sh
 	sh scripts/test-typescript-coverage.sh
+	sh scripts/test-coverage-diff.sh
 	sh scripts/test-typescript-gates.sh
 	sh scripts/test-secrets.sh
 	sh scripts/test-mutation-reports.sh
@@ -47,6 +48,9 @@ sync:
 
 lint-templates:
 	sh scripts/test-lint-templates.sh
+
+test-coverage-diff-vitest:
+	sh scripts/test-coverage-diff-vitest.sh
 
 EVAL_SKILL  ?= skills/better-code-typescript
 EVAL_RUNS   ?= 1

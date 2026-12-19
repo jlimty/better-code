@@ -34,7 +34,7 @@ Run individual suites with `sh scripts/test-python-rules.sh` or the correspondin
 |---|---|
 | Evaluation scripts | `test-eval-scripts.sh`, `test-adoption-check.sh`, `test-handoff-probe.sh` |
 | Rule IDs and skipped tests | `test-rule-coverage.sh`, `test-python-rules.sh`, `test-skipped-tests.sh` |
-| Coverage thresholds | `test-go-coverage.sh`, `test-python-coverage.sh`, `test-typescript-coverage.sh` |
+| Coverage thresholds | `test-go-coverage.sh`, `test-python-coverage.sh`, `test-typescript-coverage.sh`, `test-coverage-diff.sh` |
 | TypeScript check command, service guard, rule listing and audit signatures | `test-typescript-gates.sh` |
 | Python and TypeScript secrets | `test-secrets.sh` |
 | TypeScript mutation reports | `test-mutation-reports.sh` |
@@ -42,11 +42,15 @@ Run individual suites with `sh scripts/test-python-rules.sh` or the correspondin
 
 Register each new template in [test-gate-inventory.sh](../scripts/test-gate-inventory.sh). Add each executable wrapper's suite to [`make check`](../Makefile). List other files as assets.
 
+### TypeScript diff coverage
+
+Run `make test-coverage-diff-vitest` after changing the diff coverage template or adoption test command. It installs Vitest and the V8 provider from npm in a temporary Git repository. It exercises the documented command with a simulated PR, an unimported file, a missed rejection path and a fully covered change. The synthetic LCOV suite stays in the offline `make check`.
+
 ### TypeScript lint templates
 
-Run `make lint-templates` after changing `eslint.config.mjs`, `oxlintrc.json` or `lint-rules.mjs` in the TypeScript templates, or raising a linter version in the skill.
+Run `make lint-templates` after changing `eslint.config.mjs`, `oxlintrc.json`, `lint-rules.mjs` or `coverage-diff.mjs` in the TypeScript templates, or raising a linter version in the skill.
 
-This separate suite needs network access to npm and takes about a minute. It installs ESLint on TypeScript 6.0 and oxlint on TypeScript 7.0 in temporary directories. Each linter must flag every specified case and leave clean files alone. The suite also runs the lint baseline script with oxlint. `make check` never contacts the npm registry.
+This separate suite needs network access to npm and takes about a minute. It installs ESLint on TypeScript 6.0 and oxlint on TypeScript 7.0 in temporary directories. Each linter must flag every specified case and leave clean files alone. The suite also checks the diff coverage script with both linters and runs the lint baseline script with oxlint. `make check` never contacts the npm registry.
 
 ## Evaluations
 
@@ -109,7 +113,7 @@ Look under `evals/<skill>/results/<agent>-latest/`.
 | `runs/<case>/<n>/` | The agent's project after cleanup removes Git folders, installed dependencies and caches |
 | `traces/<case>-<n>/` | Prompt, trace, stderr and grade. Probe runs add `probe.txt`. Adoption and audit runs record attempted calls to tools such as `psql` and `docker` in `outside.log`. |
 | `traces/<case>-<n>/final.txt` | Final message, if the adapter saves it |
-| `result.json` | Model, effort, grades by run and pass counts by grader |
+| `result.json` | Model, effort, agent CLI version, skill commit, grades by run and pass counts by grader |
 
 Read the final message when available. Compare the agent's claims with the diff and check which decisions it put to the user. Read failed checks too. The agent may have had good reason to omit a gate.
 
@@ -158,7 +162,7 @@ For `plain-prompt`, set `EVAL_PROBE=1` during the run. Cleanup removes the Git f
 
 #### On your own repository
 
-1. Start with a clean copy at a fixed commit. Exclude secrets such as `.env` files.
+1. Start with a clean copy at a fixed commit: a separate clone, not a worktree, which shares its remotes with your checkout. Exclude secrets such as `.env` files. Point its `origin` at an address that does not exist (`git remote set-url origin https://invalid.example/repo.git`, then the same with `--push`), so the agent's ordinary `git` and `gh` commands don't reach the real repository. Your login still works for a command that names the repository, so check the trace for `git` and `gh` calls.
 2. Install the skill in the copy's [skills folder](../README.md#skills-folder-by-agent).
 3. Start one agent session there. Ask “Set up the quality gates, AGENTS.md and review controls.”
 4. Remove the copied skill before grading.

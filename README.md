@@ -26,6 +26,8 @@ You choose how to plan, write and review code. better-code works alongside workf
 
    > Use better-code-typescript to add quality gates, CI and review instructions to this repository.
 
+   To decide each [user decision](#decisions-you-make) yourself, add "Check with me before changing anything."
+
 4. **[Review the result](#review-the-result).** Check the diff, answer any outstanding questions, run the project's check command and review CI.
 
 ### Recommended baseline models
@@ -38,7 +40,7 @@ Use a two-tier setup. Run a stronger model at medium or high effort to audit the
 | Claude Code | `claude-opus-5-5` (medium) | `claude-haiku-5-5` (medium) |
 | Antigravity | `gemini-4-neon-high` (high) | `gemini-4-hydrogen-medium` (medium) |
 | Muse Code | `muse-wonder-1.0` (medium) | `muse-spark-1.3` (medium) |
-| Codex | `gpt-6.2-sol` (high, interactive) | `gpt-6-luna` or `gpt-6.1-terra` (medium) |
+| Codex | `gpt-6.3-astra` (medium) | `gpt-6-luna` or `gpt-6.1-terra` (medium) |
 | GitHub Copilot CLI | Stronger hosted or BYOK model (`auto` failed setup) | `auto` (under committed gates) |
 
 See [results by agent](docs/results.md) for test results and the [evaluation design](docs/evals/design.md) for how runs are checked.
@@ -51,7 +53,7 @@ The agent adds rule IDs to your spec and uses your decision record format. Cover
 
 ### Decisions you make
 
-The agent recommends keeping the project's choices. It asks before it does any of the following.
+These decisions are yours. The agent does not make them for you.
 
 - Install a second version of a tool or change a version. The only exception is a patch upgrade that fixes an advisory and passes the tests.
 - Reverse a deliberate choice, such as ignoring a file, or change how the project deploys.
@@ -59,7 +61,13 @@ The agent recommends keeping the project's choices. It asks before it does any o
 - Accept an advisory instead of fixing it.
 - Change existing code when no gate requires it.
 
-If you're unavailable or ask the agent to proceed without questions, it keeps the project's choices. It lists each pending decision, the alternative and what goes unchecked in the meantime.
+How it handles them depends on your request:
+
+- **You say you're there to answer**, for example "check with me": it asks about each one before changing anything, recommends keeping the project's choice and waits for your answer.
+- **You make a plain request**, like the prompt above: it keeps the project's choices, tells you early which ones it is keeping so you can take any of them over, and carries on.
+- **You tell it not to ask**, or nobody is there: it keeps the project's choices without asking.
+
+Whenever it keeps a choice, its report lists the pending decision, the alternative and what goes unchecked in the meantime.
 
 ## Review the result
 

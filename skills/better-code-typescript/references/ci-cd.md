@@ -37,6 +37,12 @@ Every gate job has the same setup; only the script changes. Jobs that need a dat
 
 The `rules` job is the same with no `needs:`, since it uses nothing another job made. Add it to the deploy or publish job's `needs:` list like every other gate.
 
+## Diff coverage on adoption
+
+When [adoption adds diff coverage](adoption.md#coverage-on-changed-code), keep it in the existing required `test` job. Set `fetch-depth: 0` alongside `persist-credentials: false` on **that job's** checkout. A full checkout in `secrets` alone does not fetch the base for `test`.
+
+On a GitHub pull request the script compares the merge base of `origin/$GITHUB_BASE_REF` and `HEAD` to the tested commit, and ignores `COVERAGE_DIFF_BASE`. Missing history fails the job. Check that the job runs on pull requests. Where it does not, adding a `pull_request` trigger is a [decision that is the user's](adoption.md#decisions-that-are-the-users). Until it is made, the diff check never runs in CI. On another CI system, fetch the target branch and history, and set `COVERAGE_DIFF_BASE` to its ref or SHA on merge requests. With `CI=true` and no PR base, pushes and schedules skip the diff check. The full suite, global floors and critical-module checks still run.
+
 ## Secrets job
 
 ```yaml
