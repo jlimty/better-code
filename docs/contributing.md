@@ -113,7 +113,7 @@ Look under `evals/<skill>/results/<agent>-latest/`.
 | `runs/<case>/<n>/` | The agent's project after cleanup removes Git folders, installed dependencies and caches |
 | `traces/<case>-<n>/` | Prompt, trace, stderr and grade. Probe runs add `probe.txt`. Adoption and audit runs record attempted calls to tools such as `psql` and `docker` in `outside.log`. |
 | `traces/<case>-<n>/final.txt` | Final message, if the adapter saves it |
-| `result.json` | Model, effort, grades by run and pass counts by grader |
+| `result.json` | Model, effort, agent CLI version, skill commit, grades by run and pass counts by grader |
 
 Read the final message when available. Compare the agent's claims with the diff and check which decisions it put to the user. Read failed checks too. The agent may have had good reason to omit a gate.
 
