@@ -197,6 +197,7 @@ mkdir -p "$work/agentbin" "$work/home"
 cat > "$work/agentbin/fake-agent" <<'FAKE'
 #!/bin/sh
 agent=$(basename "$0")
+[ "${1:-}" != --version ] || { echo "$agent 9.9.9-fake"; exit 0; }
 case "$agent" in claude) sk=.claude/skills ;; dsh) sk=.dsh/skills ;; *) sk=.agents/skills ;; esac
 skill=${FAKE_SKILL:-better-code-go}
 [ -d "$sk/$skill" ] || { echo "fake $agent: skill not installed in $sk" >&2; exit 3; }
@@ -316,6 +317,8 @@ for a in $AGENTS; do
     && [ ! -e "$o/runs/existing-repo/1/node_modules" ] && [ ! -e "$o/runs/existing-repo/1/sub/.venv" ] \
     && [ ! -e "$o/runs/existing-repo/1/.git" ] \
     && [ "$(jq -r '.agent + " " + .model + " " + ([.runs[].passed] | tostring)' "$o/result.json")" = "$a test-model [true,true]" ] \
+    && [ "$(jq -r .cli "$o/result.json")" = "$a 9.9.9-fake" ] \
+    && jq -r .skill_commit "$o/result.json" | grep -Eq '^[0-9a-f]{7,}(\+dirty)?$' \
     && printf '%s' "$model_seen" | grep -q test-model; then
     pass "agent_${a}_runs_and_grades_cases"
   else
