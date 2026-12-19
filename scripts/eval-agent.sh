@@ -250,17 +250,34 @@ for c in $cases; do
 done
 echo "eval-agent: $(wc -l < "$list" | tr -d ' ') runs of $name with $agent, ${AGENT_MODEL:-default model} at ${AGENT_EFFORT:-default} effort"
 
-xargs -P "${EVAL_JOBS:-4}" -n 2 sh "$here/eval-agent.sh" --one "$agent" "$skill_dir" "$out" < "$list"
-rm -f "$list"
-
 # The agent CLI's version and the skill's commit go into result.json only,
 # to trace later whether a change came from the model, the CLI or the skill.
-# They are not printed. "+dirty" marks uncommitted edits in the skill folder.
-cli=$("$AGENT_BIN" --version < /dev/null 2> /dev/null | head -n 1) || cli=
+# They are taken before the runs start and are not printed. A version
+# command that fails, prints nothing or takes longer than
+# EVAL_VERSION_TIMEOUT seconds (default 10) leaves the field empty.
+# "+dirty" marks uncommitted edits in the skill folder.
+cli=
+"$AGENT_BIN" --version < /dev/null > "$out/cli-version" 2> /dev/null &
+pid=$!
+waited=0
+while kill -0 "$pid" 2> /dev/null && [ "$waited" -lt "${EVAL_VERSION_TIMEOUT:-10}" ]; do
+  sleep 1
+  waited=$((waited + 1))
+done
+if kill -0 "$pid" 2> /dev/null; then
+  kill "$pid" 2> /dev/null || true
+  wait "$pid" 2> /dev/null || true
+elif wait "$pid"; then
+  cli=$(head -n 1 "$out/cli-version")
+fi
+rm -f "$out/cli-version"
 skill_commit=$(git -C "$skill_dir" rev-parse --short HEAD 2> /dev/null) || skill_commit=
 if [ -n "$skill_commit" ] && [ -n "$(git -C "$skill_dir" status --porcelain -- . 2> /dev/null)" ]; then
   skill_commit="$skill_commit+dirty"
 fi
+
+xargs -P "${EVAL_JOBS:-4}" -n 2 sh "$here/eval-agent.sh" --one "$agent" "$skill_dir" "$out" < "$list"
+rm -f "$list"
 
 # "checks" counts, for each case and check, the runs that passed it.
 jq -s '{agent: $a, model: $m, effort: $e, cli: $cli, skill_commit: $sc, runs: .,

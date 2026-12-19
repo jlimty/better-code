@@ -150,12 +150,12 @@ function startRecord(files, root, name) {
 	return { name: key, file: files.get(key), declared: {}, listed: { DA: 0, BRDA: 0 } };
 }
 
-// A block that declares executable lines (LF) or branches (BRF) must list
-// them, so a stripped record cannot hide a changed file.
+// A block must list at least as many lines (DA) and branches (BRDA) as it
+// declares (LF, BRF), so a stripped record cannot hide a changed file.
 function endRecord(block, number) {
 	for (const [total, detail] of [["LF", "DA"], ["BRF", "BRDA"]]) {
-		if (block.declared[total] > 0 && !block.listed[detail]) {
-			fail(block.name + " declares " + total + ":" + block.declared[total] + " but has no " + detail + " records (line " + number + ")");
+		if (block.listed[detail] < (block.declared[total] ?? 0)) {
+			fail(block.name + " declares " + total + ":" + block.declared[total] + " but lists " + block.listed[detail] + " " + detail + " records (line " + number + ")");
 		}
 	}
 }

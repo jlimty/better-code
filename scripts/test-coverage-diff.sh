@@ -324,10 +324,20 @@ expect lcov_bad_brda 1 'malformed BRDA record'
 # A block that declares lines or branches must list them; LF:0 is fine.
 printf 'SF:src/legacy.ts\nDA:1,1\nend_of_record\nSF:src/add.ts\nLF:5\nLH:0\nend_of_record\n' > "$d/coverage/lcov.info"
 run_gate
-expect lcov_lf_without_da 1 'src/add.ts declares LF:5 but has no DA records'
+expect lcov_lf_without_da 1 'src/add.ts declares LF:5 but lists 0 DA records'
 printf 'SF:src/legacy.ts\nDA:1,1\nBRF:2\nBRH:0\nend_of_record\n' > "$d/coverage/lcov.info"
 run_gate
-expect lcov_brf_without_brda 1 'src/legacy.ts declares BRF:2 but has no BRDA records'
+expect lcov_brf_without_brda 1 'src/legacy.ts declares BRF:2 but lists 0 BRDA records'
+# A partly stripped block fails too; listing more than declared does not.
+printf 'SF:src/legacy.ts\nDA:1,1\nLF:3\nLH:1\nend_of_record\n' > "$d/coverage/lcov.info"
+run_gate
+expect lcov_da_partial 1 'src/legacy.ts declares LF:3 but lists 1 DA records'
+printf 'SF:src/legacy.ts\nDA:1,1\nLF:1\nLH:1\nBRDA:1,0,0,1\nBRF:2\nBRH:1\nend_of_record\n' > "$d/coverage/lcov.info"
+run_gate
+expect lcov_brda_partial 1 'src/legacy.ts declares BRF:2 but lists 1 BRDA records'
+printf 'SF:src/legacy.ts\nDA:1,1\nDA:1,1\nLF:1\nLH:1\nend_of_record\n' > "$d/coverage/lcov.info"
+run_gate
+expect lcov_listed_more_ok 0 'skipped'
 printf 'SF:src/legacy.ts\nDA:1,1\nLF:1\nLH:1\nend_of_record\nSF:src/types.ts\nLF:0\nLH:0\nend_of_record\n' > "$d/coverage/lcov.info"
 run_gate
 expect lcov_zero_lf_ok 0 'skipped'

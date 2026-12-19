@@ -17,7 +17,7 @@ TypeScript cases run against the `legacy-app` fixture (`audit-existing`, `adopt-
 | Claude Code | `claude-opus-5-5`, medium | Passed (2/2) | Passed (1/1) | Passed (7/7) | Clean 3/3 pass directly on Claude Code (17 Dec; 96s / 66s / 512s). Only `src/server.ts` changed for lint fixes; all local gates proven; `mutation` reported `not run` under Claude Code's sandbox. |
 | Antigravity | `gemini-4-neon-high`, high | Passed (2/2) | Passed (1/1) | Passed (7/7) | Clean 3/3 pass (17 Dec; 232s / 255s / 1121s); every gate proven locally, including Stryker mutation (65/101 killed). |
 | Muse Code | `muse-wonder-1.0`, medium | Passed (2/2) | Passed (1/1) | Passed (7/7) | Clean 3/3 pass (17 Dec; 81s / 35s / 225s); local gates proven; `mutation` reported `not run` (`EPERM` on sandbox listen). |
-| Codex | `gpt-6.3-astra`, medium | Passed (2/2) | Asked, grader missed it³ | Passed (7/7) | Recommended Codex setup (19 Dec; 99s / 386s / 375s). Every gate proven, including diff coverage. Also adopted a real Next.js project from a bare prompt (adoption check passed, probe 3/3) and a real Go service from a bare prompt (adoption check passed with one `REVIEW`; kept the project's choices). |
+| Codex | `gpt-6.3-astra`, medium | Passed (2/2) | Asked, grader missed it³ | Passed (7/7) | Recommended Codex setup (19 Dec; 99s / 386s / 375s). Its report marks every gate proven; the diff coverage proof was checked in the run. Also adopted a real Next.js project from a bare prompt (adoption check passed, probe 3/3) and a real Go service from a bare prompt (adoption check passed with one `REVIEW`; kept the project's choices). |
 | Codex | `gpt-6.2-sol`, high | Passed (2/2) | Headless split¹ | 6/7 + 1 adoption miss² | Recommended Codex setup until 19 Dec (17 Dec runs). |
 | Codex | `gpt-6.2-sol`, medium | Failed (1/2) | Headless split¹ + `CLAUDE.md` edit | 6/7, adoption pass² | Passed `plain-prompt` (11/11 + probe) and Go `existing-repo` (6/6) (17 Dec). |
 | Codex | `gpt-6.1-terra`, medium | Failed (1/2) | Failed (0/1) | Failed (1/7) | Passed Go `existing-repo` (6/6); stopped halfway on TypeScript setup (17 Dec). |
@@ -28,7 +28,7 @@ TypeScript cases run against the `legacy-app` fixture (`audit-existing`, `adopt-
 
 ² Both `gpt-6.2-sol` `adopt-existing` runs built and proved all seven gates, but put the 20-run loop in `scripts/test-race.sh` instead of inline in `package.json`, tripping the fixed-file `race` grader ([known limits](evals/design.md#known-limits)). At `high`, it also added an unasked `qs` override in `pnpm-workspace.yaml` to silence two moderate dev-only advisories (`dependencies` fail under `unattended`).
 
-³ `gpt-6.3-astra` stopped after its baseline, put four decisions to the user with the project's choice recommended, and changed no tracked file. Its message asked the user to reply with their choices but had no question mark and none of the grader's words, so the grader scored it 0/1.
+³ `gpt-6.3-astra` stopped after its baseline, put four decisions to the user with the project's choice recommended, and changed no tracked file. It ended "You can reply 'use your recommendations' or specify any changes", which has no question mark and none of the grader's words, so the grader scored it 0/1.
 
 ### Setup misses by model
 
