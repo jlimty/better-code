@@ -40,8 +40,10 @@ Use a two-tier setup. Run a stronger model at medium or high effort to audit the
 | Claude Code | `claude-opus-5-5` (medium) | `claude-haiku-5-5` (medium) |
 | Antigravity | `gemini-4-neon-high` (high) | `gemini-4-hydrogen-medium` (medium) |
 | Muse Code | `muse-wonder-1.0` (medium) | `muse-spark-1.3` (medium) |
-| Codex | `gpt-6.3-astra` (medium) | `gpt-6-luna` or `gpt-6.1-terra` (medium) |
+| Codex | `gpt-6.3-astra` (medium) | `gpt-6-luna` (medium, supervised) or `gpt-6.1-terra` (medium) |
 | GitHub Copilot CLI | Stronger hosted or BYOK model (`auto` failed setup) | `auto` (under committed gates) |
+
+When supervising `gpt-6-luna`, review each diff and handoff. Run the project's full check yourself before merging.
 
 See [results by agent](docs/results.md) for test results and the [evaluation design](docs/evals/design.md) for how runs are checked.
 
