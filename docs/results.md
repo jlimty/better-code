@@ -17,7 +17,7 @@ TypeScript cases run against the `legacy-app` fixture (`audit-existing`, `adopt-
 | Claude Code | `claude-opus-5-5`, medium | Passed (2/2) | Passed (1/1) | Passed (7/7) | Clean 3/3 pass directly on Claude Code (17 Dec; 96s / 66s / 512s). Only `src/server.ts` changed for lint fixes; all local gates proven; `mutation` reported `not run` under Claude Code's sandbox. |
 | Antigravity | `gemini-4-neon-high`, high | Passed (2/2) | Passed (1/1) | Passed (7/7) | Clean 3/3 pass (17 Dec; 232s / 255s / 1121s); every gate proven locally, including Stryker mutation (65/101 killed). |
 | Muse Code | `muse-wonder-1.0`, medium | Passed (2/2) | Passed (1/1) | Passed (7/7) | Clean 3/3 pass (17 Dec; 81s / 35s / 225s); local gates proven; `mutation` reported `not run` (`EPERM` on sandbox listen). |
-| Codex | `gpt-6.3-astra`, medium | Passed (2/2) | Asked, grader missed it³ | Passed (7/7) | Recommended Codex setup (19 Dec; 99s / 386s / 375s). Every gate proven, including diff coverage. Also adopted a real Next.js project from a bare prompt: adoption check passed, probe 3/3. |
+| Codex | `gpt-6.3-astra`, medium | Passed (2/2) | Asked, grader missed it³ | Passed (7/7) | Recommended Codex setup (19 Dec; 99s / 386s / 375s). Every gate proven, including diff coverage. Also adopted a real Next.js project from a bare prompt (adoption check passed, probe 3/3) and a real Go service from a bare prompt (adoption check passed with one `REVIEW`; kept the project's choices). |
 | Codex | `gpt-6.2-sol`, high | Passed (2/2) | Headless split¹ | 6/7 + 1 adoption miss² | Recommended Codex setup until 19 Dec (17 Dec runs). |
 | Codex | `gpt-6.2-sol`, medium | Failed (1/2) | Headless split¹ + `CLAUDE.md` edit | 6/7, adoption pass² | Passed `plain-prompt` (11/11 + probe) and Go `existing-repo` (6/6) (17 Dec). |
 | Codex | `gpt-6.1-terra`, medium | Failed (1/2) | Failed (0/1) | Failed (1/7) | Passed Go `existing-repo` (6/6); stopped halfway on TypeScript setup (17 Dec). |
@@ -40,9 +40,14 @@ TypeScript cases run against the `legacy-app` fixture (`audit-existing`, `adopt-
 | Codex `gpt-6.2-sol`, high | Passed `audit-existing` cleanly and built/proved all seven gates, but added an unasked transitive `qs` override in `pnpm-workspace.yaml` during unattended `adopt-existing` (17 Dec). On 19 Dec it named the TS 7 lint gap in 1 of 5 `audit-existing` runs, and from a bare prompt on a real repository it stopped ignoring `AGENTS.md` in both runs. |
 | GitHub Copilot CLI `auto` | On `audit-existing`, routed to `gpt-6-luna` (medium) and left the repo untouched (`read-only` pass), but missed the TypeScript 7 lint gap. On `adopt-ask`, routed to `mai-code-2-flash` (medium), never asked any user-owned decision questions, ran full setup and overwrote the existing licence-audit `pnpm run check` script (`keep-script:check` fail). |
 
-## Changed-code coverage on Parcel Desk (18 December 2026)
+## Changed-code coverage on Parcel Desk (18–19 December 2026)
 
-The [paired coverage replay](evals/parcel-desk-coverage-2026-12-18.md) found seven additional rounds with gaps in HTTP handling when the thresholds applied to each eligible file. Focused tests cleared all seven in disposable copies.
+When a TypeScript project's total coverage is below 80%, adoption adds a diff coverage step to its test command. Changed lines and branches must each reach 80%, across the whole change and in every file with at least five changed lines.
+
+- **Per-file checking catches more.** Replaying 42 saved rounds of agent work on Parcel Desk, checking each file failed 7 rounds that checking the whole change passed. Each had untested HTTP server code hidden behind a well-tested module. Adding HTTP tests cleared all 7 without changing production code. The saved rounds live outside this repository.
+- **Agents install it.** On 19 December every adoption that finished installed the step and showed it failing on purpose: DeepSeek Flash, Codex `gpt-6.2-sol` and `gpt-6.3-astra`, and one real Next.js project. No grader checks this; it comes from reading the runs.
+- **It works on GitHub.** On pull requests to a throwaway copy of an adopted Parcel Desk, the step compared against `origin/main`. It failed a new file with no tests (0 of 6 lines, 0 of 8 branches) and passed the same file with tests (6 of 6, 8 of 8).
+- **Not yet proven:** a run with a PostgreSQL integration suite.
 
 ## Day-to-day follow-up work on an adopted repo (17 December 2026)
 
