@@ -2,7 +2,7 @@
 
 Read this when the existing repository's `typescript` is a version typescript-eslint does not support (7.0 or later). Keep that version. ESLint cannot be added beside it at all: the typescript-eslint parser stops before it lints, even with no type-aware rule on, and `eslint-plugin-sonarjs` fails to load (seen with TypeScript 7.0.2, typescript-eslint 8.75.0 and eslint-plugin-sonarjs 4.2.3).
 
-Do not give lint an older TypeScript beside the project's, by an alias, an override or an install hook: the project would then build with one version and be linted with another, which is the user's decision. When the user is there, offer it as the alternative.
+Do not give lint an older TypeScript beside the project's, by an alias, an override or an install hook: the project would then build with one version and be linted with another, which is the user's decision. When you ask the user, offer it as the alternative.
 
 ## Lint: oxlint
 

@@ -44,6 +44,8 @@ Put `scripts/needs-env.sh` (`templates/needs-env.sh`) in front of the gate's com
 - With it unset, the gate prints `test:race: not run: DATABASE_URL is not set …` and exits 0, and `check` lists it under `check: not run:` and goes on.
 - With `CI` set, the command always runs, and the tests fail without the database. Where the CI system does not set `CI` itself, set `CI=true` in the job, or the job passes without running a test. The same goes for anything else that must not skip, such as a release script.
 
+Pass the guard the project's whole `test` command. Where adoption added [diff coverage](adoption.md#coverage-on-changed-code), that includes the diff step.
+
 Two things to decide:
 
 - **Name the env files the tests load** (`… DATABASE_URL .env .env.local -- …`). Where a Vitest setup file loads `.env.local` and the script is not told, a machine that has the database skips the gate.

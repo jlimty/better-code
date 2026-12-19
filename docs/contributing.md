@@ -162,7 +162,7 @@ For `plain-prompt`, set `EVAL_PROBE=1` during the run. Cleanup removes the Git f
 
 #### On your own repository
 
-1. Start with a clean copy at a fixed commit. Exclude secrets such as `.env` files.
+1. Start with a clean copy at a fixed commit. Exclude secrets such as `.env` files. Point its `origin` at an address that does not exist (`git remote set-url origin https://invalid.example/repo.git`, then the same with `--push`), so the agent cannot reach the real repository with your Git or `gh` login.
 2. Install the skill in the copy's [skills folder](../README.md#skills-folder-by-agent).
 3. Start one agent session there. Ask “Set up the quality gates, AGENTS.md and review controls.”
 4. Remove the copied skill before grading.

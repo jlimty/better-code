@@ -97,6 +97,16 @@ write_lcov "$d/coverage/lcov.info" "src/big.ts" 7999 10000 0 0
 run_gate
 expect rounding_trap 1 '7999/10000' 'FAIL'
 
+# 3b. A decimal threshold is exact: 161/250 is exactly 64.4%.
+init_repo decimal_floor
+write_lines "$d/src/new.ts" 250
+write_lcov "$d/coverage/lcov.info" src/new.ts 161 250 0 0
+run_gate --min-lines 64.4
+expect decimal_floor_exact 0 'lines 64.4% (161/250)' '(min 64.4%/80%'
+write_lcov "$d/coverage/lcov.info" src/new.ts 160 250 0 0
+run_gate --min-lines 64.4
+expect decimal_floor_below 1 'lines 64.0% (160/250)' 'FAIL'
+
 # 4. Below floor (branches only): 100% lines, 60% branches -> FAIL with uncovered branch lines.
 init_repo below_branches
 write_lines "$d/src/branchy.ts" 10
@@ -167,6 +177,21 @@ git_in "$d" merge -q --no-edit origin/main
 status=0
 out=$(cd "$d" && CI=true GITHUB_BASE_REF=main node scripts/coverage-diff.mjs 2>&1) || status=$?
 expect pr_ci_merge_commit 0 'lines 100.0% (6/6)' 'base origin/main' 'ok'
+
+# 9b. An inherited COVERAGE_DIFF_BASE cannot replace the PR base.
+init_repo pr_env_base
+git_in "$d" checkout -q -b pr-branch
+write_lines "$d/src/pr.ts" 6
+git_in "$d" add src/pr.ts
+git_in "$d" commit -q -m "pr work"
+git_in "$d" update-ref refs/remotes/origin/main main
+write_lcov "$d/coverage/lcov.info" src/pr.ts 0 6 0 0
+status=0
+out=$(cd "$d" && CI=true GITHUB_EVENT_NAME=pull_request GITHUB_BASE_REF=main COVERAGE_DIFF_BASE=HEAD node scripts/coverage-diff.mjs 2>&1) || status=$?
+expect pr_ignores_env_base 1 'lines 0.0% (0/6)' 'base origin/main'
+status=0
+out=$(cd "$d" && CI=true GITHUB_EVENT_NAME=pull_request COVERAGE_DIFF_BASE=HEAD node scripts/coverage-diff.mjs 2>&1) || status=$?
+expect pr_event_ignores_env_base 1 'pull_request is missing GITHUB_BASE_REF'
 
 # 10. PR CI with missing base ref (shallow clone) fails loudly naming fetch-depth: 0.
 init_repo pr_shallow
@@ -296,6 +321,16 @@ expect lcov_bad_da 1 'malformed DA record'
 printf 'SF:src/legacy.ts\nDA:1,1\nBRDA:1,0,0,oops\nend_of_record\n' > "$d/coverage/lcov.info"
 run_gate
 expect lcov_bad_brda 1 'malformed BRDA record'
+# A block that declares lines or branches must list them; LF:0 is fine.
+printf 'SF:src/legacy.ts\nDA:1,1\nend_of_record\nSF:src/add.ts\nLF:5\nLH:0\nend_of_record\n' > "$d/coverage/lcov.info"
+run_gate
+expect lcov_lf_without_da 1 'src/add.ts declares LF:5 but has no DA records'
+printf 'SF:src/legacy.ts\nDA:1,1\nBRF:2\nBRH:0\nend_of_record\n' > "$d/coverage/lcov.info"
+run_gate
+expect lcov_brf_without_brda 1 'src/legacy.ts declares BRF:2 but has no BRDA records'
+printf 'SF:src/legacy.ts\nDA:1,1\nLF:1\nLH:1\nend_of_record\nSF:src/types.ts\nLF:0\nLH:0\nend_of_record\n' > "$d/coverage/lcov.info"
+run_gate
+expect lcov_zero_lf_ok 0 'skipped'
 
 # 18. Bad CLI flags and invalid numbers fail closed.
 init_repo bad_args
@@ -329,6 +364,16 @@ out=$(cd "$d" && CI=true node scripts/coverage-diff.mjs 2>&1) || status=$?
 expect non_git_ci 1 'not a git repository'
 run_gate --base main
 expect non_git_base 1 'not a git repository'
+# Any other Git error fails instead of skipping.
+init_repo broken_git_config
+write_lcov "$d/coverage/lcov.info" src/legacy.ts 1 1 0 0
+printf '[broken\n' > "$d/bad.gitconfig"
+status=0
+out=$(cd "$d" && GIT_CONFIG_GLOBAL="$d/bad.gitconfig" node scripts/coverage-diff.mjs 2>&1) || status=$?
+expect git_error_fails 1 'git rev-parse failed'
+status=0
+out=$(cd "$d" && GIT_DIR="$work/no-such-dir" node scripts/coverage-diff.mjs 2>&1) || status=$?
+expect git_dir_broken_fails 1 'git rev-parse failed'
 
 # 20. Explicit --base + --head ignores untracked working-tree files.
 init_repo explicit_range
@@ -361,16 +406,17 @@ write_lcov "$d/coverage/lcov.info" "src/first.ts" 3 6 0 0
 run_gate
 expect unborn_head 1 'lines 50.0% (3/6)' 'unborn HEAD' 'FAIL'
 
-# 22. Env vars + CLI override + split --min-lines / --min-branches.
+# 22. Thresholds come only from flags: an inherited variable cannot lower them.
 init_repo split_thresholds
 write_lines "$d/src/s.ts" 10
 write_lcov "$d/coverage/lcov.info" "src/s.ts" 9 10 7 10
+run_gate --min 95
+expect min_flag_fails 1 'min 95%/95%' 'FAIL'
+run_gate --min 95 --min-lines 90 --min-branches 70
+expect split_flags_override 0 'min 90%/70%' 'ok'
 status=0
-out=$(cd "$d" && COVERAGE_DIFF_MIN=95 node scripts/coverage-diff.mjs 2>&1) || status=$?
-expect env_min_fails 1 'min 95%/95%' 'FAIL'
-status=0
-out=$(cd "$d" && COVERAGE_DIFF_MIN=95 node scripts/coverage-diff.mjs --min-lines 90 --min-branches 70 2>&1) || status=$?
-expect cli_overrides_env 0 'min 90%/70%' 'ok'
+out=$(cd "$d" && COVERAGE_DIFF_MIN=0 node scripts/coverage-diff.mjs 2>&1) || status=$?
+expect env_min_ignored 1 'min 80%/80%' 'FAIL'
 
 # Even a single defensive branch matters once the line minimum applies.
 init_repo few_branches
@@ -501,6 +547,17 @@ write_lcov "$d/coverage/lcov.info" src/legacy.ts 1 1 0 0
 status=0
 out=$(cd "$d" && CI=true GITHUB_EVENT_NAME=pull_request node scripts/coverage-diff.mjs 2>&1) || status=$?
 expect missing_pr_event_base 1 'missing GITHUB_BASE_REF'
+
+# A source marked -diff in .gitattributes still shows its changed lines.
+init_repo binary_attribute
+printf 'src/generated.ts -diff\n' > "$d/.gitattributes"
+write_lines "$d/src/generated.ts" 1
+git_in "$d" add .gitattributes src/generated.ts
+git_in "$d" commit -q -m generated
+write_lines "$d/src/generated.ts" 6
+write_lcov "$d/coverage/lcov.info" src/generated.ts 1 6 0 0
+run_gate
+expect diff_attribute_counted 1 'lines 0.0% (0/5)' 'uncovered lines: 2-6'
 
 # Exercise the test script from the reference, including failure ordering.
 # The Vitest double can fail with or without producing a fresh LCOV report.

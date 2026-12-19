@@ -146,7 +146,7 @@ export default defineConfig({
 });
 ```
 
-No `coverage.exclude` for source files, and no `include` narrowed to leave one out: an HTTP adapter is tested in-process ([http-server.md](http-server.md)), the server entry file is kept short, and lines `test` cannot reach carry a logged ignore (rule 5). Test files, type-only files and generated code are outside `src/**/*.ts` or already in Vitest's default exclude.
+No `coverage.exclude` for source files, and no `include` narrowed to leave one out: an HTTP adapter is tested in-process ([http-server.md](http-server.md)), the server entry file is kept short, and lines `test` cannot reach carry a logged ignore (rule 5). Test files, type-only files and generated code are outside `src/**/*.ts` or already in Vitest's default exclude. In an existing repository, an exclusion the project made on purpose stays ([adoption.md](adoption.md#coverage-on-changed-code)).
 
 ## Critical-module coverage
 
