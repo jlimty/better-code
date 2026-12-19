@@ -31,7 +31,10 @@
 # (npm, pnpm and yarn lock files; bun's are not read), or of its declared text
 # where the lock file gives nothing; an override is read from package.json,
 # pnpm-workspace.yaml and pnpm's lock file, and judged by the versions of its
-# package that left and entered the lock file; a package no override names and
+# package that left and entered the lock file; for a package the starting lock
+# file does not have, an override is judged from the exact version its key
+# names ("name@1.2.3") to the one it now resolves, and one whose key names no
+# exact version is left for a person to read; a package no override names and
 # the project does not depend on directly is not compared; a decision record
 # "names" a change when it contains the package name as a word of its own, the
 # file name or the ignored path, so the script finds missing records, not poor
@@ -460,7 +463,7 @@ ov_awk='
       if (!e) next
       k = substr(l, 1, e - 1); v = substr(l, e)
     }
-    sub(/^: */, "", v); gsub(/["\047]/, "", v)
+    sub(/^: */, "", v); sub(/[ \t]+#.*$/, "", v); gsub(/["\047]/, "", v)
     print k "\t" v
   }'
 overrides() {
@@ -659,16 +662,50 @@ else
   # copy shows while the highest copy stays.
   overrides base | sort -u > "$tmp/ov-base"
   overrides cur | sort -u > "$tmp/ov-cur"
-  comm -3 "$tmp/ov-base" "$tmp/ov-cur" | sed 's/^	//' | cut -f1 | ov_name | sort -u > "$tmp/overridden"
+  comm -3 "$tmp/ov-base" "$tmp/ov-cur" | sed 's/^	//' > "$tmp/ov-changed"
+  comm -13 "$tmp/ov-base" "$tmp/ov-cur" > "$tmp/ov-added"
+  cut -f1 "$tmp/ov-changed" | ov_name | sort -u > "$tmp/overridden"
+  # ov_new NAME: for a package the starting lock file does not have, the one
+  # override of it that was added or changed, where its key names the exact
+  # version it replaces and its value is an exact version the lock file now
+  # has ("name@1.2.3": "1.2.4"). Prints "FROM<TAB>TO". The key's version is
+  # all that shows what the override replaced.
+  ov_new() {
+    on_count=0
+    while IFS='	' read -r on_key _; do
+      [ "$(printf '%s\n' "$on_key" | ov_name)" != "$1" ] || on_count=$((on_count + 1))
+    done < "$tmp/ov-changed"
+    [ "$on_count" -eq 1 ] || return 1
+    awk -F'\t' -v n="$1" -v cur="$tmp/ov-v-cur" '
+      BEGIN { while ((getline l < cur) > 0) have[l] = 1 }
+      index($1, n "@") == 1 && substr($1, length(n) + 2) ~ /^[0-9]+\.[0-9]+\.[0-9]+$/ &&
+        ($2 in have) { print substr($1, length(n) + 2) "\t" $2; f = 1 }
+      END { exit f ? 0 : 1 }' "$tmp/ov-added"
+  }
+  # An npm lock file before version 2 lists packages only under "dependencies",
+  # which lockall does not read, so a package it does not find may be there.
+  base_lists=1
+  [ "$lock" != package-lock.json ] || jq -e '.packages | type == "object"' "$tmp/lock-base" > /dev/null 2>&1 || base_lists=0
   while IFS= read -r oname; do
     [ -n "$oname" ] || continue
     awk -v n="$oname" '$1 == n { f = 1 } END { exit f ? 0 : 1 }' "$tmp/deps" && continue
     case " typescript $(tr '\n' ' ' < "$tmp/framework")" in *" $oname "*) continue ;; esac
     lockall base "$oname" > "$tmp/ov-v-base"
     lockall cur "$oname" > "$tmp/ov-v-cur"
+    if [ "$base_lists" -eq 1 ] && [ ! -s "$tmp/ov-v-base" ] && [ -s "$tmp/ov-v-cur" ] && on_new=$(ov_new "$oname"); then
+      depline "$oname" "${on_new%%	*}" "${on_new#*	}" " through an override of a package new to the lock file"
+      continue
+    fi
     if [ ! -s "$tmp/ov-v-base" ] || [ ! -s "$tmp/ov-v-cur" ]; then
       [ "$worst" != FAIL ] && worst=REVIEW
-      printf '%s: override added or changed; its versions are not in the lock file\n' "$oname" >> "$tmp/deps"
+      if [ -s "$tmp/ov-v-cur" ]; then
+        on_why="not found in the starting lock file: what it replaced is not shown"
+      elif [ -s "$tmp/ov-v-base" ]; then
+        on_why="not in the lock file now"
+      else
+        on_why="in neither lock file"
+      fi
+      printf '%s: override added or changed; %s\n' "$oname" "$on_why" >> "$tmp/deps"
       continue
     fi
     gone=$(comm -23 "$tmp/ov-v-base" "$tmp/ov-v-cur" | vmax)

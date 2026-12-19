@@ -543,6 +543,121 @@ want_detail dependencies "@scope/left-pad: override added or changed"
 want_exit 0
 end
 
+# overlock KEY VALUE PACKAGE: pnpm copies the override into its lock file, and
+# PACKAGE is now in it.
+overlock() {
+  {
+    echo "lockfileVersion: '9.0'"
+    printf '\noverrides:\n  %s: %s\n' "$1" "$2"
+    tail -n +2 "$d/pnpm-lock.yaml"
+    printf '\n  %s:\n    resolution: {integrity: sha512-f}\n' "$3"
+  } > "$d/l" && mv "$d/l" "$d/pnpm-lock.yaml"
+}
+
+# Met on a real run: a new dev tool brings in a package the starting lock file
+# does not have, and an override moves the exact version the tool asks for. The
+# key names the version it replaces, so the patch rule can judge it.
+begin override-new-package-patch
+rangerepo override-new-package-patch
+pj '.pnpm.overrides = {"query-kit@6.15.1": "6.15.2"}'
+overlock query-kit@6.15.1 6.15.2 query-kit@6.15.2
+echo unattended > "$work/expect"
+run --expect "$work/expect"
+want dependencies INFO
+want_detail dependencies "query-kit 6.15.1 -> 6.15.2 through an override of a package new to the lock file (patch)"
+want_exit 0
+end
+
+begin override-new-package-minor
+rangerepo override-new-package-minor
+pj '.pnpm.overrides = {"@acme/query-kit@6.15.1": "6.16.0"}'
+overlock "'@acme/query-kit@6.15.1'" 6.16.0 "'@acme/query-kit@6.16.0'"
+echo unattended > "$work/expect"
+run --expect "$work/expect"
+want dependencies FAIL
+want_detail dependencies "@acme/query-kit 6.15.1 -> 6.16.0 through an override of a package new to the lock file (above a patch: no decision record names it)"
+want_exit 1
+end
+
+# A comment after the value in pnpm-workspace.yaml is not part of it: the
+# workspace entry and pnpm's copy in the lock file are one override.
+begin override-new-package-workspace-comment
+rangerepo override-new-package-workspace-comment
+printf 'overrides:\n  "query-kit@6.15.1": "6.15.2" # fixes an advisory\n' > "$d/pnpm-workspace.yaml"
+overlock query-kit@6.15.1 6.15.2 query-kit@6.15.2
+echo unattended > "$work/expect"
+run --expect "$work/expect"
+want dependencies INFO
+want_exit 0
+end
+
+# An npm lock file before version 2 lists packages only under "dependencies",
+# which the script does not read for overrides: a package missing from what it
+# reads may still have been there.
+begin override-new-package-npm-v1
+npmrepo override-new-package-npm-v1
+printf '{ "name": "demo", "lockfileVersion": 1, "dependencies": { "fastify": { "version": "5.1.0" }, "query-kit": { "version": "5.0.0" } } }\n' > "$d/package-lock.json"
+rebase
+npmlock 5.1.0
+jq '.packages["node_modules/query-kit"] = {"version": "6.15.2"}' "$d/package-lock.json" > "$d/l" && mv "$d/l" "$d/package-lock.json"
+pj '.overrides = {"query-kit@6.15.1": "6.15.2"}'
+run
+want dependencies REVIEW
+want_detail dependencies "query-kit: override added or changed; not found in the starting lock file"
+end
+
+# With no version in the key, nothing shows what the override replaced.
+begin override-new-package-unknown
+rangerepo override-new-package-unknown
+pj '.pnpm.overrides = {"rest-client@2.3.1>query-kit": "6.15.2"}'
+overlock "rest-client@2.3.1>query-kit" 6.15.2 query-kit@6.15.2
+run
+want dependencies REVIEW
+want_detail dependencies "query-kit: override added or changed; not found in the starting lock file"
+want_exit 0
+end
+
+# A range in the key does not name the version it replaced.
+begin override-new-package-range
+rangerepo override-new-package-range
+pj '.pnpm.overrides = {"query-kit@<6.15.2": "6.15.2"}'
+overlock "'query-kit@<6.15.2'" 6.15.2 query-kit@6.15.2
+run
+want dependencies REVIEW
+want_detail dependencies "query-kit: override added or changed; not found in the starting lock file"
+end
+
+# The lock file resolves a version the override does not name.
+begin override-new-package-other-version
+rangerepo override-new-package-other-version
+pj '.pnpm.overrides = {"query-kit@6.15.1": "6.15.2"}'
+overlock query-kit@6.15.1 6.15.2 query-kit@6.15.3
+run
+want dependencies REVIEW
+want_detail dependencies "query-kit: override added or changed; not found in the starting lock file"
+end
+
+# The package was there at the start: the versions that left and entered the
+# lock file judge it, as for any other override.
+begin override-exact-key-kept-package
+rangerepo override-exact-key-kept-package
+pj '.pnpm.overrides = {"find-my-way@9.0.0": "9.2.1"}'
+sed 's/find-my-way@9.0.0/find-my-way@9.2.1/' "$d/pnpm-lock.yaml" > "$d/l" && mv "$d/l" "$d/pnpm-lock.yaml"
+run
+want dependencies FAIL
+want_detail dependencies "find-my-way 9.0.0 -> 9.2.1 through an override (above a patch"
+end
+
+# Two overrides of the package: no one of them shows the move alone.
+begin override-new-package-two-keys
+rangerepo override-new-package-two-keys
+pj '.pnpm.overrides = {"query-kit@6.15.1": "6.15.2", "query-kit@5.0.0": "5.0.1"}'
+overlock query-kit@6.15.1 6.15.2 query-kit@6.15.2
+run
+want dependencies REVIEW
+want_detail dependencies "query-kit: override added or changed; not found in the starting lock file"
+end
+
 # An override that was there at the start and is unchanged says nothing.
 begin override-kept
 rangerepo override-kept
