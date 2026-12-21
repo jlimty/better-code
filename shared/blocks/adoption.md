@@ -51,7 +51,7 @@ In every other case, such as a bare request to set up the gates, even where you 
 
 A behaviour you find only in the code, with no documentation and no test, may be a bug. Either leave it out of the spec, or write the rule and mark it unconfirmed. In both cases name it in your final message for the user to confirm.
 
-The AI review log starts empty. It records mistakes agents make from now on; problems you find in the existing code go in your final message, not in the log.
+The AI review log starts empty. Record every notable AI mistake from then on. Keep pre-existing problems out of the log and report them in your final message.
 
 ### Order
 

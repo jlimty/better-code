@@ -1,6 +1,6 @@
 Keep every line of the project's instructions. New repos get `AGENTS.md` and a `CLAUDE.md` containing only `@AGENTS.md`. Add the import to existing `CLAUDE.md` only if it works on a fresh clone ([adoption.md](references/adoption.md)).
 
-Merge both tables' guidance using the project's commands, paths, layout and conventions. Lead additions with one short section on the first three rows and the README rule. Group the rest by when it applies.
+Merge both tables' guidance using the project's commands, paths, layout and conventions. Lead additions with one short section on the first three rows. Group the rest by when it applies.
 
 | Section | What it must say |
 |---|---|
@@ -11,8 +11,8 @@ Merge both tables' guidance using the project's commands, paths, layout and conv
 | **Gate changes** | Prove each new or changed gate fails on deliberate violations and missing or crashing tools. Restore and show a pass. |
 | **Sandbox** | Never bypass sandbox blocks by changing code, tests, config or dependencies, using substitutes or skipping tests. Report `not run` with the command and refusal. Claim CI passes only from a run you saw. |
 | **High-risk** | Flag arithmetic and money (overflow, rounding), time and zones, concurrency, SQL and transactions, auth, input validation, CI gates, deploy settings, new dependencies, and spec departures for line-by-line human review before commit. |
-| **AI review log** | Log each AI mistake in `docs/ai-review-log.md` with its cause, detection, fix and guardrail decision. Prefer lint, then a test, then an instruction, or explain why none fits. |
+| **AI review log** | Log every notable AI mistake in `docs/ai-review-log.md` with its cause, detection, fix and guardrail decision. Prefer lint, then a test, then an instruction, or explain why none fits. |
 | **Handoff** | Final messages and PR descriptions carry both labels. `High-risk:` lists a file and lines or a named function, constraint or migration for each risk, or `none`. `Review log:` gives the logged mistake and guardrail, or "no mistake of mine to log". |
-| **Decisions** | Update `README.md`, the main guide, in the same change. This can follow the code. Record lasting decisions in `docs/adr/NNNN-title.md` (context, decision, consequences). Amend or supersede revisited records in the same change. |
+| **Decisions** | Record lasting decisions in `docs/adr/NNNN-title.md` (context, decision, consequences). Amend or supersede revisited records in the same change. |
 
 Copy `templates/ai-review-log.md` and `templates/adr.md` for new files. Record the first ADR (`0001-*.md`) on setup.
