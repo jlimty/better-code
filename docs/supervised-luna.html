@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>Supervising a cheaper coding model</title>
-  <meta name="description" content="We gave GPT-6 Luna the whole spec and a developer who replied each time it stopped. Luna built every feature in both copies of the app. We fixed how one copy read a date. Its score went from 33 to 55 of 57 hidden feature checks.">
+  <meta name="description" content="We gave GPT-6 Luna the whole spec and a developer who replied each time it stopped. Luna built every feature in both copies of the app. The plain copy passed 54 of 57 hidden feature checks. The better-code copy passed all its quality gates but only 33 hidden feature checks, because Luna guessed the app’s date format wrong.">
   <link rel="stylesheet" href="assets/field-notes.css">
 </head>
 <body>
@@ -16,7 +16,7 @@
   <main>
     <article>
       <h1>Supervising a cheaper coding model</h1>
-      <p class="subtitle">We gave GPT-6 Luna the whole spec and a developer who replied each time it stopped. Luna built every feature in both copies of the app. We fixed how one copy read a date. Its score went from 33 to 55 of 57 hidden feature checks.</p>
+      <p class="subtitle">We gave GPT-6 Luna the whole spec and a developer who replied each time it stopped. Luna built every feature in both copies of the app. The plain copy passed 54 of 57 hidden feature checks. The better-code copy passed all its quality gates but only 33 hidden feature checks, because Luna guessed the app’s date format wrong.</p>
       <p class="byline"><time datetime="2026-12-21">21 December 2026</time></p>
 
       <p>On the better-code copy, Luna’s second turn lasted ten seconds and ended like this:</p>
@@ -88,11 +88,10 @@
       <p>It was the problem from our last note. The app stores a travel date as <code>20261023</code>. Luna read it as <code>2026-10-23</code>, and wrote its own test data the same way:</p>
       <pre><code>draft: { controls: { dates: ["2027-08-01"], returnDate: null } },</code></pre>
       <p>Its tests agreed with its code, so they passed, and so did all seven gates. better-code’s guide tells Luna to “verify fixture shape and units against a schema, producer or known valid fixture.” Luna didn’t check the format.</p>
-      <p>We made a copy of the final code. We changed only the two places that read the trip’s dates so that <code>20261023</code> became <code>2026-10-23</code>. The patch changed 18 lines. The patched copy passed 55 of 57 feature checks and all five guards. That was one more feature check than the plain run passed.</p>
       <p>The plain run used <code>20300101</code> in its tests. Twice, its developer also spotted from the diff that the payment schedule read a date in the wrong format:</p>
       <blockquote>“The travel date it hands over isn’t in the format the calculation now expects, so a real request would fail.”</blockquote>
       <p>In the better-code run, the code and the tests used hyphens throughout, so nothing in the diff looked wrong. Its developer wrote, “The age rules look right now, and the travel date comes from the trip.” In our last note, a second Luna reviewing a change like this missed the hyphens too.</p>
-      <p>Both runs missed the same two remaining checks. The spec says to handle bad trip IDs the way the travellers endpoint does. That endpoint returns 400. Both runs returned 404. The plain run missed a third check. When the first date slot was empty, Luna’s code didn’t check ages against the first real travel date.</p>
+      <p>Both runs also missed two checks that had nothing to do with dates. The spec says to handle bad trip IDs the way the travellers endpoint does. That endpoint returns 400. Both runs returned 404. The plain run missed a third check. When the first date slot was empty, Luna’s code didn’t check ages against the first real travel date.</p>
 
       <h2>7. When the developer starts helping</h2>
       <p>Most replies described outcomes: what the check said, what the diff was missing, what the spec asked for. As Luna kept stopping, the developer sometimes went further. In 12 of the 102 replies, it told Luna how to do the work:</p>
@@ -106,14 +105,14 @@
       <p>A project owner might well reply the same way after the tenth empty stop. But the developer helped whichever run got stuck, and the score counts that help as Luna’s own work.</p>
 
       <h2>Where it stands</h2>
-      <p>With one pair of runs, we can’t tell yet which copy does better. We did see that the runner worked. Luna built every feature in the spec in both copies. In the first pilot, it passed 31 feature checks in the plain copy and 0 in the better-code copy. In the run that passed every gate, Luna missed 22 feature checks because of one wrong guess about how the app stores a date.</p>
+      <p>With one pair of runs, we can’t tell yet which copy does better. We did see that the runner worked. Luna built every feature in the spec in both copies. In the first pilot, it passed 31 feature checks in the plain copy and 0 in the better-code copy. In the run that passed every gate, nearly all the checks Luna missed came from one wrong guess about how the app stores a date.</p>
       <p>Before the other two pairs, we have to decide whether the developer may help the way it did here. Then we’ll run three pairs in all and compare the copies.</p>
       <p>Every test in the better-code run agreed with the code it tested. We’d like better-code to ask one more question in review: which test uses a date the app actually wrote?</p>
 
       <h2 id="data">Data and methods</h2>
       <p>We ran GPT-6 Luna at medium effort in Codex CLI 0.179.0. Luna could edit its sandboxed copy of the app but couldn’t commit from it. We ran the two copies side by side in each pair. No Luna turn came close to its 30-minute limit. For the developer, we ran Claude Opus 5.5 at medium effort through Claude Code 2.1.353. It had no tools. Each response had a fixed format: a reply and a done flag. One developer session lasted the whole run. It ran outside the project, so it couldn’t read the code.</p>
       <p>For the better-code copy, we started with the second setup from our last note. GPT-6.3 Astra made that setup with better-code <code>7126094</code>. We added the two guide changes from section 15 of that note (better-code <code>48734ad</code>). The plain copy was the same app with the project’s own instructions. The spec ran to 773 words, the developer’s notes to 381 and its instructions to 327. In the plain copy the project’s check was its tests and typecheck. In the better-code copy it was <code>pnpm check</code>, which runs all seven gates.</p>
-      <p>After each run we graded a fresh copy of its final code. We ran the 62 hidden checks and the project’s tests, typecheck and build. For better-code we also ran its seven gates. For coverage, we counted which changed lines and branches in production code each run’s own tests exercised. We planted bugs with Stryker 10.2.0 in the changed source files, with the same toolchain in both copies. For section 6 we rebuilt the grading copy of the better-code run, changed how the code read dates in two places and reran only the hidden checks.</p>
+      <p>After each run we graded a fresh copy of its final code. We ran the 62 hidden checks and the project’s tests, typecheck and build. For better-code we also ran its seven gates. For coverage, we counted which changed lines and branches in production code each run’s own tests exercised. We planted bugs with Stryker 10.2.0 in the changed source files, with the same toolchain in both copies.</p>
       <p>Before the pilots, a separate review of the runner’s code led to several fixes. When a turn reaches its time limit, the runner now stops any command that turn started. A leftover process can no longer hold up a run. We changed the runner between the two pilots as section 4 describes, and froze it before the second.</p>
     </article>
   </main>
