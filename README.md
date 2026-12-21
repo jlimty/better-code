@@ -1,5 +1,8 @@
 # better-code
 
+> [!WARNING]
+> We're running A/B tests of the skills and tuning them as results come in. Until this work settles, you may see some instability, and skill behavior may change between updates.
+
 better-code provides agent skills for adding quality gates, CI and review instructions to an existing TypeScript, Go or Python repository. The gates run locally and in CI. The agent points reviewers to high-risk changes by file and line or by function.
 
 You choose how to plan, write and review code. better-code works alongside workflow skills such as Superpowers. The checks, CI, `AGENTS.md` and decision records stay in the repository and keep working without the skill.
