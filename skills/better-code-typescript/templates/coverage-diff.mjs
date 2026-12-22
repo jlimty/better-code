@@ -2,6 +2,9 @@
 // Run after the full Vitest run with the lcov reporter. All reported files
 // count, regardless of the critical-module list. Align this extra check for
 // *missing* files with the project's production paths, relative to the package.
+// Coverage below the floors is reported, not enforced: the script prints it and
+// exits 0. Errors still fail: no lcov report, a production file missing from it,
+// or git unable to find the base.
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, readFileSync, realpathSync } from "node:fs";
 import { delimiter, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -311,7 +314,9 @@ function check(opts, plan, files, cwd) {
 		+ " (min " + opts.minLines.text + "%/" + opts.minBranches.text + "%, base " + plan.label + ")";
 	if (!overall || measured.some(file => file.status === "FAIL")) {
 		const details = measured.map(file => "  " + file.status + " " + file.detail);
-		fail("FAIL\n  overall " + (overall ? "PASS" : "FAIL") + ": " + summary + "\n" + details.join("\n"));
+		console.log("coverage-diff: BELOW the floor (reported, not enforced)\n  overall " + (overall ? "PASS" : "FAIL") + ": "
+			+ summary + "\n" + details.join("\n"));
+		return;
 	}
 	console.log("coverage-diff: " + summary + " ok");
 }

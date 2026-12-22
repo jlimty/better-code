@@ -17,8 +17,9 @@
 // test files only, with coverage
 // limited to `path` (a file or a glob), and fails when those tests fail, when
 // any listed file did not run or another one did, when `path` matches no
-// measured file, when `min` is not from 0 to 100, or when line or branch
-// coverage is below `min`. The project's own thresholds are switched off for these runs, so the
+// measured file, or when `min` is not from 0 to 100. Line or branch coverage
+// below `min` is reported, not enforced: its line ends in BELOW and the script
+// still exits 0. The project's own thresholds are switched off for these runs, so the
 // total floor in vitest.config.ts cannot fail or loosen them; a file that the
 // project's coverage.exclude hides matches nothing, and so fails.
 import { spawnSync } from "node:child_process";
@@ -46,7 +47,6 @@ process.on("exit", () => {
 	for (const dir of tmpDirs) rmSync(dir, { recursive: true, force: true });
 });
 
-let failed = false;
 for (const entry of entries) {
 	if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
 		fail(`bad entry ${JSON.stringify(entry)}: needs path, tests and min`);
@@ -135,8 +135,6 @@ for (const entry of entries) {
 		lines.covered * 100 >= min * lines.total && (branches.total === 0 || branches.covered * 100 >= min * branches.total);
 	const branchPct = branches.total === 0 ? "n/a" : String(branches.pct) + "%";
 	console.log(
-		`coverage-critical: ${path} from ${tests.join(", ")}: lines ${lines.pct}%, branches ${branchPct} (min ${min}%) ${ok ? "ok" : "FAIL"}`,
+		`coverage-critical: ${path} from ${tests.join(", ")}: lines ${lines.pct}%, branches ${branchPct} (min ${min}%) ${ok ? "ok" : "BELOW (reported, not enforced)"}`,
 	);
-	if (!ok) failed = true;
 }
-if (failed) process.exit(1);

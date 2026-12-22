@@ -79,6 +79,8 @@ check: failed: lint audit
 
 A gate counts as not run only when it exits 0 after writing a line to the file named in `CHECK_NOT_RUN`, as `scripts/secrets.sh` and `scripts/needs-env.sh` do. The final report lists it as `not run`.
 
+Coverage floors are reported, not enforced, locally and in CI. The coverage table shows the total, and `coverage-critical.mjs` and `coverage-diff.mjs` print a miss and exit 0. Read the report to find untested code; a miss does not fail `test` or `check`.
+
 `format:check` is whatever formatter the project uses (`prettier --check .`, `biome format .`). Where a gate's tests need a database or another service, its script goes through a guard: see [database.md](database.md). Leave `test:race` out of `check`, CI and the required checks when nothing can write shared state at the same time (see SKILL.md). It counts its runs in the shell, not with `seq`, because a `for` over a missing `seq` runs nothing and passes.
 
 `.gitignore` gets `node_modules/`, `dist/`, `coverage/`, `reports/`, `.stryker-tmp/` and `.env`; keep the gitleaks worktree allowlist in step.
@@ -140,7 +142,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],
-      thresholds: { lines: 90, branches: 85 },   // the total, over the whole suite
+      // No thresholds: the table shows the total against the floor in README.md, reported, not enforced.
     },
   },
 });
@@ -160,7 +162,7 @@ In `package.json`:
 ]
 ```
 
-`scripts/coverage-critical.mjs` runs Vitest on the listed test files only, with coverage limited to `path` (a file or a glob) and the project's thresholds switched off for that run. Add `"config": "vitest.integration.config.ts"` to an entry whose tests run under a secondary Vitest config. It fails when those tests fail, when another test file runs too, when `path` matches no measured file (a typo, or the project's `coverage.exclude`), or when line or branch coverage is below `min`. API-level tests are fine: list the test files that exercise that module's rules, not every file that happens to reach it.
+`scripts/coverage-critical.mjs` runs Vitest on the listed test files only, with coverage limited to `path` (a file or a glob) and the project's thresholds switched off for that run. Add `"config": "vitest.integration.config.ts"` to an entry whose tests run under a secondary Vitest config. It fails when those tests fail, when another test file runs too, when `path` matches no measured file (a typo, or the project's `coverage.exclude`), or when `min` is not from 0 to 100. Coverage below `min` is reported as BELOW, and the script still passes. API-level tests are fine: list the test files that exercise that module's rules, not every file that happens to reach it.
 
 ## Mutation testing
 

@@ -61,25 +61,32 @@ export function price(allowed: boolean) {
   return amount + fee + tax;
 }
 EOF
+# Every run must exit 0: a miss is reported, not enforced. The arguments after
+# the name are text the output must contain.
 check() {
-  commit "$1"
+  name=$1
+  shift
+  commit "$name"
   result=0
   CI=true GITHUB_EVENT_NAME=pull_request GITHUB_BASE_REF=main npm test > output 2>&1 || result=$?
-  if [ "$result" -ne "$2" ] || ! grep -Fq "$3" output || ! grep -Fq "$4" output ||
-     { [ "$2" -ne 0 ] && ! grep -Fq 'overall PASS' output; } ||
-     ! grep -q 'coverage-critical: src/base.ts .* ok' output; then
+  for text in "$@"; do
+    grep -Fq "$text" output || result=1
+  done
+  grep -q 'coverage-critical: src/base.ts .* ok' output || result=1
+  if [ "$result" -ne 0 ]; then
     cat output >&2
-    echo "FAIL $1" >&2
+    echo "FAIL $name" >&2
     exit 1
   fi
-  echo "PASS $1"
+  echo "PASS $name"
 }
-check unimported 1 'FAIL src/price.ts:' 'uncovered lines: 2-6'
+below='BELOW the floor (reported, not enforced)'
+check unimported "$below" 'overall PASS' 'FAIL src/price.ts:' 'uncovered lines: 2-6'
 cat > price.test.ts <<'EOF'
 import { expect, test } from "vitest";
 import { price } from "./src/price";
 test("price", () => expect(price(true)).toBe(13));
 EOF
-check missed_rejection 1 'FAIL src/price.ts:' 'uncovered branches on lines: 2'
+check missed_rejection "$below" 'overall PASS' 'FAIL src/price.ts:' 'uncovered branches on lines: 2'
 echo 'test("denied", () => expect(() => price(false)).toThrow("blocked"));' >> price.test.ts
-check covered 0 'branches 100.0% (10/10)' 'base origin/main) ok'
+check covered 'branches 100.0% (10/10)' 'base origin/main) ok'

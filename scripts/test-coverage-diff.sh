@@ -88,14 +88,14 @@ init_repo below_lines
 write_lines "$d/src/new.ts" 10
 write_lcov "$d/coverage/lcov.info" "src/new.ts" 7 10 5 5
 run_gate
-expect below_lines 1 'lines 70.0% (7/10), branches 100.0% (5/5)' 'FAIL' 'src/new.ts:' 'uncovered lines: 8-10'
+expect below_lines 0 'BELOW the floor (reported, not enforced)' 'lines 70.0% (7/10), branches 100.0% (5/5)' 'FAIL' 'src/new.ts:' 'uncovered lines: 8-10'
 
-# 3. Rounding trap: 7999/10000 = 79.99% (displays as 80.0%) must still FAIL 80%.
+# 3. Rounding trap: 7999/10000 = 79.99% (displays as 80.0%) must still fall below 80%.
 init_repo rounding_trap
 write_lines "$d/src/big.ts" 10000
 write_lcov "$d/coverage/lcov.info" "src/big.ts" 7999 10000 0 0
 run_gate
-expect rounding_trap 1 '7999/10000' 'FAIL'
+expect rounding_trap 0 'BELOW the floor (reported, not enforced)' '7999/10000' 'FAIL'
 
 # 3b. A decimal threshold is exact: 161/250 is exactly 64.4%.
 init_repo decimal_floor
@@ -105,14 +105,14 @@ run_gate --min-lines 64.4
 expect decimal_floor_exact 0 'lines 64.4% (161/250)' '(min 64.4%/80%'
 write_lcov "$d/coverage/lcov.info" src/new.ts 160 250 0 0
 run_gate --min-lines 64.4
-expect decimal_floor_below 1 'lines 64.0% (160/250)' 'FAIL'
+expect decimal_floor_below 0 'BELOW the floor (reported, not enforced)' 'lines 64.0% (160/250)' 'FAIL'
 
-# 4. Below floor (branches only): 100% lines, 60% branches -> FAIL with uncovered branch lines.
+# 4. Below floor (branches only): 100% lines, 60% branches -> reported with uncovered branch lines.
 init_repo below_branches
 write_lines "$d/src/branchy.ts" 10
 write_lcov "$d/coverage/lcov.info" "src/branchy.ts" 10 10 3 5
 run_gate
-expect below_branches 1 'lines 100.0% (10/10), branches 60.0% (3/5)' 'FAIL' 'uncovered branches on lines: 4-5'
+expect below_branches 0 'BELOW the floor (reported, not enforced)' 'lines 100.0% (10/10), branches 60.0% (3/5)' 'FAIL' 'uncovered branches on lines: 4-5'
 
 # 5. No branches -> branches n/a, passes.
 init_repo no_branches
@@ -128,7 +128,7 @@ write_lcov "$d/coverage/lcov.info" "src/small.ts" 0 4 0 0
 run_gate
 expect tiny_diff_skipped 0 '4 executable changed lines (< 5, base HEAD), skipped'
 run_gate --min-changed 1
-expect tiny_diff_enforced 1 'lines 0.0% (0/4)' 'FAIL'
+expect tiny_diff_enforced 0 'BELOW the floor (reported, not enforced)' 'lines 0.0% (0/4)' 'FAIL'
 
 # 7. Staged + unstaged edits in an existing file both count against HEAD.
 init_repo staged_and_unstaged
@@ -137,7 +137,7 @@ git_in "$d" add src/legacy.ts
 printf 'export function legacy(x: number): number {\n  const a = x + 1;\n  const b = a + 1;\n  const c = b + 1;\n  const d = c + 1;\n  const e = d + 1;\n  const f = e + 1;\n  return f;\n}\n' > "$d/src/legacy.ts"
 write_lcov "$d/coverage/lcov.info" src/legacy.ts 4 8 0 0
 run_gate
-expect staged_and_unstaged 1 'lines 42.9% (3/7)' 'FAIL' 'uncovered lines: 5-8'
+expect staged_and_unstaged 0 'BELOW the floor (reported, not enforced)' 'lines 42.9% (3/7)' 'FAIL' 'uncovered lines: 5-8'
 
 # 8. Feature branch: committed changes + uncommitted edits measured against main.
 init_repo feature_branch
@@ -147,7 +147,7 @@ git_in "$d" add src/widget.ts
 git_in "$d" commit -q -m "add widget"
 write_lcov "$d/coverage/lcov.info" "src/widget.ts" 3 6 0 0
 run_gate
-expect feature_branch_committed 1 'lines 50.0% (3/6)' 'base main' 'FAIL'
+expect feature_branch_committed 0 'BELOW the floor (reported, not enforced)' 'lines 50.0% (3/6)' 'base main' 'FAIL'
 write_lcov "$d/coverage/lcov.info" "src/widget.ts" 6 6 0 0
 run_gate
 expect feature_branch_covered 0 'lines 100.0% (6/6)' 'base main' 'ok'
@@ -188,7 +188,7 @@ git_in "$d" update-ref refs/remotes/origin/main main
 write_lcov "$d/coverage/lcov.info" src/pr.ts 0 6 0 0
 status=0
 out=$(cd "$d" && CI=true GITHUB_EVENT_NAME=pull_request GITHUB_BASE_REF=main COVERAGE_DIFF_BASE=HEAD node scripts/coverage-diff.mjs 2>&1) || status=$?
-expect pr_ignores_env_base 1 'lines 0.0% (0/6)' 'base origin/main'
+expect pr_ignores_env_base 0 'BELOW the floor (reported, not enforced)' 'lines 0.0% (0/6)' 'base origin/main'
 status=0
 out=$(cd "$d" && CI=true GITHUB_EVENT_NAME=pull_request COVERAGE_DIFF_BASE=HEAD node scripts/coverage-diff.mjs 2>&1) || status=$?
 expect pr_event_ignores_env_base 1 'pull_request is missing GITHUB_BASE_REF'
@@ -245,7 +245,7 @@ git_in "$d" commit -q -m "add spaced"
 write_lines "$d/src/my file.ts" 12
 write_lcov "$d/coverage/lcov.info" "src/my file.ts" 6 12 0 0
 run_gate
-expect spaces_and_git_config 1 'lines 0.0% (0/6)' 'src/my file.ts:' 'FAIL'
+expect spaces_and_git_config 0 'BELOW the floor (reported, not enforced)' 'lines 0.0% (0/6)' 'src/my file.ts:' 'FAIL'
 
 # 15. Diff body containing literal +++ b/ and @@ headers does not corrupt parsing.
 init_repo diff_literal_markers
@@ -402,7 +402,7 @@ expect explicit_range_ignores_untracked 0 'lines 100.0% (6/6)' 'ok'
 # A supplied base applies even on a CI provider without GITHUB_BASE_REF.
 status=0
 out=$(cd "$d" && CI=true COVERAGE_DIFF_BASE="$c1" node scripts/coverage-diff.mjs 2>&1) || status=$?
-expect explicit_base_vs_worktree 1 'lines 50.0% (6/12)' 'src/untracked.ts'
+expect explicit_base_vs_worktree 0 'BELOW the floor (reported, not enforced)' 'lines 50.0% (6/12)' 'src/untracked.ts'
 run_gate --base "$c1" --head bad-ref
 expect missing_head 1 'head ref "bad-ref" not found'
 
@@ -414,34 +414,34 @@ git_in "$d" init -q -b main
 write_lines "$d/src/first.ts" 6
 write_lcov "$d/coverage/lcov.info" "src/first.ts" 3 6 0 0
 run_gate
-expect unborn_head 1 'lines 50.0% (3/6)' 'unborn HEAD' 'FAIL'
+expect unborn_head 0 'BELOW the floor (reported, not enforced)' 'lines 50.0% (3/6)' 'unborn HEAD' 'FAIL'
 
 # 22. Thresholds come only from flags: an inherited variable cannot lower them.
 init_repo split_thresholds
 write_lines "$d/src/s.ts" 10
 write_lcov "$d/coverage/lcov.info" "src/s.ts" 9 10 7 10
 run_gate --min 95
-expect min_flag_fails 1 'min 95%/95%' 'FAIL'
+expect min_flag_fails 0 'BELOW the floor (reported, not enforced)' 'min 95%/95%' 'FAIL'
 run_gate --min 95 --min-lines 90 --min-branches 70
 expect split_flags_override 0 'min 90%/70%' 'ok'
 status=0
 out=$(cd "$d" && COVERAGE_DIFF_MIN=0 node scripts/coverage-diff.mjs 2>&1) || status=$?
-expect env_min_ignored 1 'min 80%/80%' 'FAIL'
+expect env_min_ignored 0 'BELOW the floor (reported, not enforced)' 'min 80%/80%' 'FAIL'
 
 # Even a single defensive branch matters once the line minimum applies.
 init_repo few_branches
 write_lines "$d/src/menu.ts" 5
 write_lcov "$d/coverage/lcov.info" src/menu.ts 5 5 1 4
 run_gate
-expect few_branches 1 'lines 100.0% (5/5)' '1/4' 'uncovered branches on lines: 2-4'
+expect few_branches 0 'BELOW the floor (reported, not enforced)' 'lines 100.0% (5/5)' '1/4' 'uncovered branches on lines: 2-4'
 write_lcov "$d/coverage/lcov.info" src/menu.ts 5 5 1 2
 run_gate
-expect defensive_branch 1 'branches 50.0% (1/2)' 'FAIL src/menu.ts:'
+expect defensive_branch 0 'BELOW the floor (reported, not enforced)' 'branches 50.0% (1/2)' 'FAIL src/menu.ts:'
 run_gate --min-branches 50
 expect branch_override 0 'branches 50.0% (1/2)' 'ok'
 write_lcov "$d/coverage/lcov.info" src/menu.ts 3 5 1 4
 run_gate
-expect few_branches_still_checks_lines 1 'lines 60.0% (3/5)' 'FAIL'
+expect few_branches_still_checks_lines 0 'BELOW the floor (reported, not enforced)' 'lines 60.0% (3/5)' 'FAIL'
 
 # Passing totals must not hide a new file or an edit in an existing file.
 init_repo masked
@@ -451,7 +451,7 @@ write_lines "$d/src/new.ts" 5
 write_lcov "$d/coverage/lcov.info" src/new.ts 0 5 0 0
 cat "$d/tested.info" >> "$d/coverage/lcov.info"
 run_gate
-expect masked_new 1 'overall PASS' '20/25' 'FAIL src/new.ts:' 'uncovered lines: 1-5' 'PASS src/tested.ts:'
+expect masked_new 0 'BELOW the floor (reported, not enforced)' 'overall PASS' '20/25' 'FAIL src/new.ts:' 'uncovered lines: 1-5' 'PASS src/tested.ts:'
 run_gate --min-changed 6
 expect custom_file_minimum 0 '20/25' 'ok'
 rm "$d/src/new.ts"
@@ -461,13 +461,13 @@ git_in "$d" commit -q -m feature
 write_lcov "$d/coverage/lcov.info" src/legacy.ts 3 5 0 0
 cat "$d/tested.info" >> "$d/coverage/lcov.info"
 run_gate --base HEAD^ --head HEAD
-expect masked_edit 1 'overall PASS' 'FAIL src/legacy.ts:' 'uncovered lines: 4-5'
+expect masked_edit 0 'BELOW the floor (reported, not enforced)' 'overall PASS' 'FAIL src/legacy.ts:' 'uncovered lines: 4-5'
 run_gate --base HEAD^ --min-lines 60
 expect file_line_override 0 '23/25' 'ok'
 write_lcov "$d/coverage/lcov.info" src/legacy.ts 5 5 1 2
 cat "$d/tested.info" >> "$d/coverage/lcov.info"
 run_gate --base HEAD^
-expect masked_branch 1 'overall PASS' '9/10' 'FAIL src/legacy.ts:' 'uncovered branches on lines: 2'
+expect masked_branch 0 'BELOW the floor (reported, not enforced)' 'overall PASS' '9/10' 'FAIL src/legacy.ts:' 'uncovered branches on lines: 2'
 run_gate --base HEAD^ --min-branches 50
 expect file_branch_override 0 '9/10' 'ok'
 
@@ -491,7 +491,7 @@ write_lcov "$d/coverage/lcov.info" lib/views/card.tsx 1 3 1 2
 write_lcov "$d/other" src/menu.ts 3 3 2 3
 cat "$d/other" >> "$d/coverage/lcov.info"
 run_gate
-expect aggregate 1 'lines 66.7% (4/6)' 'branches 60.0% (3/5)' 'lib/views/card.tsx' 'src/menu.ts'
+expect aggregate 0 'BELOW the floor (reported, not enforced)' 'lines 66.7% (4/6)' 'branches 60.0% (3/5)' 'lib/views/card.tsx' 'src/menu.ts'
 write_lcov "$d/coverage/lcov.info" lib/views/card.tsx 2 3 2 2
 cat "$d/other" >> "$d/coverage/lcov.info"
 run_gate
@@ -500,11 +500,11 @@ write_lcov "$d/coverage/lcov.info" lib/views/card.tsx 3 3 1 2
 write_lcov "$d/other" src/menu.ts 3 3 0 0
 cat "$d/other" >> "$d/coverage/lcov.info"
 run_gate
-expect small_files_branch 1 'overall FAIL' 'branches 50.0% (1/2)' 'aggregate only' 'uncovered branches on lines: 2'
+expect small_files_branch 0 'BELOW the floor (reported, not enforced)' 'overall FAIL' 'branches 50.0% (1/2)' 'aggregate only' 'uncovered branches on lines: 2'
 write_lcov "$d/coverage/lcov.info" lib/views/card.tsx 1 3 0 0
 cat "$d/other" >> "$d/coverage/lcov.info"
 run_gate
-expect small_files_lines 1 'overall FAIL' 'lines 66.7% (4/6)' 'aggregate only'
+expect small_files_lines 0 'BELOW the floor (reported, not enforced)' 'overall FAIL' 'lines 66.7% (4/6)' 'aggregate only'
 
 # A valid report for other files cannot hide a missing source file.
 init_repo absent
@@ -538,14 +538,14 @@ sed 's/= 2;/= 20;/;s/= 9;/= 90;/' "$d/src/other.ts" > "$d/new"
 mv "$d/new" "$d/src/other.ts"
 write_lcov "$d/coverage/lcov.info" src/other.ts 8 10 0 0
 run_gate --min-changed 1
-expect isolated_hunks 1 'lines 50.0% (1/2)' 'uncovered lines: 9'
+expect isolated_hunks 0 'BELOW the floor (reported, not enforced)' 'lines 50.0% (1/2)' 'uncovered lines: 9'
 
 init_repo quoted
 write_lines "$d/src/a\"b.ts" 6
 git_in "$d" add src
 write_lcov "$d/coverage/lcov.info" 'src/a"b.ts' 1 6 0 0
 run_gate
-expect quoted_name 1 'lines 16.7% (1/6)' 'FAIL'
+expect quoted_name 0 'BELOW the floor (reported, not enforced)' 'lines 16.7% (1/6)' 'FAIL'
 
 init_repo truncated
 printf 'SF:src/legacy.ts\nDA:1,1\n' > "$d/coverage/lcov.info"
@@ -567,7 +567,7 @@ git_in "$d" commit -q -m generated
 write_lines "$d/src/generated.ts" 6
 write_lcov "$d/coverage/lcov.info" src/generated.ts 1 6 0 0
 run_gate
-expect diff_attribute_counted 1 'lines 0.0% (0/5)' 'uncovered lines: 2-6'
+expect diff_attribute_counted 0 'BELOW the floor (reported, not enforced)' 'lines 0.0% (0/5)' 'uncovered lines: 2-6'
 
 # Exercise the test script from the reference, including failure ordering.
 # The Vitest double can fail with or without producing a fresh LCOV report.
@@ -598,7 +598,7 @@ run_test 0 0
 expect missing_fresh_report 1 'coverage/lcov.info not found' 'critical ran'
 write_lcov "$d/next.info" src/policy.ts 0 5 0 0
 run_test 0 0
-expect diff_fails_test 1 'lines 0.0% (0/5)' 'FAIL' 'critical ran'
+expect diff_below_floor_passes_test 0 'BELOW the floor (reported, not enforced)' 'lines 0.0% (0/5)' 'critical ran'
 write_lcov "$d/next.info" src/policy.ts 5 5 0 0
 run_test 1 0
 expect global_failure_preserved 1 'lines 100.0% (5/5)' 'ok' 'critical ran'

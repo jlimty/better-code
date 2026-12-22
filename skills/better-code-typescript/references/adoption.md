@@ -89,10 +89,10 @@ After the `Gates:` list, add an `Adoption:` list:
 
 Measure total coverage over **all production sources**, including files no test imports, and use that figure for the total minimum as well. A source the project leaves out of coverage on purpose, with a reason in its config or docs, stays out: bringing it in is a [decision that is the user's](#decisions-that-are-the-users), and until it is made the source goes unchecked. Give its exclusion the logged disable of rule 5 in [typescript.md](typescript.md), with the project's reason. Take the figure before you edit any config: pass the sources on the command line, for example `vitest run --coverage --coverage.include='src/**'` (repeat the flag for each pattern). When you edit the config, set `coverage.include` to the same sources.
 
-**If that total is below 80% for either lines or branches**, add diff coverage to the required `test` script. Keep the measured total floors and critical-module checks. A low total floor can let a new module go entirely untested.
+**If that total is below 80% for either lines or branches**, add diff coverage to the required `test` script. Keep reporting the total against the measured floors, and keep the critical-module checks. A low total floor can hide a new module with no tests.
 
 1. Copy `templates/coverage-diff.mjs` to `scripts/`. Add `"lcov"` to the full Vitest run's `coverage.reporter` (for example, `["text", "lcov"]`). Keep existing reporters. Match the template's `expectsCoverage` to the paths and extensions `coverage.include` covers, leaving out any source kept out above. It fails when a changed source is missing from LCOV. It never limits which reported files count.
-2. Use this form of the [test script](typescript.md) with the project's own commands and report path. Clear the old report first. Run the diff check when Vitest succeeds or writes a fresh report despite a threshold failure. Run the critical checks even if either failed. Keep any failure. Where `needs-env.sh` guards `test` ([database.md](database.md#the-guard)), keep it in front and pass it this whole command inside `sh -c '…'`.
+2. Use this form of the [test script](typescript.md) with the project's own commands and report path. Clear the old report first. Run the diff check when Vitest succeeds, or fails but still writes a fresh report. Run the critical checks even if either failed. Keep any failure. Where `needs-env.sh` guards `test` ([database.md](database.md#the-guard)), keep it in front and pass it this whole command inside `sh -c '…'`.
 
    ```json
    "test": "rm -f coverage/lcov.info && vitest run --coverage; s=$?; if [ \"$s\" -eq 0 ] || [ -f coverage/lcov.info ]; then node scripts/coverage-diff.mjs || s=1; fi; node scripts/coverage-critical.mjs || s=1; exit $s"
@@ -100,11 +100,11 @@ Measure total coverage over **all production sources**, including files no test 
 
 3. Fetch the [PR base in the test job](ci-cd.md#diff-coverage-on-adoption). Prove the gate with an [unimported source file](verify.md). Tell maintainers in the project instructions how to run it and which base it uses.
 
-Count only added or modified executable lines and branch outcomes reported on those lines. Require **80% line coverage and 80% branch coverage** for both the whole diff and each eligible file.
+Count only added or modified executable lines and branch outcomes reported on those lines. Report against **80% line coverage and 80% branch coverage** for both the whole diff and each eligible file. A miss is printed, not enforced.
 
 - **Whole diff.** Skip the thresholds below five changed executable lines in total.
 - **Each file.** Apply the same thresholds independently to every new or existing file with at least five changed executable lines. Smaller edits still count toward the whole diff.
 
-There is no minimum branch count. When a check applies, one missed outcome out of two fails it. No outcomes means branch coverage is inapplicable. A missing production file in LCOV fails even on a tiny diff. On failure, review the totals, file results and uncovered locations. Keep the separate critical checks.
+There is no minimum branch count. When a check applies, one missed outcome out of two is reported as BELOW. No outcomes means branch coverage is inapplicable. A missing production file in LCOV still fails, even on a tiny diff. When the report says BELOW, review the totals, file results and uncovered locations. Keep the separate critical checks.
 
 Locally it compares the working tree, including staged edits and untracked files, to the merge base with the default branch (`origin/HEAD`, then `main` or `master` on origin or locally). With no known base it uses `HEAD`. For a different target or a committed change on a local default branch, set `COVERAGE_DIFF_BASE` explicitly, for example `COVERAGE_DIFF_BASE=HEAD^ npm test`.

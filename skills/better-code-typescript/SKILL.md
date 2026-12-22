@@ -9,7 +9,7 @@ description: Use when starting a new TypeScript or Node.js project, service, API
 
 Set the repository up the way you normally would. This skill is the part you leave out by default: the controls that make AI-written code safe for a human to review and keep it safe as the project grows.
 
-**When the whole contract applies (see Scope), the repository is not ready until every item below exists.** Each item is an addition to your usual setup, not a replacement. The check command is `npm run check`.
+**When the whole contract applies (see Scope), the repository is not ready until every item below exists.** The check command is `npm run check`.
 
 For a new repository, two choices protect the error-handling gate (an existing repository keeps its own version and linter; see [references/adoption.md](references/adoption.md#typescript-specifics)):
 
@@ -48,7 +48,7 @@ Paths under `references/` and `templates/` are relative to the folder this file 
 | [references/verify.md](references/verify.md) | you are proving gates before reporting done |
 | [references/optional-ci.md](references/optional-ci.md) | the user asks for SonarQube, Semgrep, Trivy/SBOM or browser tests, or the repository already has Sonar config, a browser UI or an SBOM/SAST job |
 
-For an audit, read each one that fits the repository (except `verify.md`). They say what to check for; change nothing.
+For an audit, read each one that fits (except `verify.md`). They say what to check for; change nothing.
 
 ## The contract
 
@@ -57,19 +57,20 @@ For an audit, read each one that fits the repository (except `verify.md`). They 
 <!-- shared:agents-md-sections -->
 Keep every line of the project's instructions. New repos get `AGENTS.md` and a `CLAUDE.md` containing only `@AGENTS.md`. Add the import to existing `CLAUDE.md` only if it works on a fresh clone ([adoption.md](references/adoption.md)).
 
-Merge both tables' guidance using the project's commands, paths, layout and conventions. Lead additions with one short section on the first three rows. Group the rest by when it applies.
+Merge both tables' guidance using the project's commands, paths, layout and conventions. Lead additions with one short section on the first four rows. Group the rest by when it applies.
 
 | Section | What it must say |
 |---|---|
-| **Behaviour** | List each current spec's path. If none exists, create one with rules before code. Check a feature exists before extending it. Build a missing prerequisite only if the request covers it and its contract is clear. Otherwise report the blocker and finish independent work in scope. Mark unbuilt behaviour in the first edit to its rule using local conventions or `[pending]` after the ID. On existing rules mark only the new clause. Keep IDs and tests. Clear the mark when the code works and a relevant test passes. |
-| **Tests** | Derive assertions from the rules. Check fixture formats and units against the defining schema, producer or a known valid fixture. Every rule, including pending ones, needs a test whose own name has its ID at a word start. Comments, docstrings, files, classes, suites, subtests and unconditional skips don't count (see language reference). Review conditional and in-body skips. |
+| **Behaviour** | List each current spec's path. If none exists, create one with this change's rules. Check a feature exists before extending it. Build a missing prerequisite only if the request covers it and its contract is clear. Otherwise report the blocker and finish independent work in scope. Write or update a change's rules alongside its code and tests, in any order. Don't stop after writing rules: finish the code and its tests. Behaviour is built when the code works and a test for it passes. Keep existing IDs and tests. For behaviour you didn't build, drop its new rule or clause and its new tests, and report it as unfinished. |
+| **Tests** | Assertions check what the rules say. Every rule needs a test whose own name has its ID at a word start. Comments, docstrings, files, classes, suites, subtests and unconditional skips don't count (see language reference). Review conditional and in-body skips. |
+| **Data formats** | List stored fields whose format type checks miss (dates, money units, codes, ID shapes) and their schemas; keep it current. Tests build such records with one builder per type that runs its schema. |
 | **Verification** | Name the full check command. Run it after the last edit, even if focused tests passed. Fix failures the change caused and rerun. A failure is pre-existing only if the starting state shows it. Never accept advisories or weaken checks, thresholds, baselines or rules to pass. Report the command, observed result, unfinished work and why checks failed or didn't run. |
 | **Rule IDs** | A stable ID starts a bold list label (`- **BOOK-1** …`) or a table row's first cell. Fenced examples don't count. See `scripts/rule-coverage.sh` where installed. Unknown IDs under active prefixes fail. Remove a prefix's tests with its last rule. |
 | **Gate changes** | Prove each new or changed gate fails on deliberate violations and missing or crashing tools. Restore and show a pass. |
 | **Sandbox** | Never bypass sandbox blocks by changing code, tests, config or dependencies, using substitutes or skipping tests. Report `not run` with the command and refusal. Claim CI passes only from a run you saw. |
 | **High-risk** | Flag arithmetic and money (overflow, rounding), time and zones, concurrency, SQL and transactions, auth, input validation, CI gates, deploy settings, new dependencies, and spec departures for line-by-line human review before commit. |
 | **AI review log** | Log every notable AI mistake in `docs/ai-review-log.md` with its cause, detection, fix and guardrail decision. Prefer lint, then a test, then an instruction, or explain why none fits. |
-| **Handoff** | Final messages and PR descriptions carry both labels. `High-risk:` lists a file and lines or a named function, constraint or migration for each risk, or `none`. `Review log:` gives the logged mistake and guardrail, or "no mistake of mine to log". |
+| **Handoff** | Final handoffs (done or blocked) and PR descriptions carry both labels, not progress notes. `High-risk:` lists a file and lines or a named function, constraint or migration for each risk, or `none`. `Review log:` gives the logged mistake and guardrail, or "no mistake of mine to log". |
 | **Decisions** | Record lasting decisions in `docs/adr/NNNN-title.md` (context, decision, consequences). Amend or supersede revisited records in the same change. |
 
 Copy `templates/ai-review-log.md` and `templates/adr.md` for new files. Record the first ADR (`0001-*.md`) on setup.
@@ -77,12 +78,12 @@ Copy `templates/ai-review-log.md` and `templates/adr.md` for new files. Record t
 
 | Section | What it must say |
 |---|---|
-| **Errors** | Never drop an error. Every promise is awaited, returned, or given a handler that uses the error. Every `catch` binds the error and uses it: handle a specific case, log it with its stack, or rethrow with `{ cause: error }`. `catch {}`, `catch { return null }` and `.catch(() => {})` do not handle it; lint rejects them. |
+| **Errors** | Never drop an error. Every promise is awaited, returned, or given a handler that uses the error. Every `catch` binds the error and uses it: handle a specific case, log it with its stack, or rethrow with `{ cause: error }`. Lint rejects `catch {}`, `catch { return null }` and `.catch(() => {})`. |
 | **TypeScript rules lint cannot check** | Copy in "Rules for AGENTS.md" from [references/typescript.md](references/typescript.md). |
 
 ### 2. `npm run check` has these gates
 
-On top of your formatter check, `tsc --noEmit` with `strict`, and Vitest with a coverage floor:
+On top of your formatter check, `tsc --noEmit` with `strict`, and Vitest with coverage:
 
 - **Every gate runs**: in a new repository `check` is `sh scripts/check.sh <gates>` (copy `templates/check.sh`), which runs them all and names each one that failed or was not run. An existing check command stays and gains the gates ([references/adoption.md](references/adoption.md#typescript-specifics)).
 - **`lint`**: every row under "Lint additions" in [references/typescript.md](references/typescript.md#lint-additions) must fail when shown. Copy `templates/eslint.config.mjs` (add to it, never remove). Existing repositories keep their linter ([references/adoption.md](references/adoption.md#typescript-specifics)) or use oxlint on TypeScript 7 ([references/typescript-7.md](references/typescript-7.md)).
@@ -92,8 +93,8 @@ On top of your formatter check, `tsc --noEmit` with `strict`, and Vitest with a 
 <!-- /shared:secrets-fixtures -->
 - **`rules`**: every spec rule has a test whose own name carries its ID, and no test names an unknown ID under a used prefix. Copy `templates/rules.sh` and `templates/rule-coverage.sh`.
 - **`audit`**: `npm audit` over production dependencies at `moderate` and the whole tree at `high`, then `npm audit signatures` via `templates/audit-signatures.sh` (npm only; for pnpm, Yarn or Bun see [references/adoption.md](references/adoption.md#typescript-specifics)). Blocking.
-- **Coverage gate with critical modules**: a total minimum in `vitest.config.ts`, plus a higher bar for critical modules (billing, auth, scheduling rules), each measured from its own tests only via `templates/coverage-critical.mjs`. No source file is hidden by `coverage.exclude` or an ignore comment without a logged reason. Keep each critical rule in a small module of its own.
-- **`test:race`**, when requests can write shared state concurrently: the concurrency tests 20 times in a row, in `check` and CI, against the real store over separate connections (an in-process stand-in like PGlite, SQLite `:memory:` or a mock cannot race). Leave out and say so in `AGENTS.md` when nothing writes shared state concurrently.
+- **Coverage report with critical modules**: the total, plus a higher bar for critical modules (billing, auth, scheduling rules), each measured from its own tests only via `templates/coverage-critical.mjs`. A floor miss is reported, never failing `test`, locally or in CI. No source file is hidden by `coverage.exclude` or an ignore comment without a logged reason. Keep each critical rule in its own small module.
+- **`test:race`**, when requests can write shared state concurrently: the concurrency tests 20 times in a row, in `check` and CI, against the real store over separate connections (PGlite, SQLite `:memory:` or a mock cannot race). Leave out and say so in `AGENTS.md` when nothing writes shared state concurrently.
 - **`test:server`**, when a new project starts a server: the only tests that open a port ([references/http-server.md](references/http-server.md)).
 - **A gate that needs a database or another service** goes through `templates/needs-env.sh` ([references/database.md](references/database.md)): `test:race`, and `test` too where the whole suite needs it. In CI it always runs.
 - **`mutation`** (not in `check`; report-only in CI): StrykerJS over critical modules that hold logic (comparisons, arithmetic, boundaries), with `templates/mutation-report.mjs`. Zero tested mutants is a failure, not a score. **If your sandbox refuses to install it, set the gate up anyway** ([references/typescript.md](references/typescript.md#toolchain-and-pinning)): `not run`, not left out.
@@ -114,7 +115,7 @@ On top of your formatter check, `tsc --noEmit` with `strict`, and Vitest with a 
 
 Run `npm run check` and show each new or changed gate failing once on a deliberate violation, then restore: read [references/verify.md](references/verify.md) for each gate's proof and the full files checklist.
 
-`check` ends with a `check: not run:` line naming each gate that needs something this machine lacks: `test` and `test:race` without their database, `secrets` with no network and no gitleaks. List each as `not run` and show it in CI. Do not remove any of them from `check`, and do not start a database or a container to run one unless the user has said you may.
+`check` ends with `check: not run:` naming each gate that needs something this machine lacks: `test` and `test:race` without their database, `secrets` with no network and no gitleaks. List each as `not run` and show it in CI. Do not remove any from `check`, and do not start a database or a container to run one unless the user says you may.
 
 <!-- shared:verify-report -->
 **Scratch work outside the repository goes in a folder you made.** Create it with `mktemp -d`, as in `mktemp -d "${TMPDIR:-/tmp}/proof.XXXXXX"`, never under a fixed name such as `/tmp/proof`: other sessions share the temp folder. Leave these folders in place: list them in your final message and offer to delete them.

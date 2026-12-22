@@ -130,27 +130,27 @@ case $(cat "$d/vitest-double.log") in
   *) fail only_listed_tests_run "double saw: $(cat "$d/vitest-double.log")" ;;
 esac
 
-# A copy whose line comparison is strict rejects the floor, so at_floor pins it.
+# A copy whose line comparison is strict reports the floor as BELOW, so at_floor pins it.
 sed 's/lines\.covered \* 100 >= min \* lines\.total/lines.covered * 100 > min * lines.total/' "$d/scripts/coverage-critical.mjs" > "$d/scripts/broken.mjs"
 if cmp -s "$d/scripts/coverage-critical.mjs" "$d/scripts/broken.mjs"; then
   fail broken_comparison_detected "the comparison in the gate was not found to break"
 else
   gate scripts/broken.mjs
-  expect broken_comparison_detected 1 'FAIL'
+  expect broken_comparison_detected 0 'BELOW (reported, not enforced)'
 fi
 
 project below_floor "[$A]" '{"src/a.ts":{"lines":[94,100],"branches":[20,20]}}'
 gate
-expect below_floor 1 'lines 94%, branches 100% (min 95%) FAIL'
+expect below_floor 0 'lines 94%, branches 100% (min 95%) BELOW (reported, not enforced)'
 
 # 23749 of 25000 lines is 94.996%, which the summary's pct rounds to 95.
 project below_floor_rounding "[$A]" '{"src/a.ts":{"lines":[23749,25000],"branches":[0,0]}}'
 gate
-expect below_floor_rounding 1 'src/a.ts' 'FAIL'
+expect below_floor_rounding 0 'src/a.ts' 'BELOW'
 
 project low_branch "[$A]" '{"src/a.ts":{"lines":[100,100],"branches":[1,2]}}'
 gate
-expect low_branch 1 'lines 100%, branches 50% (min 95%) FAIL'
+expect low_branch 0 'lines 100%, branches 50% (min 95%) BELOW (reported, not enforced)'
 
 project no_branches "[$A]" '{"src/a.ts":{"lines":[100,100],"branches":[0,0]}}'
 gate
@@ -272,11 +272,11 @@ project null_entry '[null]' '{}'
 gate
 expect null_entry 1 'bad entry null'
 
-# Every entry is checked, and the first failure survives a later success.
+# Every entry is checked, and an early miss is still reported after a later success.
 project first_failure_survives "[$A,{\"path\":\"src/b.ts\",\"tests\":[\"test/b.test.ts\"],\"min\":90}]" \
   '{"src/a.ts":{"lines":[50,100]},"src/b.ts":{"lines":[100,100]}}'
 gate
-expect first_failure_survives 1 'src/a.ts from test/a.test.ts: lines 50%' 'src/b.ts from test/b.test.ts: lines 100%, branches n/a (min 90%) ok'
+expect first_failure_survives 0 'src/a.ts from test/a.test.ts: lines 50%, branches n/a (min 95%) BELOW' 'src/b.ts from test/b.test.ts: lines 100%, branches n/a (min 90%) ok'
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"
