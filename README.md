@@ -30,6 +30,12 @@ You choose how to plan, write and review code. better-code works alongside workf
 
 4. **[Review the result](#review-the-result).** Check the diff, answer any outstanding questions, run the project's check command and review CI.
 
+5. **Ask what could go wrong in your app (optional).** The checks mostly guard new changes. This question asks the agent to look for dangers in the code you already have. You don't need the skill for it.
+
+   > What could go wrong in this app that would cost me money, lose data or let the wrong person in? Look through the code and tell me the worst ones, in words I can understand. I can't read code. Don't change anything.
+
+   We've tried it on one app so far. The answer can be wrong or miss something. Before the agent fixes a problem, ask it for a test that shows the problem.
+
 ### Recommended baseline models
 
 Use a stronger model at medium or high effort to audit the repository and set up the checks. Smaller models or `auto` tiers might skip the skill or stop halfway. Once you commit `AGENTS.md` and the check command, a cheaper model can do everyday work under those checks without the skill.
@@ -75,7 +81,7 @@ Read the agent's report before merging. It should cover:
 
 - **Gates:** each check, its status and the evidence.
 - **Adoption:** earlier failures, accepted and outstanding findings, code changes and decisions.
-- **Still at risk:** in plain words, where a mistake could cost money, lose data or let the wrong person in, or `none`. It can also offer one extra check. Say yes if you want it. This is what the agent noticed along the way, not a review of your code.
+- **Still at risk:** in plain words, where a mistake could cost money, lose data or let the wrong person in, or `none`. It can also offer one extra check. Say yes if you want it. This is what the agent noticed along the way, not a review of your code. To look further, [ask what could go wrong](#quick-start).
 
 On later changes, `AGENTS.md` asks the agent to end its report with a `High-risk:` list. The list names code that needs close review, such as rounding, time zones or concurrent writes.
 
