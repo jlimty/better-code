@@ -18,7 +18,7 @@ By 22 December the TypeScript skill had 12,221 words of instructions and 1,567 l
 - **The agent proves every case.** It makes each bad change, sees the command fail and name the file or package, then undoes the change.
 - **The checks stay in the project.** The models that do everyday work there don't load the skill.
 - **We don't change the skill to suit weaker models.** We recommend the lowest model that can handle everyday work in the projects it sets up.
-- **We don't polish the wording.** We change a skill when a real project lets a bad change through or blocks real work. We reworded the TypeScript skill nine times. Most of those edits were about false alarms. Even with the same wording, the agent gave two new projects different checks. Better wording doesn't make a weaker model stronger, and models change often. When one changes, we keep the skill as it is and test the new model.
+- **We don't polish the wording.** We change a skill when a real project lets a bad change through or blocks real work. We reworded the TypeScript skill nine times. Most of those edits were about false alarms. Even with the same wording, the agent gave two new projects different checks. Better wording doesn't make a weaker model stronger, and models change often. When one changes, we keep the skill as it is and [test the new model](../evals/new-model.md).
 - **We dropped** the scripts and settings, the numbered rules and their gate, critical-module coverage, mutation testing, the AI review log and the second instructions file. We also dropped the npm package signature check.
 
 Turned down:

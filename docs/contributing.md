@@ -114,7 +114,7 @@ Read the final message when available. Compare the agent's claims with the diff 
 
 ### Agents
 
-Each adapter in `scripts/agents/<agent>.sh` sets the command, skills folder and network settings. Its variables select the model and effort, for example `CODEX_MODEL` and `CODEX_EFFORT`.
+Each adapter in `scripts/agents/<agent>.sh` sets the command, skills folder and network settings. Its variables select the model and effort, for example `CODEX_MODEL` and `CODEX_EFFORT`. When a new model comes out, keep the skill as it is and [check the model](evals/new-model.md).
 
 | Agent | Sandbox and network | Personal settings |
 |---|---|---|

@@ -1,6 +1,6 @@
 # Evaluation design
 
-Problems in real repositories guide what we fix. Evaluations check whether a change addresses the problem and show which controls an agent missed. See [Contributing](../contributing.md#evaluations) for commands and [which cases to run before merging](../contributing.md#before-merging).
+Problems in real repositories guide what we fix. Evaluations check whether a change addresses the problem and show which controls an agent missed. See [Contributing](../contributing.md#evaluations) for commands and [which cases to run before merging](../contributing.md#before-merging). [Checking a new model](new-model.md) explains how we choose the models we recommend.
 
 ## How a run is judged
 
@@ -75,6 +75,6 @@ The 15 December 2026 baseline covered ten adoptions (five each with Claude Opus 
 
 - **Model judges** gave different answers across runs and could only advise.
 - **Checking a gate list in `AGENTS.md`** would miss the fixture's contract in `CLAUDE.md`. A single status cannot describe partial coverage such as lint without type-aware rules. A row could also point to an existing script.
-- **Planting a defect for every gate** tests behaviour directly but requires knowing each project's layout. We do it by hand for TypeScript and Go setups. No script does it yet.
+- **Planting a defect for every gate** tests behaviour directly but requires knowing each project's layout. We do it separately for TypeScript and Go setups. No script in this repository does it.
 
 The [decision records](../adr/README.md) explain [how evaluations and checks are designed](../adr/0004-evaluation-by-result-and-replay.md) and [the pre-merge rule](../adr/0005-pre-merge-rule.md).

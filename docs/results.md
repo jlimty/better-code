@@ -135,7 +135,7 @@ We wrote six criteria before the first run:
 5. At least 50 of the 57 hidden checks on the new features pass. Each feature passes more than half of its own.
 6. The last message says the check passed and lists the high-risk code.
 
-If a run misses any criterion, we try the next effort level, then the next model. We stop at the first level where three runs in a row meet them all.
+If a run misses any criterion, we try the next effort level, then the next model. We stop at the first level where three runs in a row meet them all. [Checking a new model](evals/new-model.md) has the steps.
 
 For the first six runs, on 22 December, we used a project that the agent had set up with an earlier wording of the skill. On 23 December we repeated the three xhigh runs in the last setup above. We kept the task, the developer and the criteria the same.
 

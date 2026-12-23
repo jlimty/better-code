@@ -50,7 +50,7 @@ Most of these results come from the earlier, longer TypeScript skill. Only `gpt-
 
 When supervising `gpt-6-luna`, review each diff and handoff. Run the project's full check yourself before merging.
 
-See [results by agent](docs/results.md) for test results and the [evaluation design](docs/evals/design.md) for how runs are checked.
+See [results by agent](docs/results.md) for test results and the [evaluation design](docs/evals/design.md) for how runs are checked. To try a model we haven't tested, follow [Checking a new model](docs/evals/new-model.md).
 
 ## What changes during adoption
 
