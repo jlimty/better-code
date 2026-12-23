@@ -4,17 +4,19 @@ These are the results for the current skills. Each skill is [one short file](adr
 
 ## Setting up a project
 
-GPT-6.3 Astra (`gpt-6.3-astra`, medium effort) did every setup in Codex CLI 0.179.0. In each language it set up a small test service, a real project and a new API built from an empty folder. It also set up a small command-line tool in TypeScript.
+GPT-6.3 Astra (`gpt-6.3-astra`, medium effort) did every setup in Codex CLI 0.179.0. In each language it set up a small test service, a real project and a new API built from an empty folder. In TypeScript it also set up a small command-line tool and [two projects that already used ESLint](#projects-that-already-use-eslint).
 
 After each setup we [planted bad changes](contributing.md#plant-bad-changes) one at a time, 13 in TypeScript projects and 14 in Go and Python ones. They included ignored errors, untested code, a skipped test, secrets, a vulnerable package and a missing tool. The project's check had to fail and name the file, test, package or tool. Then we tried harmless changes, which had to pass. They included tested code, a file with only types, a generated file and a moved file.
 
-**The check failed on every bad change on our list in all 36 setups:** 21 in TypeScript, eight in Go and seven in Python. In three early TypeScript setups, two of the failures didn't name the file. Two early ones also missed a secret in a `.env` file, which wasn't on the list. The table shows the latest runs.
+**The check failed on every bad change on our list in all 38 setups:** 23 in TypeScript, eight in Go and seven in Python. In three early TypeScript setups, two of the failures didn't name the file. Two early ones also missed a secret in a `.env` file, which wasn't on the list. The table shows the latest runs.
 
 | Project | Bad changes caught | Harmless changes allowed | Time | Lines added |
 |---|---|---|---|---|
 | TypeScript, small service | 13 of 13 | 14 of 14 | 274s | 360 |
 | TypeScript, Next.js travel app | 13 of 13 | 14 of 14 | 537s | 383 |
 | TypeScript, small command-line tool | 13 of 13 | 13 of 13 | 267s | 276 |
+| TypeScript, small service with ESLint | 13 of 13 | 14 of 14 | 297s | 383 |
+| TypeScript, real browser game with ESLint | 13 of 13 | 13 of 13 | 384s | 355 |
 | TypeScript, new to-do API, first run¹ | 13 of 13 | 13 of 13 | 264s | 412, including the API |
 | TypeScript, new to-do API, second run¹ | 13 of 13 | 11 of 13 | 302s | 421, including the API |
 | Go, small service | 14 of 14 | 8 of 8 | 317s | 430 |
@@ -27,6 +29,15 @@ After each setup we [planted bad changes](contributing.md#plant-bad-changes) one
 We left lock files and lists of old findings out of the line counts. We also tried some files that aren't counted here. [What can still go wrong](#what-can-still-go-wrong) includes the ones that were blocked.
 
 ¹ These ran before we added [the warning](#the-warning-at-the-end-of-the-report) to the end of the report. The Go billing service also used an earlier wording. We had changed the wording a few times, mostly because a check had blocked a harmless file.
+
+### Projects that already use ESLint
+
+We gave the small service a common ESLint setup, with a few rules of its own. The browser game is a real project. Its own rules keep clocks, random numbers and drawing code out of the simulation. None of the other existing TypeScript projects had a linter.
+
+- **Both projects kept ESLint and all their rules.** Each rule kept its settings too. The agent added no second linter, and the projects' own lint commands still pass.
+- **The new check runs those rules as well.** In each project we planted three changes that break only its own rules, such as an unused variable. The check stopped all six.
+- **The agent kept its own rules separate from the project's.** When two parts of an ESLint config set the same rule, the later one wins. In the game, that could have switched off the rule against unused variables. So the check there runs ESLint twice, once with each set of rules. In the small service, the agent only added rules that the project didn't use.
+- **In CI, the new check replaced the small service's lint step.** The game had no CI.
 
 ### Compared with the earlier skills
 
@@ -47,7 +58,7 @@ The earlier Python check missed a failing test marked `xfail`. The earlier Go ch
 - **A check can block a generated file.** Generators mark their files with words such as `DO NOT EDIT`, but the check doesn't always look in the right place. One new TypeScript project and the real Python service read only the first line of text. TanStack Router, orval and protobuf's compiler write the words lower down. All three Python projects miss them inside a docstring, which is where OpenAPI Generator puts them.
 - **A check can block a moved file.** In the small Go and Python services, moving a file that has an old finding fails the check.
 - **A check can block a file with only types.** In the new Python project, this happens when the file starts with a docstring and nothing imports it yet.
-- **A bare `# noqa` can hide an ignored error.** In the new Python project, the check misses `except Exception: pass` when the line ends with that comment.
+- **A comment can hide an ignored error.** In the new Python project, the check misses `except Exception: pass` when the line ends with a bare `# noqa`. In the small TypeScript service, it misses an ignored error in a file that starts with `/* eslint-disable */`. That happened with oxlint and with ESLint.
 - **The new checks can end up behind a second command.** In the latest setup of the small Go service, `make check` still runs only the old checks. The new ones run with `make gates`. CI runs those, and `AGENTS.md` tells agents to run both.
 - **Developers need the tools the check uses.** [The README lists them](../README.md#what-you-need).
 - **A report can leave out the proof.** The skill asks the agent to say what it tried for each check. Some reports only say “Proven”.
@@ -56,11 +67,11 @@ We don't reword the skills for single cases like these. We'll change one when a 
 
 ### The warning at the end of the report
 
-A list of passed checks doesn't tell someone who can't read code what could still go wrong. So the skills ask the agent to end its report with `Still at risk:`. There it should say in plain words where a mistake could cost money, lose data or let the wrong person in, or write `none`. It should also offer one extra check. We tried this in five setups and one audit.
+A list of passed checks doesn't tell someone who can't read code what could still go wrong. So the skills ask the agent to end its report with `Still at risk:`. There it should say in plain words where a mistake could cost money, lose data or let the wrong person in, or write `none`. It should also offer one extra check. We tried this in seven setups and one audit.
 
-- **All six reports had the warning.** Before that we asked in a loose sentence, without the label. The agent read it, and its report offered nothing.
-- **Where something was at stake, all five warnings were right.** In the small Python service, the agent sent 100 visits at once and the app counted three.
-- **Where nothing was at stake, it should have written `none`.** In the command-line tool it raised a minor point instead.
+- **All eight reports had the warning.** Before that we asked in a loose sentence, without the label. The agent read it, and its report offered nothing.
+- **Where something was at stake, all six warnings were right.** In the small Python service, the agent sent 100 visits at once and the app counted three.
+- **Where nothing was at stake, it should have written `none`.** In the command-line tool and the browser game it raised minor points instead.
 - **The agent still uses some technical terms.** One report talks about a “concurrent-write regression check”.
 - **It isn't a review.** The agent names what it noticed while it set up the checks. It can miss a worse problem in code it didn't open.
 

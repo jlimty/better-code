@@ -87,12 +87,12 @@ So far we've tested two models in Codex, one for each kind of work:
 
 | Work | Model | Result |
 |---|---|---|
-| Setup in TypeScript, Go and Python | `gpt-6.3-astra`, medium effort | In all 36 setups, the check command stopped [every bad change we planted](docs/contributing.md#plant-bad-changes). There were 13 different ones for TypeScript, and 14 each for Go and Python. In the latest setups, 121 of 124 harmless changes passed, and [we know why three didn't](docs/results.md#what-can-still-go-wrong) |
+| Setup in TypeScript, Go and Python | `gpt-6.3-astra`, medium effort | In all 38 setups, the check command stopped [every bad change on our list](docs/contributing.md#plant-bad-changes). The list has 13 for TypeScript, and 14 each for Go and Python. In the latest setups, 148 of 151 harmless changes passed, and [we know why three didn't](docs/results.md#what-can-still-go-wrong) |
 | Everyday work in one TypeScript app | `gpt-6-luna`, extra-high (`xhigh`) effort, supervised | [Met all six criteria](docs/results.md#everyday-work-with-gpt-6-luna) in six of six runs. At high effort, it did in two of three |
 
 When you supervise `gpt-6-luna`, read every change and its final report. Run the check command yourself before merging.
 
-Since we rewrote the skills, we haven't tried other agents or models, everyday work after a Go or Python setup, or a project that already uses ESLint. See [Results](docs/results.md) for all our runs. To test another model, follow [Checking a new model](docs/evals/new-model.md).
+Since we rewrote the skills, we haven't tried other agents or models, or everyday work after a Go or Python setup. See [Results](docs/results.md) for all our runs. To test another model, follow [Checking a new model](docs/evals/new-model.md).
 
 ## What setup changes
 
@@ -107,8 +107,8 @@ The agent is told not to change what your code does. When we set up existing pro
 | `package.json` or `Makefile` | Changed | The check command |
 | A script, such as `scripts/check.mjs` | New | The code that runs the gates |
 | A list, such as `scripts/findings.json` | New | The problems you already have, so they don't fail the check |
-| Tool settings, such as `vitest.config.ts` or `pyproject.toml` | New or changed | The settings the gates need, such as lint rules for ignored errors and missing `await` |
-| A workflow in `.github/workflows/` | New or changed | The CI job that runs the command on every pull request. In a workflow you already have, the command usually replaces the test steps, because it runs the tests too |
+| Tool settings, such as `vitest.config.ts` or `pyproject.toml` | New or changed | The settings the gates need, such as lint rules for ignored errors and missing `await`. In [both projects that already used ESLint](docs/results.md#projects-that-already-use-eslint), all their own rules stayed on |
+| A workflow in `.github/workflows/` | New or changed | The CI job that runs the command on every pull request. In a workflow you already have, the command usually replaces the steps it covers, such as the tests |
 | `.github/dependabot.yml` | New | Turns on Dependabot, GitHub's tool that opens weekly pull requests to update your packages |
 | `AGENTS.md`, `CLAUDE.md` or both | New or changed | The rules for agents. Setup adds 300 words at most and keeps all your own lines |
 | A note, such as `docs/adr/001-review.md` | New | What the agent decided, and what you still need to set up on GitHub |
