@@ -18,6 +18,8 @@ Run `make check` (or the repository's gate command) and show each new or changed
 
 In an existing repository, [adoption.md](adoption.md)'s exceptions come first:
 
+- The project's own instruction files, with every rule they had: check `git diff` and put back any that went missing.
+- `docs/special-cases.md` (`templates/special-cases.md`), with every section named near the top of `AGENTS.md`, beside what calls for it.
 - `docs/ai-review-log.md` (`templates/ai-review-log.md`) and `docs/adr/0001-<first decision>.md` (`templates/adr.md`, e.g. the database choice or how a concurrency rule is enforced).
 - `scripts/coverage_critical.py` (`templates/coverage_critical.py`), `scripts/rule-coverage.sh` (`templates/rule-coverage.sh`), `scripts/rule_names.py` (`templates/rule_names.py`), `scripts/gitleaks-worktree.toml` (`templates/gitleaks-worktree.toml`, allowlist in step with `.gitignore`), `scripts/secrets.sh` (`templates/secrets.sh`), `scripts/needs-env.sh` (`templates/needs-env.sh`) where a gate needs a database or another service, and `scripts/lint_baseline.py` (`templates/lint_baseline.py`) when adopting Ruff with many old findings.
 - `tools/gitleaks/checksums.txt` (`templates/gitleaks-checksums.txt`).

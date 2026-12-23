@@ -2,9 +2,9 @@
 
 Read this when a gate's tests need a service of the project's own (a PostgreSQL database, Redis, etc.). Leave the guard off where the store is a file or in memory: nothing is missing there, and the variable would never be set, so the gate would never run.
 
-## Database concurrency rule (for AGENTS.md)
+## Database concurrency rule
 
-Copy this into the repository's `AGENTS.md` alongside the rules from [python.md](python.md#rules-for-agentsmd) when requests can write to a database concurrently:
+When requests can write to a database concurrently, copy this into the repository's `docs/special-cases.md` as "Database writes", alongside the rules from [python.md](python.md#rules-for-agentsmd):
 
 - **A concurrency rule is enforced by the database, and writers that race are ordered, not retried blindly.** A constraint, a unique index or a row lock holds the rule; a count or a "check, then insert" in Python never does, and neither does a comment that names a lock the code does not take. When many writers target one parent row (one room, one account), lock that row first so they queue instead of deadlocking inside the constraint check. Retrying `40P01` (deadlock) or `40001` (serialization failure) alone is not enough under contention, and neither may surface as a 500. The concurrency tests run against the real database, which they find in `TEST_DATABASE_URL`: a database whose name ends in `_test`, in the form the driver takes (`postgresql+psycopg://postgres:postgres@localhost:5432/app_test` through SQLAlchemy). An in-process stand-in such as SQLite `:memory:` or a mock cannot race. The project's CI sets `TEST_DATABASE_URL` to a PostgreSQL service. Without it the tests fail with a message naming the variable; they never skip.
 

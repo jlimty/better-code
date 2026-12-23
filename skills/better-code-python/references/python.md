@@ -2,9 +2,16 @@
 
 ## Rules for AGENTS.md
 
-Lint cannot check these. Copy the ones that fit the project into its AGENTS.md: a rule about HTTP handlers, a database or concurrent writers does not belong in a command-line tool that has none.
+Lint cannot check these. Copy the ones that fit the project: a rule about HTTP handlers, a database or concurrent writers does not belong in a command-line tool that has none. Rules 3 and 6 go in `AGENTS.md`, under "Every change". The others go in `docs/special-cases.md` (add to a section that is already there), and `AGENTS.md` names each section beside what calls for it:
 
-1. **Database concurrency:** if the project writes to a database concurrently, copy the concurrency rule from [database.md](database.md#database-concurrency-rule-for-agentsmd).
+| Rule | Section | What calls for it |
+|---|---|---|
+| 1 | Database writes | Writing to the database, or changing a constraint, lock or concurrency test |
+| 2 | Dates and time zones | Using the current date or time, a day boundary or a time zone |
+| 4 | Gates, lint and baselines | Suppressing a lint, type, warning or coverage finding |
+| 5 | New library calls | Using a library API the project has not used yet |
+
+1. **Database concurrency:** if the project writes to a database concurrently, copy the concurrency rule from [database.md](database.md#database-concurrency-rule).
 
 2. **"Today" and day boundaries come from one named business zone, passed in.** `datetime.now(UTC)` for instants; `datetime.now(ZoneInfo(BUSINESS_TZ)).date()` for "today". Never `date.today()` or a naive `datetime.now()` (ruff `DTZ` catches those, the rule covers which zone). Add `tzdata` as a dependency so the host's zone database does not matter, and a `test-tz` target that runs the date-dependent tests under two zones:
 

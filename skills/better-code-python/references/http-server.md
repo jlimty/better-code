@@ -4,7 +4,7 @@ Read this when the project serves HTTP requests (an API or web service).
 
 ## Rule for AGENTS.md
 
-Copy this into the repository's `AGENTS.md` alongside the other rules from [python.md](python.md#rules-for-agentsmd):
+Copy this into the repository's `AGENTS.md` under "Every change", without the frameworks it doesn't use, alongside the other rules from [python.md](python.md#rules-for-agentsmd):
 
 - **New HTTP tests send requests to the app inside the test process, without opening a port.** Each request goes through the whole ASGI/WSGI app (routing, validation, dependencies, handlers, error handling) with the framework's in-process transport: `TestClient(app)` or `httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")` for FastAPI/Starlette, `app.test_client()` for Flask, or `Client()` for Django — never start `uvicorn` or bind a socket inside `make test`. This simulates the HTTP connection and nothing else: a missing database is no reason to put a mock or an in-memory store behind the app. Tests that need a real HTTP socket (the server starts, answers on its port, stops on `SIGTERM`) go in `test-server`.
 
