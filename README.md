@@ -38,7 +38,7 @@ So far we've tested two models in Codex, one for each kind of work:
 
 | Work | Model and effort | Result |
 |---|---|---|
-| Setup in TypeScript, Go and Python | `gpt-6.3-astra`, medium | In all 31 setups, the project's check stopped every bad change on our list: 13 for TypeScript, 14 for Go and for Python |
+| Setup in TypeScript, Go and Python | `gpt-6.3-astra`, medium | In all 36 setups, the project's check stopped every bad change on our list: 13 for TypeScript, 14 for Go and for Python |
 | Everyday work in one TypeScript app | `gpt-6-luna`, xhigh, supervised | [Met all our criteria](docs/results.md#everyday-work-with-gpt-6-luna) in six of six runs, and in two of three at high effort |
 
 When supervising `gpt-6-luna`, review each diff and handoff. Run the project's full check yourself before merging.
@@ -75,6 +75,7 @@ Read the agent's report before merging. It should cover:
 
 - **Gates:** each check, its status and the evidence.
 - **Adoption:** earlier failures, accepted and outstanding findings, code changes and decisions.
+- **Still at risk:** in plain words, where a mistake could cost money, lose data or let the wrong person in, or `none`. It can also offer one extra check. Say yes if you want it. This is what the agent noticed along the way, not a review of your code.
 
 On later changes, `AGENTS.md` asks the agent to end its report with a `High-risk:` list. The list names code that needs close review, such as rounding, time zones or concurrent writes.
 
@@ -194,7 +195,7 @@ Everyone who runs the command needs the tools it uses. CI installs its own copie
 
 - **TypeScript:** [gitleaks](https://github.com/gitleaks/gitleaks#installing) for the secret scan. The command failed on a machine without it.
 - **Go:** Python 3.9 or later, because the agent wrote the checks in Python. Most also needed gitleaks, [golangci-lint](https://golangci-lint.run/docs/welcome/install/) and [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck). Use the versions CI installs.
-- **Python:** gitleaks. The command failed without it in five of six setups. The sixth prints `not run` for the secret scan until you download it. Both setups of the new project also needed [uv](https://docs.astral.sh/uv/).
+- **Python:** gitleaks. The command failed without it in six of seven setups. The other prints `not run` for the secret scan until you download it. Both setups of the new project also needed [uv](https://docs.astral.sh/uv/).
 
 ### New projects
 

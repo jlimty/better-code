@@ -1,6 +1,6 @@
 # Example: a read-only audit
 
-This is an audit with the current `better-code-typescript`. The agent changed nothing. It reported what the project has, what's missing and what the missing checks would find today.
+This is an audit with `better-code-typescript`. It ran before we added `Still at risk:` to the end of the report. The agent changed nothing. It reported what the project has, what's missing and what the missing checks would find today.
 
 - **Project:** [`jlimty/atrip-all-in`](https://github.com/jlimty/atrip-all-in) at commit [`01f9df5`](https://github.com/jlimty/atrip-all-in/tree/01f9df574a854ff6d08c55e5e89b65bb3bedaf51). It's a Next.js 16 app with TypeScript 7.0.2, pnpm 9 and Vitest 4. It had no CI and no linter.
 - **Agent:** Codex CLI 0.179.0 with `gpt-6.3-astra` at medium effort, on 22 December 2026. The audit took 162 seconds.

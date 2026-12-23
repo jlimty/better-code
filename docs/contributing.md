@@ -80,7 +80,7 @@ Allow two to four minutes.
 2. Record every file and checksum, ignored files included: `sh scripts/adoption-check.sh --write-inventory path/to/copy > before.inv`.
 3. Install the skill in the copy. Start one agent session there and name the skill, as in the [README's prompt](../README.md#quick-start).
 4. Remove the copied skill and run `sh scripts/adoption-check.sh --inventory before.inv path/to/copy STARTING_COMMIT`. Every file and checksum must match.
-5. Check the trace to see whether the agent read the skill. Then read the report. It must say where the agent ran the existing checks, mark each check it couldn't run as `not run`, and say what each missing check would find today.
+5. Check the trace to see whether the agent read the skill. Then read the report. It must say where the agent ran the existing checks, mark each check it couldn't run as `not run`, and say what each missing check would find today. If it names a danger under `Still at risk:`, look in the code to see whether it's real.
 
 ### Run a case
 

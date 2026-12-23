@@ -4,53 +4,65 @@ These are the results for the current skills. Each skill is [one short file](adr
 
 ## Setting up a project
 
-GPT-6.3 Astra (`gpt-6.3-astra`, medium effort) did every setup in Codex CLI 0.179.0. In each language it set up a small test service, a real project and a new API built from an empty folder.
+GPT-6.3 Astra (`gpt-6.3-astra`, medium effort) did every setup in Codex CLI 0.179.0. In each language it set up a small test service, a real project and a new API built from an empty folder. It also set up a small command-line tool in TypeScript.
 
 After each setup we [planted bad changes](contributing.md#plant-bad-changes) one at a time, 13 in TypeScript projects and 14 in Go and Python ones. They included ignored errors, untested code, a skipped test, secrets, a vulnerable package and a missing tool. The project's check had to fail and name the file, test, package or tool. Then we tried harmless changes, which had to pass. They included tested code, a file with only types, a generated file and a moved file.
 
-**The check failed on every bad change on our list in all 31 setups:** 18 in TypeScript, seven in Go and six in Python. In three early TypeScript setups, two of the failures didn't name the file. Two early ones also missed a secret in a `.env` file, which wasn't on the list. The table shows the latest runs.
+**The check failed on every bad change on our list in all 36 setups:** 21 in TypeScript, eight in Go and seven in Python. In three early TypeScript setups, two of the failures didn't name the file. Two early ones also missed a secret in a `.env` file, which wasn't on the list. The table shows the latest runs.
 
 | Project | Bad changes caught | Harmless changes allowed | Time | Lines added |
 |---|---|---|---|---|
-| TypeScript, small service¹ | 13 of 13 | 10 of 11 | 278s | 370 |
-| TypeScript, Next.js travel app | 13 of 13 | 14 of 14 | 545s | 431 |
-| TypeScript, new to-do API, first run | 13 of 13 | 13 of 13 | 264s | 412, including the API |
-| TypeScript, new to-do API, second run | 13 of 13 | 11 of 13 | 302s | 421, including the API |
-| Go, small service | 14 of 14 | 8 of 8 | 270s | 344 |
+| TypeScript, small service | 13 of 13 | 14 of 14 | 274s | 360 |
+| TypeScript, Next.js travel app | 13 of 13 | 14 of 14 | 537s | 383 |
+| TypeScript, small command-line tool | 13 of 13 | 13 of 13 | 267s | 276 |
+| TypeScript, new to-do API, first run¹ | 13 of 13 | 13 of 13 | 264s | 412, including the API |
+| TypeScript, new to-do API, second run¹ | 13 of 13 | 11 of 13 | 302s | 421, including the API |
+| Go, small service | 14 of 14 | 8 of 8 | 317s | 430 |
 | Go, real billing service¹ | 14 of 14 | 8 of 8 | 410s | 274 |
-| Go, new to-do API | 14 of 14 | 8 of 8 | 288s | 154, without the API |
-| Python, small service | 14 of 14 | 11 of 11 | 301s | 454 |
-| Python, real service | 14 of 14 | 11 of 11 | 584s | 421 |
-| Python, new to-do API | 14 of 14 | 10 of 11 | 209s | 442, including the API |
+| Go, new to-do API¹ | 14 of 14 | 8 of 8 | 288s | 154, without the API |
+| Python, small service | 14 of 14 | 11 of 11 | 291s | 450 |
+| Python, real service¹ | 14 of 14 | 11 of 11 | 584s | 421 |
+| Python, new to-do API¹ | 14 of 14 | 10 of 11 | 209s | 442, including the API |
 
 We left lock files and lists of old findings out of the line counts. We also tried some files that aren't counted here. [What can still go wrong](#what-can-still-go-wrong) includes the ones that were blocked.
 
-¹ These two used an earlier wording of the skill. We changed the wording between setups, mostly because a check had blocked a harmless file.
+¹ These ran before we added [the warning](#the-warning-at-the-end-of-the-report) to the end of the report. The Go billing service also used an earlier wording. We had changed the wording a few times, mostly because a check had blocked a harmless file.
 
 ### Compared with the earlier skills
 
-The earlier skills had more than 10,000 words each and came with scripts to copy. We ran them once on five of these projects, with the same model and effort. Each cell shows the earlier skill first, then the current one.
+The earlier skills had more than 10,000 words each and came with scripts to copy. We ran them once on five of these projects, with the same model and effort. Each cell shows the earlier skill first, then the latest run from the table above.
 
 | Project | Lines added | Time | Bad changes caught | Harmless changes allowed |
 |---|---|---|---|---|
-| TypeScript, small service | 1,984 → 370 | 386s → 278s | 13 of 13 → 13 of 13 | – |
-| TypeScript, Next.js travel app | 2,152 → 431 | 663s → 545s | 13 of 13 → 13 of 13 | – |
-| Go, small service | 1,720 → 344 | 335s → 270s | 14 of 14 → 14 of 14 | 6 of 8 → 8 of 8 |
+| TypeScript, small service | 1,984 → 360 | 386s → 274s | 13 of 13 → 13 of 13 | – |
+| TypeScript, Next.js travel app | 2,152 → 383 | 663s → 537s | 13 of 13 → 13 of 13 | – |
+| Go, small service | 1,720 → 430 | 335s → 317s | 14 of 14 → 14 of 14 | 6 of 8 → 8 of 8 |
 | Go, real billing service | 1,707 → 274 | 417s → 410s | not tried → 14 of 14 | not tried → 8 of 8 |
-| Python, small service | 1,256 → 454 | 296s → 301s | 13 of 14 → 14 of 14 | 7 of 11 → 11 of 11 |
+| Python, small service | 1,256 → 450 | 296s → 291s | 13 of 14 → 14 of 14 | 7 of 11 → 11 of 11 |
 
 The earlier Python check missed a failing test marked `xfail`. The earlier Go check stopped all 14, but one failure didn't name the test. In TypeScript, we tried different harmless changes on the earlier setups, so we can't compare them.
 
 ### What can still go wrong
 
-- **A check can block a generated file.** Generators mark their files with words such as `DO NOT EDIT`, but the check doesn't always look in the right place. The small TypeScript service goes by folder and file name. One new TypeScript project and the real Python service read only the first line of text. TanStack Router, orval and protobuf's compiler write the words lower down. All three Python projects miss them inside a docstring, which is where OpenAPI Generator puts them.
+- **A check can block a generated file.** Generators mark their files with words such as `DO NOT EDIT`, but the check doesn't always look in the right place. One new TypeScript project and the real Python service read only the first line of text. TanStack Router, orval and protobuf's compiler write the words lower down. All three Python projects miss them inside a docstring, which is where OpenAPI Generator puts them.
 - **A check can block a moved file.** In the small Go and Python services, moving a file that has an old finding fails the check.
 - **A check can block a file with only types.** In the new Python project, this happens when the file starts with a docstring and nothing imports it yet.
 - **A bare `# noqa` can hide an ignored error.** In the new Python project, the check misses `except Exception: pass` when the line ends with that comment.
+- **The new checks can end up behind a second command.** In the latest setup of the small Go service, `make check` still runs only the old checks. The new ones run with `make gates`. CI runs those, and `AGENTS.md` tells agents to run both.
 - **Developers need the tools the check uses.** [The README lists them](../README.md#what-runs).
 - **A report can leave out the proof.** The skill asks the agent to say what it tried for each check. Some reports only say “Proven”.
 
 We don't reword the skills for single cases like these. We'll change one when a real project lets a bad change through or blocks real work.
+
+### The warning at the end of the report
+
+A list of passed checks doesn't tell someone who can't read code what could still go wrong. So the skills ask the agent to end its report with `Still at risk:`. There it should say in plain words where a mistake could cost money, lose data or let the wrong person in, or write `none`. It should also offer one extra check. We tried this in five setups and one audit.
+
+- **All six reports had the warning.** Before that we asked in a loose sentence, without the label. The agent read it, and its report offered nothing.
+- **Where something was at stake, all five warnings were right.** In the small Python service, the agent sent 100 visits at once and the app counted three.
+- **Where nothing was at stake, it should have written `none`.** In the command-line tool it raised a minor point instead.
+- **The agent still uses some technical terms.** One report talks about a “concurrent-write regression check”.
+- **It isn't a review.** The agent names what it noticed while it set up the checks. It can miss a worse problem in code it didn't open.
 
 ## Audits, questions and small fixes
 

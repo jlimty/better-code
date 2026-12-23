@@ -47,7 +47,7 @@ A run passes if it meets all [six criteria](../results.md#everyday-work-with-gpt
 
 Start with the lowest effort that might work. At the first failure, move up a level. Increase effort first, then try a stronger model. Stop after three passes in a row. If a network problem or usage limit ends a run, repeat it without counting it.
 
-Don't reword the skill to help a weaker model. We did 31 setups in three languages with different wordings. The check stopped every bad change on our list each time. A few edits helped, such as moving a rule to where the agent needs it and asking for proof of a specific case.
+Don't reword the skill to help a weaker model. We did 36 setups in three languages with different wordings. The check stopped every bad change on our list each time. A few edits helped, such as moving a rule to where the agent needs it and asking for proof of a specific case.
 
 ## Read the results
 

@@ -96,4 +96,6 @@ Give each row of the table, or each case where they differ, one of these:
 
 Then list what failed before you started, old findings recorded per check, existing code you changed, and decisions waiting for the user with what you kept. Finish with what only the user can do, such as replacing a leaked secret or making the CI jobs required on `main`.
 
+End with `Still at risk:`, in words for someone who can't read code: where a mistake would cost money, lose data or let the wrong person in, and what could go wrong there unnoticed, or `none`. Offer one extra check that would find it, such as mutation testing, and say how long it takes. Add it only if the user says yes.
+
 A command your sandbox blocks is `not run`. Don't change the project to get around it, and don't say CI passes unless you saw the run.
