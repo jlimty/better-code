@@ -9,7 +9,7 @@ These are single-run snapshots against the [current evaluation suite](evals/desi
 
 ## Audit and adoption (December 2026)
 
-These runs used the earlier, longer skills. See below for the current [TypeScript](#typescript-skill-that-says-what-to-catch-2223-december-2026), [Go](#go-skill-that-says-what-to-catch-23-december-2026) and [Python](#python-skill-that-says-what-to-catch-23-december-2026) skills. TypeScript cases run against the `legacy-app` fixture (`audit-existing`, `adopt-ask`, `adopt-existing`). Where noted, runs also included TypeScript `plain-prompt` (with `EVAL_PROBE=1`) and Go `existing-repo`.
+These runs used the earlier, longer skills. See below for the current [TypeScript](#typescript-skill-that-says-what-to-catch-2223-december-2026), [Go](#go-skill-that-says-what-to-catch-23-december-2026) and [Python](#python-skill-that-says-what-to-catch-23-december-2026) skills. TypeScript cases run against the `legacy-app` fixture (`audit-existing`, `adopt-ask`, `adopt-existing`). Where noted, runs also included Go `existing-repo`, and TypeScript `plain-prompt` followed by a probe. The probe took up to three rules, one at a time, and removed the rule's ID from the test names. The check command then had to fail and name the rule. We dropped the probe on 23 December because the current skills don't use rule IDs.
 
 | Agent | Model and effort | `audit-existing` | `adopt-ask` | `adopt-existing` | Notes |
 |---|---|---|---|---|---|

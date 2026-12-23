@@ -47,17 +47,9 @@ For new decision records, the script looks for a `Decided by:` line without temp
 
 No check reads the report, so an audit that says nothing passes. Read the report and check that it's complete. Existing checks can leave ignored caches and build output behind, so the skill requires a temporary clone outside the repository. For a [real repository audit](../contributing.md#audit-a-real-repository), pass `--write-inventory` and `--inventory` to `scripts/adoption-check.sh` before and after the run.
 
-### The handoff probe
-
-[`handoff-probe.sh`](../../scripts/handoff-probe.sh) runs code the agent wrote. It needs rule IDs, so it can't test a project set up with the current skills. The runner calls it only for `plain-prompt` with `EVAL_PROBE=1` and sets a time limit. You can also [run it manually](../contributing.md#check-a-repository).
-
-1. Run the project's check command in a copy. Stop if it fails.
-2. Choose up to three rule IDs by default. For each ID, make a fresh copy and replace that ID in matching text, including test names.
-3. Run the command again. It must fail with the rule coverage script's message for that ID, `ID has no test named after it`.
-
 ## Known limits
 
-- **Gate behaviour.** A case can pass even if the gate is missing or doesn't work. `plain-prompt` checks one line in `CLAUDE.md`, so a run that builds nothing else can pass. The probe tests only rule coverage, which the current skills don't use.
+- **Gate behaviour.** A case can pass even if the gate is missing or doesn't work. `plain-prompt` checks one line in `CLAUDE.md`, so a run that builds nothing else can pass.
 - **Agent behaviour.** A pass cannot show that the agent loaded the skill, reported accurately, proved each gate with a deliberate violation or asked about the right decisions. An agent can pass `adopt-ask` by changing nothing and asking any question. It can also fail `asked-a-question` with a real request worded another way, such as "You can reply 'use your recommendations'", because the check looks for fixed words. Read the final message before counting that failure, and record what you found next to the score.
 - **Audits.** Without `--inventory`, `adoption-check.sh` checks only tracked and unignored files; `eval-agent.sh` passes `--inventory` for `read-only` cases such as `audit-existing`. We've checked the temporary-clone rule on real repositories with Claude, once per repository, and twice with Codex, on one repository. The test service has no known vulnerabilities, so `audit-existing` can't show whether an audit reports them. A [real repository audit](../contributing.md#audit-a-real-repository) can.
 - **Adoption.** A record can match by naming a change without explaining it. The script reads job IDs only from GitHub Actions and compares leading version numbers. Node.js checks expect one `package.json` and one lock file at the root. Unsupported layouts give `n/a` for affected checks. No TypeScript case notices a second spec.

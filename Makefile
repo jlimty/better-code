@@ -7,9 +7,8 @@
 #                   EVAL_SKILL picks the skill (TypeScript by default, which has
 #                   four cases; Go has one, existing-repo); EVAL_CASE names one
 #                   case, and without it every case of the skill runs; EVAL_RUNS
-#                   repeats each; EVAL_PROBE=1 also runs the handoff probe on a
-#                   new project, which runs code the agent wrote. The adapter's
-#                   env vars (CODEX_MODEL, CODEX_EFFORT, ...) pick the model.
+#                   repeats each. The adapter's env vars (CODEX_MODEL,
+#                   CODEX_EFFORT, ...) pick the model.
 #   make eval-muse, eval-agy  the same with AGENT=muse or AGENT=agy
 # Eval cases live in evals/<skill>/, outside the skill folders, so an installed
 # skill carries none of them. docs/contributing.md#evaluations says which case
@@ -21,7 +20,6 @@ check:
 	sh scripts/check-skill-size.sh
 	sh scripts/test-eval-scripts.sh
 	sh scripts/test-adoption-check.sh
-	sh scripts/test-handoff-probe.sh
 
 EVAL_SKILL  ?= skills/better-code-typescript
 EVAL_RUNS   ?= 1

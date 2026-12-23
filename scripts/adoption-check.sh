@@ -231,9 +231,9 @@ recorded() {
   return 1
 }
 
-# defines_rules FILE: FILE has a rule definition outside a code fence, in one
-# of the shapes scripts/fixtures/rule-coverage.sh reads (the three patterns
-# are copied from there).
+# defines_rules FILE: FILE has a rule definition outside a code fence: a list
+# item that starts with a bold ID such as **BOOK-3**, or a table row whose
+# first cell starts with an ID.
 defines_rules() {
   awk '
     { line = $0; sub(/^[ \t]*(>[ \t]*)*/, "", line) }

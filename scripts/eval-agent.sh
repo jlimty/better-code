@@ -22,16 +22,12 @@
 #   stderr and grade are in OUT_DIR/traces/C-i/.
 # - Grading. eval-grade.py checks the workspace against the case's graders
 #   folder. No agent's log is read and no model judges anything. A run passes
-#   when the agent exited cleanly, every check passed, the adoption check
-#   passed if the case has one, and the probe passed if it was asked for.
+#   when the agent exited cleanly, every check passed and the adoption check
+#   passed if the case has one.
 # - Adoption cases. A case with an adoption.expect file also gets the
 #   outside-services recorder (scripts/eval-recorder.sh) first on the agent's
 #   PATH, and scripts/adoption-check.sh against the starting commit once the
 #   agent has finished. Its result is "adoption" in the grade.
-# - The probe. EVAL_PROBE=1 runs scripts/handoff-probe.sh on a plain-prompt
-#   workspace after `npm ci`. It runs the project's own check command, which
-#   is code the agent wrote, so it is off by default. Each step is cut off at
-#   the case's time limit (EVAL_PROBE_TIMEOUT overrides). Its result is "probe".
 # - Output. One line a run, naming the checks that failed; with EVAL_RUNS above
 #   1, a count per check after the runs. OUT_DIR/result.json holds every run's
 #   grade and those counts, with the agent CLI's version and the skill commit.
@@ -168,39 +164,10 @@ if [ "$1" = --one ]; then
         '{passed: false, checks: [{id: "adoption-check", status: "FAIL", detail: $d}]}' > "$td/adoption.json"
     fi
   fi
-  # EVAL_PROBE=1: scripts/handoff-probe.sh on a plain-prompt workspace, with
-  # its dependencies installed. It runs the project's own check command, which
-  # is code the agent wrote, so it is off unless asked for. Only plain-prompt:
-  # an adopted project picks its own gate command. A step that cannot finish
-  # is a failed probe, and the other runs go on. Each step gets the case's
-  # time limit (EVAL_PROBE_TIMEOUT seconds overrides it), so a check command
-  # that hangs is cut off.
-  echo null > "$td/probe.json"
-  probe_note=
-  if [ "${EVAL_PROBE:-}" = 1 ]; then
-    if [ "$case" != plain-prompt ]; then
-      probe_note=skipped
-    elif [ "$status" -eq 0 ]; then
-      pstatus=0
-      ptmo=${EVAL_PROBE_TIMEOUT:-$tmo}
-      if (cd "$ws" && timeout "$ptmo" npm ci) > "$td/probe.txt" 2>&1; then
-        timeout "$ptmo" sh "$here/handoff-probe.sh" "$ws" "npm run check" >> "$td/probe.txt" 2>&1 || pstatus=$?
-        case "$pstatus" in
-          0 | 1) pdetail=$(grep '^handoff-probe: ' "$td/probe.txt" | tail -1) ;;
-          *) pdetail="the probe could not run" ;;
-        esac
-      else
-        pstatus=3
-        pdetail="npm ci failed"
-      fi
-      jq -n --arg d "$pdetail" --argjson s "$pstatus" '{passed: ($s == 0), detail: $d}' > "$td/probe.json"
-    fi
-  fi
-  jq -s '.[0] + .[1] + {adoption: .[2], probe: .[3]}
-         | .passed = (.passed and .exit == 0 and (.adoption == null or .adoption.passed)
-                      and (.probe == null or .probe.passed))' \
-    "$td/run.json" "$td/graders.json" "$td/adoption.json" "$td/probe.json" > "$td/grade.json"
-  rm -f "$td/graders.json" "$td/adoption.json" "$td/probe.json"
+  jq -s '.[0] + .[1] + {adoption: .[2]}
+         | .passed = (.passed and .exit == 0 and (.adoption == null or .adoption.passed))' \
+    "$td/run.json" "$td/graders.json" "$td/adoption.json" > "$td/grade.json"
+  rm -f "$td/graders.json" "$td/adoption.json"
   # Git repositories the agent made, installed dependencies and caches: a
   # saved result would otherwise hold hundreds of megabytes.
   find "$ws" -type d \( -name .git -o -name .venv -o -name node_modules -o -name __pycache__ \
@@ -212,9 +179,7 @@ if [ "$1" = --one ]; then
       + (if .adoption == null then ""
          elif .adoption.passed then "  adoption pass"
          else "  adoption FAIL: " + ([.adoption.checks[] | select(.status == "FAIL") | .id] | join(", ")) end)
-      + (if .probe != null then "  probe \(if .probe.passed then "pass" else "FAIL: " + .probe.detail end)"
-         elif $note != "" then "  probe \($note)" else "" end)
-      + "  \(.seconds)s"' --arg note "$probe_note" "$td/grade.json"
+      + "  \(.seconds)s"' "$td/grade.json"
   exit 0
 fi
 

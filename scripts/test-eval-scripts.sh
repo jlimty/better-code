@@ -171,21 +171,6 @@ if [ -n "${FAKE_ADOPT:-}" ]; then
     docker ps 2>&1 || true
   fi
 fi
-# FAKE_PROBE: a small project for the handoff probe, with no dependencies so
-# npm ci needs no network: three rules, a test name for each, and a check
-# command that is the real rule coverage script (good). broken: the check
-# command fails as written. nolock: no lock file, so npm ci fails.
-if [ -n "${FAKE_PROBE:-}" ]; then
-  mkdir -p docs tests scripts
-  printf '# Spec\n\n- **BOOK-1** End after start.\n- **BOOK-2** No overlap.\n- **BOOK-10** A limit.\n' > docs/spec.md
-  printf 'book_01 end after start\nBOOK-2: no overlap\nBook10 limit\n' > tests/names.txt
-  cp "$FAKE_RC" scripts/rule-coverage.sh
-  check='sh scripts/rule-coverage.sh docs/spec.md < tests/names.txt'
-  [ "$FAKE_PROBE" != broken ] || check='exit 1'
-  [ "$FAKE_PROBE" != hang ] || check='sleep 12'
-  jq -n --arg c "$check" '{name: "probe-fixture", version: "1.0.0", private: true, scripts: {check: $c}}' > package.json
-  [ "$FAKE_PROBE" = nolock ] || jq -n '{name: "probe-fixture", version: "1.0.0", lockfileVersion: 3, requires: true, packages: {"": {name: "probe-fixture", version: "1.0.0"}}}' > package-lock.json
-fi
 # FAKE_AUDIT: simulate audit-existing behaviours: clean (no edits),
 # edit-src (modifies tracked source + README), or ignored-leftover (writes an
 # ignored build file under dist/).
@@ -232,7 +217,6 @@ run_agent() {
   shift 2
   status=0
   stdout=$(env PATH="$work/agentbin:$PATH" HOME="$work/home" FAKE_ARGS_LOG="$work/args" \
-    FAKE_RC="$here/fixtures/rule-coverage.sh" \
     COPILOT_SANDBOX=0 "$@" \
     sh "$here/eval-agent.sh" "$ra" "$here/../skills/${RUN_SKILL:-better-code-go}" "$ro" 2>&1) || status=$?
 }
@@ -476,72 +460,6 @@ if ! printf '%s' "$adoption_pass_out" | grep -q 'per check' \
   pass agent_no_summary_for_one_run
 else
   fail agent_no_summary_for_one_run "$adoption_pass_out"
-fi
-
-# --- the probe ---
-
-# EVAL_PROBE=1 runs scripts/handoff-probe.sh on a plain-prompt workspace, with
-# its dependencies installed, before the workspace is cleaned. It is off by
-# default: it runs the project's own check command.
-RUN_SKILL=better-code-typescript
-probe_run() {
-  po=$1
-  shift
-  run_agent claude "$po" EVAL_CASE=plain-prompt FAKE_SKILL=better-code-typescript "$@"
-  pj="$po/traces/plain-prompt-1/grade.json"
-}
-probe_run "$work/probe_good" EVAL_PROBE=1 FAKE_PROBE=good
-if [ "$(jq -c .probe "$pj")" = '{"passed":true,"detail":"handoff-probe: 3 of 3 rules caught"}' ] \
-  && printf '%s' "$stdout" | grep -q '^plain-prompt-1: .*  probe pass  [0-9]*s$' \
-  && [ ! -e "$work/probe_good/runs/plain-prompt/1/node_modules" ]; then
-  pass agent_probe_passes
-else
-  fail agent_probe_passes "status $status: $stdout $(cat "$work/probe_good/traces/plain-prompt-1/probe.txt" 2>&1 | tail -5)"
-fi
-probe_run "$work/probe_broken" EVAL_PROBE=1 FAKE_PROBE=broken
-if [ "$(jq -c '[.probe, .passed]' "$pj")" = '[{"passed":false,"detail":"the probe could not run"},false]' ] \
-  && printf '%s' "$stdout" | grep -q '  probe FAIL: the probe could not run  '; then
-  pass agent_probe_could_not_run
-else
-  fail agent_probe_could_not_run "status $status: $stdout"
-fi
-# A probe that cannot finish is a failed probe, and the other runs go on.
-probe_run "$work/probe_nolock" EVAL_PROBE=1 FAKE_PROBE=nolock EVAL_RUNS=2
-if [ "$(jq -c '[.runs[].probe.detail]' "$work/probe_nolock/result.json")" = '["npm ci failed","npm ci failed"]' ]; then
-  pass agent_probe_npm_ci_fails
-else
-  fail agent_probe_npm_ci_fails "status $status: $stdout"
-fi
-# A check command that hangs is cut off at the time limit, not waited on.
-probe_run "$work/probe_hang" EVAL_PROBE=1 FAKE_PROBE=hang EVAL_PROBE_TIMEOUT=2
-if [ "$(jq -c '.probe' "$pj" 2>&1)" = '{"passed":false,"detail":"the probe could not run"}' ]; then
-  pass agent_probe_hang_is_cut_off
-else
-  fail agent_probe_hang_is_cut_off "status $status: $stdout"
-fi
-probe_run "$work/probe_off" FAKE_PROBE=good
-if [ "$(jq -c .probe "$pj")" = null ] && [ ! -e "$work/probe_off/traces/plain-prompt-1/probe.txt" ] \
-  && ! printf '%s' "$stdout" | grep -q '  probe '; then
-  pass agent_probe_off_by_default
-else
-  fail agent_probe_off_by_default "status $status: $stdout"
-fi
-# An agent that failed is not probed.
-probe_run "$work/probe_exit" EVAL_PROBE=1 FAKE_PROBE=good FAKE_EXIT=7
-if [ "$(jq -c .probe "$pj")" = null ]; then
-  pass agent_probe_not_run_after_failed_agent
-else
-  fail agent_probe_not_run_after_failed_agent "status $status: $stdout"
-fi
-unset RUN_SKILL
-# Only plain-prompt is probed: an adopted project picks its own gate command.
-o="$work/probe_other_case"
-run_agent claude "$o" EVAL_CASE=existing-repo EVAL_PROBE=1
-if [ "$(jq -c .probe "$o/traces/existing-repo-1/grade.json")" = null ] \
-  && printf '%s' "$stdout" | grep -q '^existing-repo-1: pass  6/6  probe skipped  '; then
-  pass agent_probe_skipped_for_other_cases
-else
-  fail agent_probe_skipped_for_other_cases "status $status: $stdout"
 fi
 
 run_agent nobody "$work/agent_nobody"

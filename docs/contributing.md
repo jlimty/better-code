@@ -22,7 +22,7 @@ Explain what changed and why in the commit message. Follow the [pre-merge rules]
 
 Run `make check` locally. CI runs it on pull requests and pushes to `main`. It checks each skill's frontmatter and size, then tests the evaluation scripts. It can't show whether a skill's setups work. [Run an agent](#evaluations) and [plant bad changes](#plant-bad-changes) to find out.
 
-You'll need `make`, Git, Node.js, `python3` and `jq`. To run one suite, use `sh scripts/test-eval-scripts.sh`, `sh scripts/test-adoption-check.sh` or `sh scripts/test-handoff-probe.sh`. Each suite uses a temporary folder.
+You'll need `make`, Git, `python3` and `jq`. To run one suite, use `sh scripts/test-eval-scripts.sh` or `sh scripts/test-adoption-check.sh`. Each suite uses a temporary folder.
 
 ## Evaluations
 
@@ -68,7 +68,6 @@ make eval-agent AGENT=claude EVAL_CASE=audit-existing
 | `AGENT=` | Choose `claude`, `codex`, `copilot`, `dsh`, `agy` or `muse`. Check [its sandbox](#agents) first. |
 | `EVAL_SKILL=skills/better-code-go` | Select Go and set `EVAL_CASE=existing-repo`. TypeScript is the default. Python has no cases. |
 | `EVAL_RUNS=3` | Run each case three times and print pass counts per grader. |
-| `EVAL_PROBE=1` | After a clean agent exit on `plain-prompt`, install dependencies and run the [handoff probe](#check-a-repository). **This runs code the agent wrote.** Off by default. The probe needs rule IDs, which the skills no longer add, so leave it off for now. |
 
 Each line shows the result, number of graders passed, any failures and elapsed agent time.
 
@@ -86,7 +85,7 @@ Look under `evals/<skill>/results/<agent>-latest/`.
 | Path | Contents |
 |---|---|
 | `runs/<case>/<n>/` | The agent's project after cleanup removes Git folders, installed dependencies and caches |
-| `traces/<case>-<n>/` | Prompt, trace, stderr and grade. Probe runs add `probe.txt`. Adoption and audit runs record attempted calls to tools such as `psql` and `docker` in `outside.log`. |
+| `traces/<case>-<n>/` | Prompt, trace, stderr and grade. Adoption and audit runs record attempted calls to tools such as `psql` and `docker` in `outside.log`. |
 | `traces/<case>-<n>/final.txt` | Final message, if the adapter saves it |
 | `result.json` | Model, effort, agent CLI version, skill commit, grades by run and pass counts by grader |
 
@@ -109,9 +108,7 @@ All six adapters save a final message in `final.txt` (`codex` writes it directly
 
 ### Check a repository
 
-Both scripts work independently of the evaluation runner.
-
-**[Adoption check](evals/design.md#the-adoption-check).** Compare the working tree with a clean starting commit without running project code. Replace `STARTING_COMMIT` with its SHA.
+The [adoption check](evals/design.md#the-adoption-check) compares a project's files with a clean starting commit. It doesn't run the project's code, and you can use it without the evaluation runner. Replace `STARTING_COMMIT` with the commit's SHA.
 
 ```sh
 sh scripts/adoption-check.sh path/to/repository STARTING_COMMIT
@@ -126,12 +123,6 @@ sh scripts/adoption-check.sh path/to/repository STARTING_COMMIT
 | `n/a` | Nothing to check or an unsupported layout. |
 
 Use `--expect` to add project requirements. The [script header](../scripts/adoption-check.sh) lists the options. See the [adopt-existing example](../evals/better-code-typescript/adopt-existing/adoption.expect).
-
-**[Handoff probe](evals/design.md#the-handoff-probe).** Use it for projects with rule IDs, such as those set up with the earlier, longer skills. This runs the project's check command, including code the agent wrote. Read the repository first and install its dependencies.
-
-```sh
-sh scripts/handoff-probe.sh --spec docs/spec.md path/to/repository "make check"
-```
 
 #### Plant bad changes
 

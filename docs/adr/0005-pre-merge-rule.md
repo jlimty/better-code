@@ -1,6 +1,6 @@
 # 0005. The pre-merge rule goes by the behaviour at risk
 
-Status: accepted. Recorded 2026-12-13. Amended 2026-12-16 (Jason Lim). The handoff probe can't test TypeScript setups since 2026-12-22 or Go and Python setups since 2026-12-23, so contributors plant bad changes in them instead ([0009](0009-typescript-skill-is-a-contract.md)). `go.md`, `python.md` and `database.md` are gone, so `make check` no longer covers their commands.
+Status: accepted. Recorded 2026-12-13. Amended 2026-12-16 (Jason Lim). Amended 2026-12-23: we removed the handoff probe because it can't test projects set up with the current skills. Contributors plant bad changes in them instead ([0009](0009-typescript-skill-is-a-contract.md)). `go.md`, `python.md` and `database.md` are gone too, so `make check` no longer covers their commands.
 
 Decided by: Jason Lim and the agent.
 
