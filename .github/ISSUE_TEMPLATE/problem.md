@@ -16,7 +16,8 @@ Include the request you typed.
 Describe what the agent changed or reported incorrectly. Here are some examples.
 
 - A gate passed when it should have failed.
-- The agent changed existing code when no gate required it.
+- A gate blocked a harmless change.
+- The agent changed what existing code does.
 - The agent changed a version without asking.
 
 **How is your repository set up?**

@@ -5,7 +5,7 @@ Models change often. When a new one comes out, we keep the skill's wording and t
 1. **Setup.** Can the model use the skill to set up a project whose check blocks bad changes and allows good ones?
 2. **Everyday work.** Can the model build features in a project the skill set up? How much effort does it need?
 
-A model that can't set up a project may still do everyday work well. See [Results by agent](../results.md) for our findings so far.
+A model that can't set up a project may still do everyday work well. See [Results](../results.md) for our findings so far.
 
 ## Before the first run
 
@@ -41,13 +41,13 @@ After each stop, show the developer the agent's message and the diff. The develo
 
 **End the run** when the developer is satisfied, after three hours or after 30 minutes without a code change. If a run stalls, find out why. Don't score it.
 
-A run passes if it meets all [six criteria](../results.md#luna-in-a-project-the-current-skill-set-up).
+A run passes if it meets all [six criteria](../results.md#everyday-work-with-gpt-6-luna).
 
 ## Find the lowest level that works
 
 Start with the lowest effort that might work. At the first failure, move up a level. Increase effort first, then try a stronger model. Stop after three passes in a row. If a network problem or usage limit ends a run, repeat it without counting it.
 
-Don't reword the skill to help a weaker model. We set up 18 TypeScript projects with different wordings. The check blocked all 13 bad changes every time. A few edits helped. We moved a rule to the section every project uses. We also asked for proof of a specific case.
+Don't reword the skill to help a weaker model. We did 31 setups in three languages with different wordings. The check stopped every bad change on our list each time. A few edits helped, such as moving a rule to where the agent needs it and asking for proof of a specific case.
 
 ## Read the results
 

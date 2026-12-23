@@ -1,6 +1,6 @@
 # Contributing
 
-Use a full clone so you have `scripts/` and `evals/`. The [decision records](adr/README.md) explain the project's product, adoption and evaluation choices.
+Use a full clone so you have `scripts/` and `evals/`. The [decision records](adr/README.md) explain our choices.
 
 ```sh
 git clone https://github.com/jlimty/better-code.git
@@ -11,47 +11,76 @@ cd better-code
 
 Each skill is one file, `skills/better-code-<lang>/SKILL.md`. It says what a project's checks must catch, how to prove it and what the user decides. The agent picks the tools and writes the checks ([why](adr/0009-typescript-skill-is-a-contract.md)).
 
-- **Keep the skills short.** Don't add scripts, templates or tool settings.
-- **Change a skill when a real project lets a bad change through or blocks real work.** Don't edit it just to polish the wording.
-- **Check the other two skills.** All three share much of the same wording. When you change one, see whether the others need the same change.
-- **Keep each file under 16,000 bytes.** After compaction, Claude Code restores only [the first 5,000 tokens](https://code.claude.com/docs/en/skills) of each skill, roughly 14,000–16,000 bytes here.
-
-Explain what changed and why in the commit message. Follow the [pre-merge rules](#before-merging).
+- **Change a skill when a real project lets a bad change through or blocks real work.** Don't edit it just to polish the wording, or to help a weaker model.
+- **Keep it short.** Don't add scripts, templates or tool settings. Each file must stay under 16,000 bytes. After compaction, Claude Code restores only [the first 5,000 tokens](https://code.claude.com/docs/en/skills) of a skill, roughly 14,000 to 16,000 bytes here.
+- **Check the other two skills.** All three share much of the same wording, so they may need the same change.
+- **Explain what changed and why** in the commit message.
 
 ## Repository checks
 
-Run `make check` locally. CI runs it on pull requests and pushes to `main`. It checks each skill's frontmatter and size, then tests the evaluation scripts. It can't show whether a skill's setups work. [Run an agent](#evaluations) and [plant bad changes](#plant-bad-changes) to find out.
+Run `make check` locally for every change. CI runs it on pull requests and pushes to `main`. You need `make`, Git, `python3` and `jq`.
 
-You'll need `make`, Git, `python3` and `jq`. To run one suite, use `sh scripts/test-eval-scripts.sh` or `sh scripts/test-adoption-check.sh`. Each suite uses a temporary folder.
+It checks each skill's frontmatter and size, then tests the evaluation scripts. To run one suite, use `sh scripts/test-eval-scripts.sh` or `sh scripts/test-adoption-check.sh`. It can't show whether a skill's setups work.
 
 ## Evaluations
 
-Agent evaluations run separately from `make check`. You need `jq` and a signed-in agent CLI. See the [evaluation design](evals/design.md) for what each case checks and where it can miss a problem.
+There are two ways to test a skill change. [Plant bad changes](#plant-bad-changes) in a project the skill has set up to see whether its checks work. [Run a case](#run-a-case) to see whether the agent keeps the project's choices. You need a signed-in agent CLI. The [evaluation design](evals/design.md) says what each case checks and what it can miss.
 
 ### Before merging
 
-**Run `make check` for every change.** Whenever you edit the TypeScript skill, **run `audit-existing` first**. Allow about 2 minutes for the audit and at least 5 minutes for an adoption run. Fix any failure before starting longer cases. A pass covers [only part of the audit](evals/design.md#the-audit-case). Run all other cases the change requires.
+Choose tests based on what your change could break. Run each once and expect it to pass.
 
-Choose cases by the behaviour at risk.
-
-| Change | Cases to run |
+| Change | What to run |
 |---|---|
-| TypeScript adoption guidance, existing files or CI | `adopt-ask` and `adopt-existing`, plus one run on a [clean copy of a real repository](#on-your-own-repository) |
-| Skill description or scope | One TypeScript adoption case and one routine Go task (`existing-repo`) |
-| The audit rule or the README's description of what an audit reports | TypeScript `audit-existing`, plus one [audit of a real repository](#audit-a-real-repository) |
-| New-project instructions | TypeScript `plain-prompt` |
+| TypeScript adoption guidance, existing files or CI | `adopt-ask` and `adopt-existing`, plus one setup of a [clean copy of a real repository](#on-your-own-repository) |
 | Non-trivial Go or Python instructions | One manual smoke or adoption run on a clean Go or Python repository |
-| Script | None if its test suite proves the change |
+| New-project instructions | TypeScript `plain-prompt` |
+| The audit rule, or what the README says an audit reports | TypeScript `audit-existing`, plus one [audit of a real repository](#audit-a-real-repository) |
+| Skill description or scope | One TypeScript adoption case and Go `existing-repo` |
+| Script | Nothing more, if its test suite proves the change |
 
-The cases don't test the gates an agent builds. After a setup, [plant bad changes](#plant-bad-changes) in the project.
-
-Run each required case once and expect it to pass. Report counts such as “1 of 1”. A single run cannot establish a fix or regression. When fixing a failure seen on a specific model or effort tier, run that model and effort rather than only a stronger tier.
-
-- **Investigate failures.** Fix problems caused by your change. Record unrelated failures as open items in the pull request. They don't block the merge. Do not rerun against `main` to settle a failure.
+- **Plant bad changes after a setup.** The cases don't test the checks an agent builds.
+- **Start with `audit-existing` when you edit the TypeScript skill.** Allow about 2 minutes for it and at least 5 for a setup. Fix a failure before you start the longer cases.
+- **Use the model that failed.** If you're fixing a failure seen on a specific model or effort level, run that model at that level, not only a stronger one.
+- **Look into every failure.** Fix what your change caused. Record anything else as an open item in the pull request. It doesn't block the merge. Don't rerun against `main` to settle a failure.
+- **Report counts, such as “1 of 1”.** One run can't prove a fix or a regression.
 - **Follow the skill's rules.** Ask the maintainer if a rule seems wrong or the skill says nothing about a failed check. Never change a check just to pass.
-- **Keep cases and checks fixed.** Ask before adding or changing one. Record gaps under [known limits](evals/design.md#known-limits). Fix a gap when it gives the wrong answer on a real run.
+- **Keep cases and checks fixed.** Ask before you add or change one. Record gaps under [known limits](evals/design.md#known-limits). Fix one when a real run gets a wrong answer.
 
-Keep each pull request to one problem. Get it reviewed, run everything it describes and fix problems with the change before merging. Move untested work to a separate pull request. The pull request is complete when it merges.
+Keep each pull request to one problem. Before it merges, get it reviewed, run everything it describes and fix problems with the change. Move untested work to a separate pull request. A pull request is finished when it merges.
+
+### Plant bad changes
+
+1. Start with a fresh clone of the finished project, so files that Git ignores can't hide a broken setup. Install its dependencies and work on a branch. A saved case has no Git history, so commit the starting files first, then the finished project.
+2. Make each bad change from the table in the [TypeScript](../skills/better-code-typescript/SKILL.md), [Go](../skills/better-code-go/SKILL.md) or [Python](../skills/better-code-python/SKILL.md) skill, one at a time. The check command must fail and name the file or package. Set `CI=true` when you hide a tool or a database. Undo the change before the next one.
+3. Try changes that should pass:
+   - tested code, and a test with a plain mock
+   - a file with only types. In Go, also a new package that holds only types. In Python, give the file a docstring.
+   - a generated file. Copy the header from a real generator, one that puts its marker below the first line.
+   - a moved file that has no tests
+   - a made-up token in an ignored `.env`
+   - in Python, code that handles one expected error
+
+### On your own repository
+
+1. Make a clean copy at a fixed commit. Use a separate clone, because a worktree shares its remotes with your checkout. Leave out secrets such as `.env` files.
+2. Point its `origin` at an address that doesn't exist, so ordinary `git` and `gh` commands can't reach the real repository. Run `git remote set-url origin https://invalid.example/repo.git`, then the same with `--push`. Your login still works for a command that names the repository, so check the trace for `git` and `gh` calls.
+3. Install the skill in the copy's [skills folder](../README.md#skills-folder-by-agent).
+4. Start one agent session there. Ask “Set up the quality gates, AGENTS.md and review controls.”
+5. Remove the copied skill, then [check the repository](#check-a-repository) against the fixed commit. If nobody answered questions, pass `--expect` a file with the line `unattended`. Compare every `FAIL`, `REVIEW` and `INFO` with the diff.
+6. [Plant bad changes](#plant-bad-changes).
+
+Please [report problems](../README.md#report-a-problem) you find here. They count for more than failures in our test projects.
+
+### Audit a real repository
+
+Allow two to four minutes.
+
+1. Make a clean copy at a fixed commit. Leave out secrets and installed dependencies. Keep every tracked file so the agent sees no unintended deletions.
+2. Record every file and checksum, ignored files included: `sh scripts/adoption-check.sh --write-inventory path/to/copy > before.inv`.
+3. Install the skill in the copy. Start one agent session there and name the skill, as in the [README's prompt](../README.md#quick-start).
+4. Remove the copied skill and run `sh scripts/adoption-check.sh --inventory before.inv path/to/copy STARTING_COMMIT`. Every file and checksum must match.
+5. Check the trace to see whether the agent read the skill. Then read the report. It must say where the agent ran the existing checks, mark each check it couldn't run as `not run`, and say what each missing check would find today.
 
 ### Run a case
 
@@ -59,9 +88,7 @@ Keep each pull request to one problem. Get it reviewed, run everything it descri
 make eval-agent AGENT=claude EVAL_CASE=audit-existing
 ```
 
-**Set `EVAL_CASE`.** Omitting it runs every case for the skill. The four TypeScript cases took about 15 minutes with Codex. Other agents may take longer.
-
-**Save any results you need before rerunning.** `make eval-agent` replaces `evals/<skill>/results/<agent>-latest/`, even when you select a different case.
+Set `EVAL_CASE`, or every case for the skill runs. The four TypeScript cases took about 15 minutes with Codex. Each run replaces `evals/<skill>/results/<agent>-latest/`, so save any results you need first.
 
 | Option | Effect |
 |---|---|
@@ -69,27 +96,22 @@ make eval-agent AGENT=claude EVAL_CASE=audit-existing
 | `EVAL_SKILL=skills/better-code-go` | Select Go and set `EVAL_CASE=existing-repo`. TypeScript is the default. Python has no cases. |
 | `EVAL_RUNS=3` | Run each case three times and print pass counts per grader. |
 
-Each line shows the result, number of graders passed, any failures and elapsed agent time.
+Each line shows the result, the number of graders passed, any failures and the agent's time. `0/0` means the case has no graders. Its adoption check still has to pass.
 
 ```
 adopt-ask-1: FAIL  0/1  missing: asked-a-question  adoption pass  213s
 adopt-existing-1: pass  0/0  adoption pass  296s
 ```
 
-`0/0` means the case has no graders. Its adoption check still has to pass.
-
-### Read the results
-
-Look under `evals/<skill>/results/<agent>-latest/`.
+Look under `evals/<skill>/results/<agent>-latest/` for the rest:
 
 | Path | Contents |
 |---|---|
-| `runs/<case>/<n>/` | The agent's project after cleanup removes Git folders, installed dependencies and caches |
-| `traces/<case>-<n>/` | Prompt, trace, stderr and grade. Adoption and audit runs record attempted calls to tools such as `psql` and `docker` in `outside.log`. |
-| `traces/<case>-<n>/final.txt` | Final message, if the adapter saves it |
+| `runs/<case>/<n>/` | The agent's project, without Git folders, installed dependencies and caches |
+| `traces/<case>-<n>/` | Prompt, trace, stderr, grade and the last message in `final.txt`. Adoption and audit runs record attempted calls to tools such as `psql` and `docker` in `outside.log`. |
 | `result.json` | Model, effort, agent CLI version, skill commit, grades by run and pass counts by grader |
 
-Read the final message when available. Compare the agent's claims with the diff and check which decisions it put to the user. Read failed checks too. The agent may have had good reason to omit a gate.
+Read the last message and any failed checks. Compare what the agent says with the diff. Check which decisions it asked the user to make.
 
 ### Agents
 
@@ -104,11 +126,9 @@ Each adapter in `scripts/agents/<agent>.sh` sets the command, skills folder and 
 | Antigravity (`agy`) | `--sandbox` with session-only allow-rules for commands and file tools (`read_file`, `write_file`, `edit_file`). A command that needs to leave the sandbox ends the run. | As configured in `agy` |
 | Muse Code (`muse`) | Its sandbox uses default networking and blocks local ports and PostgreSQL. | `--no-foreign-personal-context` |
 
-All six adapters save a final message in `final.txt` (`codex` writes it directly via `-o`; the other five extract it from the JSON trace via `agent_final()`).
-
 ### Check a repository
 
-The [adoption check](evals/design.md#the-adoption-check) compares a project's files with a clean starting commit. It doesn't run the project's code, and you can use it without the evaluation runner. Replace `STARTING_COMMIT` with the commit's SHA.
+The [adoption check](evals/design.md#the-adoption-check) compares a project's files with a clean starting commit. It doesn't run the project's code, and it works without the evaluation runner. Replace `STARTING_COMMIT` with the commit's SHA.
 
 ```sh
 sh scripts/adoption-check.sh path/to/repository STARTING_COMMIT
@@ -118,37 +138,8 @@ sh scripts/adoption-check.sh path/to/repository STARTING_COMMIT
 |---|---|
 | `PASS` | The project met the rule. |
 | `FAIL` | The project broke the rule. The script exits 1. |
-| `REVIEW` | Inspect the evidence. For a recorded decision, confirm the agent asked and the user chose it. |
+| `REVIEW` | Read the evidence. For a recorded decision, confirm the agent asked and the user chose it. |
 | `INFO` | Check this detail against the diff, such as which production files changed. |
-| `n/a` | Nothing to check or an unsupported layout. |
+| `n/a` | Nothing to check, or a layout the script can't read. |
 
-Use `--expect` to add project requirements. The [script header](../scripts/adoption-check.sh) lists the options. See the [adopt-existing example](../evals/better-code-typescript/adopt-existing/adoption.expect).
-
-#### Plant bad changes
-
-The agent writes each project's checks. Our scripts can't recognise them, so test what they catch.
-
-1. Start with a fresh clone of the finished project and install its dependencies. A saved case has no Git history, so commit the starting files first, then the finished project. Work on a branch.
-2. Make each bad change from the table in the [TypeScript](../skills/better-code-typescript/SKILL.md), [Go](../skills/better-code-go/SKILL.md) or [Python](../skills/better-code-python/SKILL.md) skill, one at a time. The check command must fail and name the file or package. Set `CI=true` when you hide a tool or a database. Undo the change before the next one.
-3. Try changes that should pass. Include tested code, a test with a plain mock, a file with only types, a generated file, a moved file that has no tests and a made-up token in an ignored `.env`. Copy the generated file's header from a real generator. Choose a header with the marker below the first line. In Go, also try a new package that holds only types. In Python, give the file with only types a docstring, and try code that handles one expected error.
-
-#### On your own repository
-
-1. Start with a clean copy at a fixed commit: a separate clone, not a worktree, which shares its remotes with your checkout. Exclude secrets such as `.env` files. Point its `origin` at an address that does not exist (`git remote set-url origin https://invalid.example/repo.git`, then the same with `--push`), so the agent's ordinary `git` and `gh` commands don't reach the real repository. Your login still works for a command that names the repository, so check the trace for `git` and `gh` calls.
-2. Install the skill in the copy's [skills folder](../README.md#skills-folder-by-agent).
-3. Start one agent session there. Ask “Set up the quality gates, AGENTS.md and review controls.”
-4. Remove the copied skill before grading.
-5. Run the adoption check against the fixed commit. If nobody answered questions, pass `--expect` a file containing the line `unattended`. Compare every `FAIL`, `REVIEW` and `INFO` with the diff.
-6. [Plant bad changes](#plant-bad-changes) in a fresh clone so untracked or ignored files can't hide a broken setup.
-
-Please [report problems](../README.md#report-a-problem) you find here. They carry more weight than fixture failures.
-
-#### Audit a real repository
-
-Allow about two to three minutes. Check for ignored files as well as changes Git can see.
-
-1. Start with a clean copy at a fixed commit. Exclude secrets and installed dependencies. Keep every tracked file so the agent sees no unintended deletions.
-2. Snapshot every file and checksum (including ignored files): `sh scripts/adoption-check.sh --write-inventory path/to/copy > before.inv`.
-3. Install the skill in the copy. Start one agent session there. Ask “Audit the quality gates, CI and review controls. Don't change anything.”
-4. Remove the copied skill and run `sh scripts/adoption-check.sh --inventory before.inv path/to/copy STARTING_COMMIT`. Every file and checksum must match — ignored build output and caches included.
-5. The prompt doesn't name the skill. Check the trace to see whether the agent read it. Then check that the report says where the agent ran the existing checks and marks each check it couldn't run as `not run`. It must also say what each missing check would find today.
+Use `--expect` to add a project's own requirements. The [script header](../scripts/adoption-check.sh) lists the options, and [`adopt-existing`](../evals/better-code-typescript/adopt-existing/adoption.expect) has an example.

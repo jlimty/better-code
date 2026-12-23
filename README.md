@@ -1,11 +1,8 @@
 # better-code
 
-> [!WARNING]
-> We're running A/B tests of the skills and tuning them as results come in. Until this work settles, you may see some instability, and skill behavior may change between updates.
+better-code provides agent skills for adding quality gates, CI and review instructions to an existing TypeScript, Go or Python repository. The gates run locally and in CI. The agent points reviewers to high-risk changes by file and function.
 
-better-code provides agent skills for adding quality gates, CI and review instructions to an existing TypeScript, Go or Python repository. The gates run locally and in CI. The agent points reviewers to high-risk changes by file and line or by function.
-
-You choose how to plan, write and review code. better-code works alongside workflow skills such as Superpowers. The checks, CI, `AGENTS.md` and decision records stay in the repository and keep working without the skill.
+You choose how to plan, write and review code. better-code works alongside workflow skills such as Superpowers. The checks, CI and `AGENTS.md` stay in the repository and keep working without the skill.
 
 <p align="center">
   <picture>
@@ -23,9 +20,9 @@ You choose how to plan, write and review code. better-code works alongside workf
 
    > Use better-code-typescript to audit this repository's quality gates, CI and review instructions. Don't change anything.
 
-   The agent makes no edits. It tells you whether each control is present, missing or weaker than described. The report includes file and line references. It also says what the missing checks would find today, such as known vulnerabilities. See [example](docs/example.md).
+   The agent makes no edits. It tells you whether each control is present, missing or weaker than described. The report includes file and line references. It also says what the missing checks would find today, such as known vulnerabilities. Here's an [example](docs/example.md).
 
-3. **Adopt the controls you want.** Commit or stash your work and create a branch. Setup edits the working tree and may commit changes in steps. Ask for a single gate or the full set.
+3. **Adopt the controls you want.** Commit or stash your work and create a branch, because setup edits your files. Ask for a single gate or the full set.
 
    > Use better-code-typescript to add quality gates, CI and review instructions to this repository.
 
@@ -35,22 +32,18 @@ You choose how to plan, write and review code. better-code works alongside workf
 
 ### Recommended baseline models
 
-Use a stronger model at medium or high effort to audit the repository and set up the checks. Smaller models or `auto` tiers might skip the skill or stop halfway. Once you commit `AGENTS.md` and the check command, lower-tier models can do everyday work under those checks without the skill.
+Use a stronger model at medium or high effort to audit the repository and set up the checks. Smaller models or `auto` tiers might skip the skill or stop halfway. Once you commit `AGENTS.md` and the check command, a cheaper model can do everyday work under those checks without the skill.
 
-| Agent | Initial setup (audit & adoption) | Day-to-day follow-up |
+So far we've tested two models in Codex, one for each kind of work:
+
+| Work | Model and effort | Result |
 |---|---|---|
-| DeepSeek Harness | `deepseek-flash` (high) | `deepseek-flash` (low) |
-| Claude Code | `claude-opus-5-5` (medium) | `claude-haiku-5-5` (medium) |
-| Antigravity | `gemini-4-neon-high` (high) | `gemini-4-hydrogen-medium` (medium) |
-| Muse Code | `muse-wonder-1.0` (medium) | `muse-spark-1.3` (medium) |
-| Codex | `gpt-6.3-astra` (medium) | `gpt-6-luna` (xhigh, supervised) or `gpt-6.1-terra` (medium) |
-| GitHub Copilot CLI | Stronger hosted or BYOK model (`auto` failed setup) | `auto` (under committed gates) |
-
-Most of these results come from the earlier, longer TypeScript skill. Only `gpt-6.3-astra` has set up projects with the current skills. Only `gpt-6-luna` has done everyday work in one of those projects, a TypeScript app. Luna [met all our criteria](docs/results.md#luna-in-a-project-the-current-skill-set-up) in six of six runs at xhigh effort, and in two of three at high.
+| Setup in TypeScript, Go and Python | `gpt-6.3-astra`, medium | In all 31 setups, the project's check stopped every bad change on our list: 13 for TypeScript, 14 for Go and for Python |
+| Everyday work in one TypeScript app | `gpt-6-luna`, xhigh, supervised | [Met all our criteria](docs/results.md#everyday-work-with-gpt-6-luna) in six of six runs, and in two of three at high effort |
 
 When supervising `gpt-6-luna`, review each diff and handoff. Run the project's full check yourself before merging.
 
-See [results by agent](docs/results.md) for test results and the [evaluation design](docs/evals/design.md) for how runs are checked. To try a model we haven't tested, follow [Checking a new model](docs/evals/new-model.md).
+We haven't tried other agents or models since we rewrote the skills, or everyday work in a Go or Python project. See [Results](docs/results.md) for what we've found so far. To test another model, follow [Checking a new model](docs/evals/new-model.md).
 
 ## What changes during adoption
 
@@ -62,10 +55,12 @@ The skill says what the checks must catch. The agent builds the checks, using yo
 
 These decisions are yours. The agent does not make them for you.
 
-- Install a second version of a tool or change a version. The only exception is a patch upgrade that fixes an advisory and passes the tests.
+- Change a version. The only exception is a patch release that fixes an advisory and passes the tests.
+- Add a second linter, type checker or compiler.
 - Reverse a deliberate choice, such as ignoring a file, or change how the project deploys.
 - Fix an advisory that needs more than a patch release. Until you decide, the agent accepts it and lists the upgrade.
-- Change existing code when no gate requires it.
+- Fix old findings or bugs in existing code.
+- Rewrite Git history, for example to remove a leaked secret.
 
 How it handles them depends on your request:
 
@@ -87,7 +82,7 @@ On later changes, `AGENTS.md` asks the agent to end its report with a `High-risk
 |---|---|
 | `proven` | The agent showed the gate failing on a deliberate violation. |
 | `not run` | The gate could not run here. Check the reason and verify it in CI. |
-| `not available` | The project's versions cannot run this gate. The agent leaves it out and explains what would enable it and what goes unchecked. |
+| `not available` | The project's choices, such as its versions, can't support this gate. The agent leaves it out and says what it needs and what goes unchecked. |
 
 Review the flagged changes and rotate any secrets found in Git history. A repository admin must require the listed jobs on the default branch before they can block merges.
 
@@ -101,7 +96,7 @@ Choose the skill for your language and one installation method. For a full clone
 | [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and CLIs | Go modules, with your task runner and linter. The agent picks what's missing. |
 | [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and CLIs | Your package manager, linter and test runner. The agent picks what's missing. |
 
-Works with any agent that reads `SKILL.md`. See [Recommended baseline models](#recommended-baseline-models) above and [results by agent](docs/results.md).
+Any agent that reads `SKILL.md` can load them. See [Recommended baseline models](#recommended-baseline-models) for what we've tested.
 
 ### Plugin or CLI install
 
@@ -178,7 +173,7 @@ You can name the skill in a request or invoke it directly. For Go, use `/better-
 
 The agent adds gates to your check command and runs the same checks in CI.
 
-Setup needs network access to fetch packages and tools. No skill requires Docker. The agent asks before using a local database, container runtime or other service. If a gate needs a service you haven't authorised, verify it in CI.
+Setup needs network access to fetch packages and tools. No skill requires Docker. The agent uses no local database, container or other service unless you allow it. If a gate needs a service you haven't authorised, verify it in CI.
 
 The check command must catch each of these and name the file or package at fault:
 

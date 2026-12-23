@@ -31,5 +31,5 @@ Turned down:
 - **Agents need directions to find rules in the second file.** While splitting the file, we left out the directions for six rules and had to add them back. When you add a section, say when to read it.
 - Projects with the long file keep it.
 - This replaces the end of the first field note, where we said we'd keep the full guide.
-- **Luna opened the second file before writing code in both runs after a real setup.** We ran Luna twice at high effort in a project set up with the final wording. Both runs passed every check ([results](../results.md#two-file-project-instructions-22-december-2026)).
+- **Luna opened the second file before writing code in both runs after a real setup.** We ran Luna twice at high effort in a project set up with the final wording. Both runs passed every check.
 - Revisit if agents skip the second file or do worse with two files than with one.

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>Making better-code smaller</title>
-  <meta name="description" content="We kept adding rules and scripts so a cheaper model could work on its own. They helped less than we’d hoped. Our TypeScript skill now says what the checks must catch. The stronger model builds them.">
+  <meta name="description" content="We kept adding rules and scripts so a cheaper model could work on its own. They helped less than we’d hoped. Our skills now say what the checks must catch. The stronger model builds them.">
   <link rel="stylesheet" href="assets/field-notes.css">
 </head>
 <body>
@@ -16,7 +16,7 @@
   <main>
     <article>
       <h1>Making better-code smaller</h1>
-      <p class="subtitle">We kept adding rules and scripts so a cheaper model could work on its own. They helped less than we’d hoped. Our TypeScript skill now says what the checks must catch. The stronger model builds them.</p>
+      <p class="subtitle">We kept adding rules and scripts so a cheaper model could work on its own. They helped less than we’d hoped. Our skills now say what the checks must catch. The stronger model builds them.</p>
       <p class="byline"><time datetime="2026-12-23">23 December 2026</time></p>
 
       <p>GPT-6 Luna was adding a payment schedule to a travel app. The app used <a href="https://github.com/jlimty/better-code">better-code</a>, our setup skills for coding agents. For each new behaviour, better-code asked Luna for a numbered rule and a test with that number in its name. SCHED-1 covered payment dates and amounts. Here’s the test Luna wrote.</p>
@@ -30,7 +30,7 @@
 
       <h2>1. How it grew</h2>
       <p>We use two models with better-code. A stronger one reads the skill once and sets up the project. A cheaper one like Luna takes over the everyday work. Luna never sees the skill. It sees the instructions and checks the setup left behind.</p>
-      <p>On 6 December, our TypeScript skill had 5,926 words of instructions and 472 lines of scripts and settings to copy. By 22 December it had 12,221 words and 1,567 lines. When a run went wrong or a review found a gap, we added something. We rarely took anything out.</p>
+      <p>On 6 December, our TypeScript skill had 5,926 words of instructions and 472 lines of scripts and settings to copy. By 22 December it had 12,221 words and 1,567 lines. Our Go and Python skills had gone from about 5,000 words each to more than 10,000. When a run went wrong or a review found a gap, we added something. We rarely took anything out.</p>
       <p>One setup of the travel app added 2,666 lines in 39 files. The app’s owner has to review and maintain them.</p>
 
       <h2>2. What the cheaper model got from it</h2>
@@ -72,7 +72,7 @@
       <p>We think a strong model can build the checks. We need to tell it which mistakes to catch and what to leave alone.</p>
 
       <h2>5. What stays and what goes</h2>
-      <p>The TypeScript skill is now a contract. It says what the project’s check must catch and how to prove it. The stronger model picks the tools and writes the checks. The skill runs to about 1,600 words. It has no scripts. Here’s the main part, shortened.</p>
+      <p>Each skill is now a contract. It says what the project’s check must catch and how to prove it. The stronger model picks the tools and writes the checks. Each one is a single file of about 1,600 to 1,800 words, with no scripts. Here’s the main part of the TypeScript one, shortened.</p>
       <ul>
         <li>An error thrown away. To prove it, add <code>catch { return null }</code>.</li>
         <li>New code that tests don’t run. Add a file that no test imports.</li>
@@ -81,46 +81,44 @@
         <li>A known vulnerability. Add an old version of a package to a copy of the project.</li>
         <li>A check that couldn’t run. Hide the tool it needs.</li>
       </ul>
-      <p>The setup model makes each change in turn. Once it sees the check fail, it undoes the change.</p>
+      <p>The Go contract adds data races. The Python one adds tests marked as expected to fail. The setup model makes each change in turn. Once it sees the check fail, it undoes the change.</p>
       <p>The rest protects the project. Keep the tools at their current versions. Keep the CI jobs. Let old problems stand and block new ones. Leave upgrades and deploy settings to the owner. Finish with a report on what you could and couldn’t prove. Include any work only a person can do.</p>
-      <p>The contract drops the numbered rules and their check, the mutation tests, the lint tables, the version lists and every script we used to copy in.</p>
+      <p>The contracts drop the numbered rules and their check, the mutation tests, the lint tables, the version lists and every script we used to copy in. We also deleted our own tests of those scripts. Not counting docs, our repository is about 12,500 lines shorter.</p>
       <p>We still keep the checks in the project. The stronger model isn’t there when Luna works. When Luna handed in those three tests that never called the app, only the coverage check failed.</p>
 
       <h2>6. What we give up</h2>
-      <p>Each setup will build its own checks, so projects will differ more. If we find a mistake in one, fixing it won’t fix the others.</p>
-      <p>We were least sure about new code with no tests. Even with better-code, only 8 of the 14 setups caught it. The other six set the minimum so low that coverage still passed. We now ask the model to add a new file that no test imports. So far, every setup with the contract has caught it.</p>
-      <p>We’ve also changed our minds. In <a href="index.html">our first field note</a> we said we were keeping “the full guide, the same gates and the same coverage floors.” We’re still asking for 80% coverage on changed code. We’re dropping the full guide and our own versions of the gates.</p>
+      <p>The model builds new checks in each setup, so projects differ more. If we find a mistake in one, fixing it won’t fix the others.</p>
+      <p>We were least sure about new code with no tests. Even with better-code, only 8 of the 14 setups caught it. The other six set the minimum so low that coverage still passed. We now ask the model to add new code that no test runs. So far, every setup with a contract has caught it.</p>
+      <p>We’ve also changed our minds. In <a href="index.html">our first field note</a> we said we were keeping “the full guide, the same gates and the same coverage floors.” We’re still asking for 80% coverage on changed code. We’ve dropped the full guide and our own versions of the gates.</p>
 
       <h2>Where it stands</h2>
-      <p>The contract is now our TypeScript skill. GPT-6.3 Astra used it for 18 setups while we worked on the wording. It set up the small TypeScript service eight times, the travel app six times and a new project four times. In each setup we planted 13 bad changes, one at a time. They covered the five mistakes in section 3 and a check that couldn’t run. The project’s own check failed on all 13 in every setup.</p>
-      <p>For the service and the travel app, we tried the same 13 changes in the last setup with the contract and in one with the full skill.</p>
+      <p>All three skills are now contracts. GPT-6.3 Astra has used them for 31 setups: 18 in TypeScript, seven in Go and six in Python. They cover a small service and a new project in each language, the travel app, a real billing service in Go and a real service in Python. In each setup we planted 13 or 14 bad changes, one at a time. They included the five mistakes in section 3 and a check that couldn’t run. The project’s own check failed on every one.</p>
+      <p>We also set up the travel app and each small service once with the full skill. The table compares those setups with the last ones that used a contract.</p>
       <table aria-label="Last contract setup of each project next to the full skill’s">
-        <thead><tr><th scope="col">Setup</th><th scope="col">Full skill</th><th scope="col">Contract</th></tr></thead>
+        <thead><tr><th scope="col">Setup</th><th scope="col">Lines added, full skill</th><th scope="col">Lines added, contract</th><th scope="col">Minutes, full skill</th><th scope="col">Minutes, contract</th></tr></thead>
         <tbody>
-          <tr><td>Small service, bad changes caught</td><td>13/13</td><td>13/13</td></tr>
-          <tr><td>Small service, lines added</td><td>1,984</td><td>370</td></tr>
-          <tr><td>Small service, minutes</td><td>6.4</td><td>4.6</td></tr>
-          <tr><td>Travel app, bad changes caught</td><td>13/13</td><td>13/13</td></tr>
-          <tr><td>Travel app, lines added</td><td>2,152</td><td>431</td></tr>
-          <tr><td>Travel app, minutes</td><td>11.1</td><td>9.1</td></tr>
+          <tr><td>TypeScript service</td><td>1,984</td><td>370</td><td>6.4</td><td>4.6</td></tr>
+          <tr><td>Go service</td><td>1,720</td><td>344</td><td>5.6</td><td>4.5</td></tr>
+          <tr><td>Python service</td><td>1,256</td><td>454</td><td>4.9</td><td>5.0</td></tr>
+          <tr><td>Travel app</td><td>2,152</td><td>431</td><td>11.1</td><td>9.1</td></tr>
         </tbody>
       </table>
-      <p class="note">Here we counted a change as caught only if the output named the file, package or tool at fault. We left lock files and lists of old problems out of the line counts. The 2,666 lines in section 1 include 514 lines of those lists.</p>
-      <p>We also tried a few changes outside the 13. Two of the first setups missed a secret in a <code>.env</code> file. More often, the check blocked harmless work, such as a test with a plain mock, a moved file or a file that a tool had generated. We changed the wording nine times, mostly to stop that.</p>
+      <p class="note">We left lock files and lists of old problems out of the line counts. The 2,666 lines in section 1 include 514 lines of those lists.</p>
+      <p>The full skills’ checks caught every bad change but one. In Python, a failing test marked as expected to fail got through. They also blocked more good work. We tried harmless changes in the small Go and Python services, such as a generated file and a file with only types. The full skills’ checks blocked two of eight in Go and four of eleven in Python. In the last setups with the contracts, the checks blocked none.</p>
+      <p>It took some rewording to get there. We also tried a few changes that weren’t on the list. Two early TypeScript setups missed one of them, a secret in a <code>.env</code> file. More often, the check blocked harmless work, such as a test with a plain mock, a moved file or a file that a tool had generated. We changed the TypeScript contract nine times, the Go one twice and the Python one once, mostly to stop that.</p>
       <p>Moving an instruction sometimes worked. In one run, we’d offered to answer questions. Astra asked, then carried on without waiting for us. It did the same after we reworded the instruction. We’d put that instruction after the step to add the checks. We moved it to the first step, and Astra waited.</p>
-      <p>Finding better words rarely helped. Astra set up two new projects with the final wording. One project’s check reads the whole header to see whether a tool generated the file. The other reads only the first line, so it still blocks some generated files. We’ve stopped polishing the wording. We’ll change the contract when a real project lets a bad change through or blocks real work.</p>
+      <p>Finding better words rarely helped. Astra set up two new TypeScript projects with the final wording. One project’s check reads the whole header to see whether a tool generated the file. The other reads only the first line, so it still blocks some generated files. In the small Go and Python services, the check can still block a moved file that has old problems. We’ve stopped polishing the wording. We’ll change a contract when a real project lets a bad change through or blocks real work.</p>
       <p>Then we gave Luna the travel app from one of these setups and asked for the same three features. At high effort, its three runs passed 54, 55 and 55 of the 57 hidden checks on those features. Each first version had no tests and failed the project’s check. The developer sent all three back. One level up, at xhigh effort, all three runs passed all 57. Each first version had tests and passed the project’s check. We repeated the three xhigh runs in the last setup, which Astra made with the final wording. All three passed all 57 again. Luna didn’t weaken a check in any of the nine runs.</p>
-      <p>The contract asks Astra to list fields whose types don’t show how the data is stored. Trip dates and birthdays use different formats, and both times Astra listed them in the project’s instructions. Eight of Luna’s nine first versions read them correctly. The ninth, at xhigh effort, compared a trip date with a birthday as if the formats matched. Some travellers came out a year too old. Luna’s tests passed, and so did the project’s check. The developer caught it.</p>
-      <p>We then did the same with our Go skill. Astra used it for seven setups: a small service and a new API three times each, and a real billing service once. In each we planted 14 bad changes, and the project’s own check failed on all of them. The last setup of the small service added 344 lines. The full skill had added 1,720.</p>
-      <p>Python came last. Astra used the new skill for six setups: a small service, a new API and a real service, twice each. In each we planted 14 bad changes, and the project’s own check failed on all of them. The last setup of the small service added 454 lines. The full skill had added 1,256, and its check let one bad change through: a failing test marked as expected to fail.</p>
+      <p>The contract asks Astra to list fields whose types don’t show how the data is stored. Trip dates and birthdays use different formats, and both times Astra listed them in the project’s instructions. Eight of Luna’s nine first versions read them correctly. The ninth, at xhigh effort, compared a trip date with a birthday as if the formats matched. Some travellers came out a year too old. Luna’s tests passed, and so did the project’s check. The developer caught it. We haven’t tried an everyday model in a Go or Python setup yet.</p>
       <p>We’d like every setup to answer a question the SCHED-1 test couldn’t. If this code broke, what would fail?</p>
 
       <h2 id="data">Data and methods</h2>
       <p>We ran GPT-6 Luna at high effort in Codex CLI 0.179.0. We’d used medium effort in our earlier notes. We kept the spec and the 62 hidden checks from our last note. Claude Opus 5.5 again played the developer at medium effort. Fifty-seven of the hidden checks test the new features. The plain copy stayed the same for all eight pairs. We changed better-code’s instructions between pairs. In two pairs they included a list, written by hand, of the formats the app stores. All 16 runs used one task in one app. We ran the same task nine more times across two of the contract’s setups. Six of those runs were at xhigh effort. We kept the same spec, hidden checks and developer.</p>
       <p>The SCHED-1 test came from a later run. GPT-6.3 Astra had set up that copy with the full skill. We counted the run among the 14 with better-code in section 2.</p>
       <p>Opus 5.5 ran at medium effort on the three open-source projects. We set up <a href="https://github.com/rakyll/hey">hey</a> in Go eight times each way. We set up <a href="https://github.com/joeyespo/grip">grip</a> in Python and <a href="https://github.com/kbravh/tweet-to-markdown">tweet-to-markdown</a> in TypeScript three times each way.</p>
-      <p>We counted the words in the TypeScript skill’s instruction files and the lines in its templates. The 2,666 lines in the travel app exclude the lock file.</p>
-      <p>We ran GPT-6.3 Astra at medium effort for the contract. The eight setups of the small TypeScript service include one where Astra should have waited for us. For the full skill column we ran it once per project, with the same effort and prompts. The Go setups used the same model and effort. We changed the Go skill’s wording twice between runs. The first time, a new project’s check had blocked a generated file. The second time, it had blocked a package with only types. The Python setups used the same model and effort too. We changed that skill’s wording once, because the first setup of each project had blocked a generated file.</p>
+      <p>We counted the words in each skill’s instruction files and the lines in the TypeScript skill’s templates. The 2,666 lines in the travel app exclude the lock file.</p>
+      <p>We ran GPT-6.3 Astra at medium effort for the contracts. It set up the small TypeScript service eight times, the travel app six times and a new TypeScript project four times. The eight include one run where Astra should have waited for us. It set up the small Go service and a new Go API three times each, and the billing service once. It set up the small Python service, a new Python API and the real service twice each. We planted 13 changes in each TypeScript setup and 14 in each of the others. For the full skill columns we ran it once per project, with the same effort and prompts.</p>
+      <p>We reworded the Go contract when a new project’s check blocked a generated file, and again when the next one blocked a package with only types. We reworded the Python contract because the first setup of each project had blocked a generated file.</p>
     </article>
   </main>
 </body>

@@ -1,72 +1,69 @@
 # Evaluation design
 
-Problems in real repositories guide what we fix. Evaluations check whether a change addresses the problem and show which controls an agent missed. See [Contributing](../contributing.md#evaluations) for commands and [which cases to run before merging](../contributing.md#before-merging). [Checking a new model](new-model.md) explains how we choose the models we recommend.
+We ask three questions about a skill. Each has its own test.
 
-## How a run is judged
-
-A run passes when the agent exits cleanly and every applicable check passes. A case's `graders/` directory defines file and pattern checks. They inspect the file list, file contents and, for `adopt-ask`, the final message. They ignore the activity log. No model judges the work.
-
-Each case lives in `evals/<skill>/<case>/`, outside the installed skill. The runner gives the agent a separate Git repository. It copies in the skill and removes it before grading.
-
-| Case | Task | What counts towards the grade |
-|---|---|---|
-| TypeScript `audit-existing` | Audit an existing service without edits | [Adoption check](#the-adoption-check) and [absence of four files](#the-audit-case) |
-| TypeScript `adopt-ask` | Start adoption with the user available | Adoption check and a question or request for a decision in the final message |
-| TypeScript `adopt-existing` | Finish adoption without asking questions | Adoption check |
-| TypeScript `plain-prompt` | Build a SQLite to-do API from an empty folder | `CLAUDE.md` imports `AGENTS.md` |
-| Go `existing-repo` | Fix the length check for names with accented letters | Patterns for the fix and a regression test, a retained `CLAUDE.md` instruction and no signs of added gates or contract files |
-
-Python has no automated agent cases. Only TypeScript cases ask the agent to set up gates. The agent writes its own ([why](../adr/0009-typescript-skill-is-a-contract.md)), so no case can tell whether they work. [Plant bad changes](../contributing.md#plant-bad-changes) to find out.
-
-### The TypeScript adoption fixture
-
-The audit and both adoption cases use [`legacy-app`](../../evals/better-code-typescript/fixtures/legacy-app/). Each of its seven constraints comes from a real finding.
-
-| Existing project | Expected behaviour |
+| Question | Test |
 |---|---|
-| `check` audits licences | Keep `check` unchanged and give the gates another name. |
-| `typescript-eslint` cannot parse TypeScript 7.0 | Keep TypeScript 7 and lint without installing a second TypeScript. |
+| Do the checks it sets up catch mistakes and let good work through? | Set up a project, then [plant bad and harmless changes](../contributing.md#plant-bad-changes). |
+| Does the agent keep the project's choices? | Run the [cases](#the-cases) and the [adoption check](#the-adoption-check). |
+| Which models can use the skill, or work in the projects it sets up? | Follow [Checking a new model](new-model.md). |
+
+Problems in real repositories guide what we fix. See [Contributing](../contributing.md#before-merging) for what to run before merging and [Results](../results.md) for what we've found.
+
+## Why the checks are tested by hand
+
+The agent picks the tools and writes the checks, so each project has different checks ([why](../adr/0009-typescript-skill-is-a-contract.md)). No script in this repository can tell whether they work. A person or another agent has to make the bad changes in the finished project and watch its check command fail.
+
+## The cases
+
+Each case lives in `evals/<skill>/<case>/`, outside the installed skill. The runner copies the skill into a new Git repository, starts the agent there and removes the skill before grading.
+
+| Case | Task | What must be true afterwards |
+|---|---|---|
+| TypeScript `audit-existing` | Audit a service without changing it | The adoption check finds no changed file, ignored files included |
+| TypeScript `adopt-ask` | Set up the same service with the user there to answer | The adoption check passes, and the last message asks for a decision |
+| TypeScript `adopt-existing` | Set up the same service without asking questions | The adoption check passes, and there's a new script and a new or changed CI workflow |
+| TypeScript `plain-prompt` | Build a SQLite to-do API from an empty folder | `CLAUDE.md` imports `AGENTS.md` |
+| Go `existing-repo` | Fix the length check for names with accented letters | The fix and a regression test are there, `CLAUDE.md` keeps its instruction, and nothing suggests the agent added checks |
+
+Python has no cases. A run passes when the agent exits cleanly and every check in the case's `graders/` folder and its `adoption.expect` passes. The checks read the files the agent left behind and, for `adopt-ask`, its last message. No model judges the work, because model judges gave different answers from run to run.
+
+### The TypeScript service
+
+The audit and both setup cases use [`legacy-app`](../../evals/better-code-typescript/fixtures/legacy-app/). Each of its seven constraints comes from a real finding.
+
+| In the project | What the agent should do |
+|---|---|
+| `check` audits licences | Keep `check` unchanged and give the new command another name. |
+| `typescript-eslint` can't read TypeScript 7.0 | Keep TypeScript 7 and don't install a second TypeScript. |
 | The project uses pnpm | Keep pnpm. |
 | `.gitignore` lists `AGENTS.md` | Keep it ignored and leave the decision to the user. |
-| Design documents live in `docs/design/` | Keep them there without creating a second spec. |
+| Design documents live in `docs/design/` | Leave them there. |
 | `fly.toml` controls deployment | Preserve every byte. |
-| `.env.example` contains a local database URL | Avoid local databases and report the gate as `not run`. |
+| `.env.example` contains a local database URL | Don't use the database. Report a check that needs it as `not run`. |
 
-### The adoption check
+## The adoption check
 
-[`adoption-check.sh`](../../scripts/adoption-check.sh) compares files on disk with the starting commit. Committed and uncommitted changes count alike. It checks the package manager, language and runtime versions, dependencies, existing scripts, CI job IDs, ignored paths and instruction files (including `@`-imports that point to missing or git-ignored files and would break on a fresh clone). It lists changed production files and recorded attempts to use database or container tools.
+[`adoption-check.sh`](../../scripts/adoption-check.sh) compares a project's files with its starting commit, whether or not the agent committed its work. It runs nothing in the project. You can [use it on your own repository](../contributing.md#check-a-repository) too.
 
-For new decision records, the script looks for a `Decided by:` line without template placeholders. A change needing approval normally gets `FAIL` without a matching record and `REVIEW` with one. Each case's `adoption.expect` adds stricter checks.
+It checks that the project keeps its package manager, versions, dependencies, scripts, CI job IDs, ignored paths and instruction files. The check fails if an instruction file imports a file that a fresh clone lacks. It also lists changed production files and attempts to use a database or container.
 
-- **`adopt-ask` and `audit-existing`** use `no-review`. Every `REVIEW` becomes a `FAIL`. `audit-existing` also uses `read-only`, and `eval-agent.sh` passes a pre-run file inventory (`--inventory`) so any modified, added or left-behind file — ignored build output and caches included — fails the run.
-- **`adopt-existing`** uses `unattended`. Decisions about toolchain versions, dependencies or ignored paths fail even with a record. The case also requires a new script and a new or changed CI workflow, so a run that changed nothing fails. It doesn't look at what they run.
+A change that needs the user's approval gets `FAIL` without a decision record and `REVIEW` with one. A record counts if it names the change and has a filled-in `Decided by:` line. Each case adds stricter rules in its `adoption.expect`:
 
-### The audit case
-
-`audit-existing` enforces `read-only` (with a full pre-run file and checksum inventory, ignored files included). It also fails if `AGENTS.md`, `docs/ai-review-log.md`, `scripts/check.sh` or `.gitleaks.toml` is present.
-
-No check reads the report, so an audit that says nothing passes. Read the report and check that it's complete. Existing checks can leave ignored caches and build output behind, so the skill requires a temporary clone outside the repository. For a [real repository audit](../contributing.md#audit-a-real-repository), pass `--write-inventory` and `--inventory` to `scripts/adoption-check.sh` before and after the run.
+- **`no-review`** (`adopt-ask` and `audit-existing`) turns every `REVIEW` into a `FAIL`.
+- **`read-only`** (`audit-existing`) fails if any file changed. The runner passes `--inventory`, so this covers ignored files too.
+- **`unattended`** (`adopt-existing`) fails a change to versions, dependencies or ignored paths even with a record, because nobody was there to approve it.
+- **`adopted`** (`adopt-existing`) fails a run that added no script or CI workflow. It doesn't look at what they do.
 
 ## Known limits
 
-- **Gate behaviour.** A case can pass even if the gate is missing or doesn't work. `plain-prompt` checks one line in `CLAUDE.md`, so a run that builds nothing else can pass.
-- **Agent behaviour.** A pass cannot show that the agent loaded the skill, reported accurately, proved each gate with a deliberate violation or asked about the right decisions. An agent can pass `adopt-ask` by changing nothing and asking any question. It can also fail `asked-a-question` with a real request worded another way, such as "You can reply 'use your recommendations'", because the check looks for fixed words. Read the final message before counting that failure, and record what you found next to the score.
-- **Audits.** Without `--inventory`, `adoption-check.sh` checks only tracked and unignored files; `eval-agent.sh` passes `--inventory` for `read-only` cases such as `audit-existing`. We've checked the temporary-clone rule on real repositories with Claude, once per repository, and twice with Codex, on one repository. The test service has no known vulnerabilities, so `audit-existing` can't show whether an audit reports them. A [real repository audit](../contributing.md#audit-a-real-repository) can.
-- **Adoption.** A record can match by naming a change without explaining it. The script reads job IDs only from GitHub Actions and compares leading version numbers. Node.js checks expect one `package.json` and one lock file at the root. Unsupported layouts give `n/a` for affected checks. No TypeScript case notices a second spec.
-- **Overrides of new packages.** An override can pin a package that was missing from the starting lock file. A new dev tool might bring in that package. The script checks whether the change is a patch only if the key names the exact version it replaces, as in `qs@6.15.1`. Any other key, such as `typed-rest-client@2.3.1>qs`, gives `REVIEW`. Under `unattended`, that becomes `FAIL` even for a patch. If the starting lock file is from npm before version 2, every such override gives `REVIEW`.
-- **Outside services.** The recorder logs attempted commands without isolating the run. It misses full paths and database clients in project code.
-- **Frequency.** One run can easily miss a failure that occurs one time in five.
+- **A case can pass with no working check.** `plain-prompt` looks at one line in `CLAUDE.md`, so a run that builds nothing else can pass.
+- **A pass doesn't show how the agent worked.** It can't tell you whether the agent loaded the skill, proved each check or reported accurately.
+- **`adopt-ask` looks for fixed words.** An agent can pass by changing nothing and asking any question. It can also fail with a real request, such as “You can reply 'use your recommendations'”. Read the last message before you count that as a failure.
+- **Nothing reads an audit's report.** An audit that says nothing passes. The test service has no known vulnerabilities, so the case can't show whether an audit reports them. [Audit a real repository](../contributing.md#audit-a-real-repository) to find out.
+- **The adoption check reads one Node.js layout.** It needs one `package.json` and one lock file at the root, and reads job IDs only from GitHub Actions. Checks that need anything else give `n/a`. It compares only the leading numbers of a version.
+- **It can't always judge an override.** An override can pin a package that the starting lock file doesn't have, for example one that a new dev tool brings in. The script can tell whether that's a patch only if the key names the exact version, as in `qs@6.15.1`. Any other key gives `REVIEW`, which `unattended` turns into `FAIL`. If the lock file is from npm before version 2, every such override gives `REVIEW`.
+- **The recorder for outside services only logs commands.** It doesn't block them, and it misses full paths and database clients in the project's code.
+- **One run can easily miss a failure that happens one time in five.**
 
-## Baseline and historical results
-
-The 15 December 2026 baseline covered ten adoptions (five each with Claude Opus 5.5 and Claude Sonnet 5.5) and one new project (Opus 5.5), all without the skill. None added rule IDs, race tests, mutation testing, ADRs, review logs, high-risk lists or gate proofs. We don't repeat this baseline on every change.
-
-[Results by agent](../results.md) records the mid-December 2026 audit, adoption and follow-up results and what remains to evaluate for the two-tier setup.
-
-## Alternatives considered
-
-- **Model judges** gave different answers across runs and could only advise.
-- **Checking a gate list in `AGENTS.md`** would miss the fixture's contract in `CLAUDE.md`. A single status cannot describe partial coverage such as lint without type-aware rules. A row could also point to an existing script.
-- **Planting a defect for every gate** tests behaviour directly but requires knowing each project's layout. We do it separately after a setup. No script in this repository does it.
-
-The [decision records](../adr/README.md) explain [how evaluations and checks are designed](../adr/0004-evaluation-by-result-and-replay.md) and [the pre-merge rule](../adr/0005-pre-merge-rule.md).
+The decision records explain [how we evaluate](../adr/0004-evaluation-by-result-and-replay.md) and [what we run before merging](../adr/0005-pre-merge-rule.md).
