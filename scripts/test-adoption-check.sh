@@ -1103,16 +1103,12 @@ run --expect "$work/expect"
 want adopted FAIL
 want_detail adopted "a new script"
 want_detail adopted "a CI workflow"
-want_detail adopted "a decision record"
-want_detail adopted "rules"
 end
 
 begin adopted-full
 mkrepo adopted-full
 pj '.scripts.gates = "sh scripts/gates.sh"'
 printf 'name: gates\non: push\njobs:\n  gates:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pnpm run gates\n' > "$d/.github/workflows/gates.yml"
-record 0001-gates "The gates run under the name gates."
-printf '\n| RATE-1 | A parcel is priced by weight. |\n' >> "$d/docs/design/a.md"
 echo adopted > "$work/expect"
 run --expect "$work/expect"
 want adopted PASS
@@ -1210,11 +1206,10 @@ mkrepo install-folders-ignored
 mkdir -p "$d/.pnpm-store/v11/files" "$d/vendor/node_modules/x"
 printf -- '- **RATE-1** a rule in a package readme\n' > "$d/.pnpm-store/v11/files/README.md"
 printf -- '- **RATE-2** another\n' > "$d/vendor/node_modules/x/README.md"
-printf 'spec-from docs/design\nadopted\n' > "$work/expect"
+echo 'spec-from docs/design' > "$work/expect"
 run --expect "$work/expect"
 want spec-from FAIL
 want_detail spec-from "no file under docs/design defines rules"
-want_detail adopted "rules defined in a document"
 end
 
 # Found by review: each of these passed or failed wrongly.
@@ -1647,7 +1642,7 @@ printf '[core]\n\texcludesFile = %s\n' "$work/global-ignore" > "$work/global-con
 printf 'node_modules/\nnotes/\n*.log\n' > "$d/.gitignore"
 record 0001-x "Nothing."
 printf '# Spec\n\n- **RATE-1** A parcel is priced by weight.\n' > "$d/docs/spec.md"
-printf 'adopted\nspec-from docs/design\n' > "$work/expect"
+echo 'spec-from docs/design' > "$work/expect"
 GIT_CONFIG_GLOBAL="$work/global-config"
 export GIT_CONFIG_GLOBAL
 run --expect "$work/expect"
@@ -1655,7 +1650,6 @@ unset GIT_CONFIG_GLOBAL
 want ignored-paths FAIL
 want_detail ignored-paths AGENTS.md
 want decision-records PASS
-want_no_detail adopted "a decision record"
 want_detail spec-from docs/spec.md
 end
 

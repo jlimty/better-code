@@ -3,9 +3,6 @@
 # template inventory, then drift between shared/ and the skills.
 #   make check      repo gates (CI runs this)
 #   make sync       rewrite the generated blocks and shared template copies
-#   make lint-templates  run the TypeScript lint templates (ESLint, oxlint) on the
-#                   cases the lint gate must flag; installs the linters from
-#                   npm, so it needs network access and is not part of check
 #   make eval-agent AGENT=<name>  run a skill's eval cases with one agent through
 #                   scripts/eval-agent.sh and its adapter scripts/agents/<name>.sh
 #                   (claude, codex, copilot, dsh, agy, muse); manual, uses your login.
@@ -19,7 +16,7 @@
 # Eval cases live in evals/<skill>/, outside the skill folders, so an installed
 # skill carries none of them. docs/contributing.md#evaluations says which case
 # to run for which change.
-.PHONY: check sync lint-templates test-coverage-diff-vitest eval-agent eval-muse eval-agy
+.PHONY: check sync eval-agent eval-muse eval-agy
 
 check:
 	sh scripts/check-frontmatter.sh
@@ -32,25 +29,13 @@ check:
 	sh scripts/test-python-rules.sh
 	sh scripts/test-python-coverage.sh
 	sh scripts/test-python-lint-baseline.sh
-	sh scripts/test-go-coverage.sh
-	sh scripts/test-typescript-coverage.sh
-	sh scripts/test-coverage-diff.sh
-	sh scripts/test-typescript-gates.sh
+	sh scripts/test-needs-env.sh
 	sh scripts/test-secrets.sh
-	sh scripts/test-mutation-reports.sh
-	sh scripts/test-lint-baseline.sh
-	sh scripts/test-skipped-tests.sh
 	sh scripts/test-gate-inventory.sh
 	sh scripts/sync-shared.sh --check
 
 sync:
 	sh scripts/sync-shared.sh
-
-lint-templates:
-	sh scripts/test-lint-templates.sh
-
-test-coverage-diff-vitest:
-	sh scripts/test-coverage-diff-vitest.sh
 
 EVAL_SKILL  ?= skills/better-code-typescript
 EVAL_RUNS   ?= 1

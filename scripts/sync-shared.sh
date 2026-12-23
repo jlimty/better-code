@@ -9,6 +9,8 @@
 #     `<!-- /shared:NAME -->` are replaced by the lines of
 #     shared/blocks/NAME.md, byte for byte;
 #   - every block named in shared/required-blocks must appear in the skill.
+# A skill named in shared/standalone-skills is left alone and may not use a
+# shared block.
 # --check changes nothing: it syncs a temporary copy, prints the diff, and
 # exits 1 if a sync would change anything. Any error exits 1.
 set -eu
@@ -49,10 +51,21 @@ sync_tree() {
     name=$(basename "$b" .md)
     grep -qxF -- "$name" "$required" || die "shared/blocks/$name.md is not listed in shared/required-blocks"
   done
+  standalone="$scratch/standalone"
+  : > "$standalone"
+  if [ -f "$r/shared/standalone-skills" ]; then
+    sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$r/shared/standalone-skills" > "$standalone"
+  fi
   count=0
   for skill in "$r"/skills/*/; do
     [ -d "$skill" ] || continue
     skill=${skill%/}
+    if grep -qxF -- "${skill##*/}" "$standalone"; then
+      if grep -rqE '<!-- /?shared:' "$skill"; then
+        die "${skill#"$r"/}: listed in shared/standalone-skills, but it uses a shared block"
+      fi
+      continue
+    fi
     count=$((count + 1))
 
     if [ -d "$r/shared/templates" ]; then

@@ -142,6 +142,24 @@ else
   fail missing_required_block_fails "stderr does not name b and x: $err"
 fi
 
+# A skill in shared/standalone-skills gets no template and needs no block; the
+# others are synced as before.
+r=$(fresh standalone_skill_left_alone)
+printf '# holds its own text\n\nb\n' > "$r/shared/standalone-skills"
+printf '# b\nno markers\n' > "$r/skills/b/SKILL.md"
+rmdir "$r/skills/b/templates"
+cp -R "$r/skills/b" "$r/before"
+if sync "$r" && check "$r" > /dev/null 2>&1 && diff -r "$r/before" "$r/skills/b" > /dev/null \
+  && cmp -s "$r/shared/templates/t.md" "$r/skills/a/templates/t.md"; then
+  pass standalone_skill_left_alone
+else
+  fail standalone_skill_left_alone "b changed, a was not synced, or sync or --check failed"
+fi
+
+r=$(fresh standalone_skill_with_block_fails)
+printf 'b\n' > "$r/shared/standalone-skills"
+expect_error standalone_skill_with_block_fails "$r" 'skills/b'
+
 r=$(fresh block_special_chars_verbatim)
 printf 'a & b\n\\.out$\n$$entry\n$(x)\n' > "$r/shared/blocks/x.md"
 if sync "$r"; then

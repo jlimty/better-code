@@ -1,7 +1,7 @@
 #!/bin/sh
-# Tests for the secrets gate, templates/secrets.sh in the TypeScript and Python
-# skills (one script, two copies). Each case runs the shipped wrapper in a
-# disposable Git repository and prints PASS or FAIL; exits 1 if any case failed.
+# Tests for the secrets gate, templates/secrets.sh in the Python skill. Each
+# case runs the shipped wrapper in a disposable Git repository and prints PASS
+# or FAIL; exits 1 if any case failed.
 #
 # Nothing is downloaded and no real gitleaks runs. PATH holds only the tools
 # the wrapper needs, plus these doubles:
@@ -19,8 +19,7 @@ set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
-T=$root/skills/better-code-typescript/templates
-P=$root/skills/better-code-python/templates
+T=$root/skills/better-code-python/templates
 work=$(mktemp -d "${TMPDIR:-/tmp}/test-secrets.XXXXXX")
 work=$(cd "$work" && pwd -P)
 trap 'rm -rf "$work"' EXIT
@@ -62,10 +61,6 @@ expect() {
 
 # --- the shipped files ---
 
-cmp -s "$T/secrets.sh" "$P/secrets.sh" && pass copies_identical \
-  || fail copies_identical "the TypeScript and Python secrets.sh differ"
-cmp -s "$T/gitleaks-checksums.txt" "$P/gitleaks-checksums.txt" && pass pins_identical \
-  || fail pins_identical "the TypeScript and Python gitleaks-checksums.txt differ"
 # Every line of the shipped pins file is a SHA-256 and an asset of one release.
 bad=$(grep -cvE '^[0-9a-f]{64}  gitleaks_[0-9]+\.[0-9]+\.[0-9]+_[a-z0-9]+_[a-z0-9]+\.(tar\.gz|zip)$' "$T/gitleaks-checksums.txt" || true)
 releases=$(sed 's/^[0-9a-f]*  gitleaks_\([0-9.]*\)_.*/\1/' "$T/gitleaks-checksums.txt" | sort -u | wc -l | tr -d ' ')
@@ -243,7 +238,7 @@ secrets "$repo" CURL_MODE=fail GITLEAKS_CACHE="$work/cache-off"
 expect offline_no_tool_not_run 0 'secrets: not run: download of gitleaks_9.9.9_' 'no gitleaks on PATH'
 [ -z "$log" ] && pass offline_no_tool_runs_nothing || fail offline_no_tool_runs_nothing "gitleaks calls: $log"
 
-# A check command that lists skipped gates (TypeScript's check.sh) names a
+# A check command that lists skipped gates (the Makefile's check) names a
 # file in CHECK_NOT_RUN: the gate writes its name there when it is not run,
 # and nothing when it ran or failed.
 : > "$work/not-run"

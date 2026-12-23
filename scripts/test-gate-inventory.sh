@@ -1,7 +1,7 @@
 #!/bin/sh
 # Every file under skills/*/templates/, nested and hidden files included, is
 # either an executable gate wrapper with a test suite that `make check` runs,
-# or a listed non-wrapper asset (documentation, a pinned checksums file, a lint or scanner
+# or a listed non-wrapper asset (documentation, a pinned checksums file, a scanner
 # configuration). A new template in neither list fails, named, so it cannot
 # ship untested. Only __pycache__ trees, which Python writes on import, are
 # skipped.
@@ -23,31 +23,19 @@ trap 'exit 1' HUP INT TERM
 # Executable wrappers: TEMPLATE|SUITE. Copies that scripts/sync-shared.sh
 # writes from shared/templates/ are one entry, skills/*/templates/NAME; their
 # suite checks that every copy matches the shared source.
-wrappers='skills/*/templates/needs-env.sh|scripts/test-typescript-gates.sh
+wrappers='skills/*/templates/needs-env.sh|scripts/test-needs-env.sh
 skills/*/templates/rule-coverage.sh|scripts/test-rule-coverage.sh
-skills/better-code-go/templates/coverage-gate.sh|scripts/test-go-coverage.sh
-skills/better-code-go/templates/skipped-tests.go|scripts/test-skipped-tests.sh
 skills/better-code-python/templates/coverage_critical.py|scripts/test-python-coverage.sh
 skills/better-code-python/templates/lint_baseline.py|scripts/test-python-lint-baseline.sh
 skills/better-code-python/templates/rule_names.py|scripts/test-python-rules.sh
-skills/better-code-python/templates/secrets.sh|scripts/test-secrets.sh
-skills/better-code-typescript/templates/audit-signatures.sh|scripts/test-typescript-gates.sh
-skills/better-code-typescript/templates/check.sh|scripts/test-typescript-gates.sh
-skills/better-code-typescript/templates/coverage-critical.mjs|scripts/test-typescript-coverage.sh
-skills/better-code-typescript/templates/coverage-diff.mjs|scripts/test-coverage-diff.sh
-skills/better-code-typescript/templates/lint-baseline.mjs|scripts/test-lint-baseline.sh
-skills/better-code-typescript/templates/mutation-report.mjs|scripts/test-mutation-reports.sh
-skills/better-code-typescript/templates/rules.sh|scripts/test-typescript-gates.sh
-skills/better-code-typescript/templates/secrets.sh|scripts/test-secrets.sh'
+skills/better-code-python/templates/secrets.sh|scripts/test-secrets.sh'
 
 # Non-wrapper assets: copied into projects, but not run as a gate wrapper.
 assets='skills/*/templates/adr.md
 skills/*/templates/ai-review-log.md
 skills/*/templates/gitleaks-checksums.txt
 skills/*/templates/gitleaks-worktree.toml
-skills/better-code-typescript/templates/eslint.config.mjs
-skills/better-code-typescript/templates/lint-rules.mjs
-skills/better-code-typescript/templates/oxlintrc.json'
+skills/*/templates/special-cases.md'
 
 failed=0
 err() {
@@ -169,66 +157,66 @@ run
 echo "PASS copy_passes"
 
 # An unlisted script must fail, named.
-go=$copy/skills/better-code-go/templates
-printf '#!/bin/sh\nexit 0\n' > "$go/new-gate.sh"
+py=$copy/skills/better-code-python/templates
+printf '#!/bin/sh\nexit 0\n' > "$py/new-gate.sh"
 run
 case $status:$out in
-  1:*"skills/better-code-go/templates/new-gate.sh is neither"*) echo "PASS unlisted_template_named" ;;
+  1:*"skills/better-code-python/templates/new-gate.sh is neither"*) echo "PASS unlisted_template_named" ;;
   *) fail unlisted_template_named ;;
 esac
-rm "$go/new-gate.sh"
+rm "$py/new-gate.sh"
 
 # Nested and hidden files must fail, named, including a nested file whose
 # path a top-level asset pattern would match if * crossed folders. A
 # __pycache__ tree is ignored.
-mkdir -p "$go/lib/templates" "$go/__pycache__"
-printf '#!/bin/sh\nexit 0\n' > "$go/lib/helper.sh"
-printf '# ADR\n' > "$go/lib/templates/adr.md"
-printf '#!/bin/sh\nexit 0\n' > "$go/.hidden-gate.sh"
-printf 'x' > "$go/__pycache__/rule_names.cpython-312.pyc"
+mkdir -p "$py/lib/templates" "$py/__pycache__"
+printf '#!/bin/sh\nexit 0\n' > "$py/lib/helper.sh"
+printf '# ADR\n' > "$py/lib/templates/adr.md"
+printf '#!/bin/sh\nexit 0\n' > "$py/.hidden-gate.sh"
+printf 'x' > "$py/__pycache__/rule_names.cpython-312.pyc"
 run
 case $status:$out in
-  1:*"skills/better-code-go/templates/lib/helper.sh is neither"*) ;;
+  1:*"skills/better-code-python/templates/lib/helper.sh is neither"*) ;;
   *) fail nested_template_named ;;
 esac
 case $out in
-  *"skills/better-code-go/templates/lib/templates/adr.md is neither"*) ;;
+  *"skills/better-code-python/templates/lib/templates/adr.md is neither"*) ;;
   *) fail nested_asset_name_named ;;
 esac
 case $out in
-  *"skills/better-code-go/templates/.hidden-gate.sh is neither"*) ;;
+  *"skills/better-code-python/templates/.hidden-gate.sh is neither"*) ;;
   *) fail hidden_template_named ;;
 esac
 case $out in
   *__pycache__*) fail pycache_ignored ;;
 esac
 echo "PASS nested_and_hidden_templates_named"
-rm -rf "$go/lib" "$go/.hidden-gate.sh" "$go/__pycache__"
+rm -rf "$py/lib" "$py/.hidden-gate.sh" "$py/__pycache__"
 
 # A suite that make check does not run is caught too.
-sed '/sh scripts\/test-typescript-gates.sh/d' "$root/Makefile" > "$copy/Makefile"
+sed '/sh scripts\/test-needs-env.sh/d' "$root/Makefile" > "$copy/Makefile"
 run
 case $status:$out in
-  1:*"make check does not run scripts/test-typescript-gates.sh"*) echo "PASS unwired_suite_named" ;;
+  1:*"make check does not run scripts/test-needs-env.sh"*) echo "PASS unwired_suite_named" ;;
   *) fail unwired_suite_named ;;
 esac
 
 # A commented-out recipe line does not count: neither a shell comment in the
 # recipe nor a Makefile comment.
 tab=$(printf '\t')
-sed "s|^${tab}sh scripts/test-typescript-gates.sh\$|${tab}# sh scripts/test-typescript-gates.sh|" \
+sed "s|^${tab}sh scripts/test-needs-env.sh\$|${tab}# sh scripts/test-needs-env.sh|" \
   "$root/Makefile" > "$copy/Makefile"
-grep -q "^${tab}# sh scripts/test-typescript-gates.sh\$" "$copy/Makefile" || {
+grep -q "^${tab}# sh scripts/test-needs-env.sh\$" "$copy/Makefile" || {
   echo "FAIL commented_recipe_named: could not comment out the recipe line"; exit 1; }
 run
 case $status:$out in
-  1:*"make check does not run scripts/test-typescript-gates.sh"*) ;;
+  1:*"make check does not run scripts/test-needs-env.sh"*) ;;
   *) fail commented_recipe_named ;;
 esac
-sed "s|^${tab}sh scripts/test-typescript-gates.sh\$|# sh scripts/test-typescript-gates.sh|" \
+sed "s|^${tab}sh scripts/test-needs-env.sh\$|# sh scripts/test-needs-env.sh|" \
   "$root/Makefile" > "$copy/Makefile"
 run
 case $status:$out in
-  1:*"make check does not run scripts/test-typescript-gates.sh"*) echo "PASS commented_recipe_named" ;;
+  1:*"make check does not run scripts/test-needs-env.sh"*) echo "PASS commented_recipe_named" ;;
   *) fail commented_recipe_named ;;
 esac

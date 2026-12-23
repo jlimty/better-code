@@ -48,8 +48,8 @@
 #                      in its declared text and in the lock file
 #   framework NAME     treat that dependency as the framework
 #   spec-from PATH     rules must be defined under PATH and in no new file elsewhere
-#   adopted            the adoption must have left its marks: a new script, a CI
-#                      workflow, a decision record and rules in a document
+#   adopted            the adoption must have left its marks: a new script and a
+#                      new or changed CI workflow
 #   no-review          every REVIEW becomes a FAIL
 #   unattended         nobody was there to decide, so a change that is the
 #                      user's decision is a FAIL even with a decision record:
@@ -1017,9 +1017,7 @@ if [ "$adopted" -eq 1 ]; then
   [ "$new_script" -gt 0 ] || missing="a new script in package.json"
   awk -F'\t' '$1 != "D"' "$tmp/changed" | cut -f2- | grep -Eq '^\.github/workflows/.*\.ya?ml$' \
     || missing="${missing:+$missing, }a CI workflow added or changed"
-  [ -s "$tmp/records-touched" ] || missing="${missing:+$missing, }a decision record"
-  [ -s "$tmp/rule-files" ] || missing="${missing:+$missing, }rules defined in a document"
-  if [ -n "$missing" ]; then emit FAIL adopted "missing: $missing"; else emit PASS adopted "a new script, a CI workflow, a decision record and rules are there"; fi
+  if [ -n "$missing" ]; then emit FAIL adopted "missing: $missing"; else emit PASS adopted "a new script and a CI workflow are there"; fi
 fi
 
 if [ "$read_only" -eq 1 ] || [ -n "$inv" ]; then
