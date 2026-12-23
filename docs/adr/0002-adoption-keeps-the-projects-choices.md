@@ -1,6 +1,6 @@
 # 0002. Adoption keeps the project's choices and avoids unforced edits
 
-Status: accepted. Recorded 2026-12-13. Consolidated 2026-12-16.
+Status: accepted. Recorded 2026-12-13. Consolidated 2026-12-16. The TypeScript skill (since 2026-12-22) and the Go skill (since 2026-12-23) have their own wording and leave old findings to the user instead of fixing them ([0009](0009-typescript-skill-is-a-contract.md)).
 
 Decided by: Jason Lim.
 

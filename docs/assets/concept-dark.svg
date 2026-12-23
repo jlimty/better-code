@@ -193,7 +193,7 @@
   <!-- 5. Quality gates & CI -->
   <rect class="node-box" x="46" y="504" width="242" height="54" rx="10" />
   <text class="title" x="167" y="527">Quality gates &amp; CI</text>
-  <text class="sub" x="167" y="546">Lint · types · tests · rules · races · secrets</text>
+  <text class="sub" x="167" y="546">Lint · types · tests · coverage · secrets</text>
 
   <!-- Gates -> Human review -->
   <path class="edge" d="M 288 531 L 378 531" marker-end="url(#arrow)" />
@@ -219,7 +219,7 @@
   <!-- 8. Lessons & new safeguards -->
   <rect class="node-box" x="380" y="606" width="242" height="54" rx="10" />
   <text class="title" x="501" y="629">Lessons &amp; new safeguards</text>
-  <text class="sub" x="501" y="648">Recorded in AI review log</text>
+  <text class="sub" x="501" y="648">Added to checks or AGENTS.md</text>
 
   <!-- Feedback loop back to committed controls -->
   <path class="edge-accent" d="M 622 633 L 644 633 Q 652 633 652 625 L 652 360 Q 652 352 644 352 L 536 352" marker-end="url(#arrow-accent)" />

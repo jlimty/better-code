@@ -1,6 +1,6 @@
 # 0003. Gates are defined by the cases they catch, not a single tool
 
-Status: accepted. Recorded 2026-12-15.
+Status: accepted. Recorded 2026-12-15. Amended 2026-12-22: for TypeScript, we still define a gate by the cases it must catch, and the skill now lists them itself. The default tools, their templates and `make lint-templates` are gone ([0009](0009-typescript-skill-is-a-contract.md)). Since 2026-12-23 the Go skill also lists its own cases and leaves the choice of tools to the agent.
 
 Decided by: Jason Lim.
 

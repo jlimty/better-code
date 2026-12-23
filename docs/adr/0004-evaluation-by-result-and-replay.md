@@ -1,6 +1,6 @@
 # 0004. Evaluations confirm fixes by inspecting the repository and replaying checks
 
-Status: accepted. Recorded 2026-12-13. Consolidated 2026-12-16.
+Status: accepted. Recorded 2026-12-13. Consolidated 2026-12-16. Amended 2026-12-22: the TypeScript skill has no templates, so the template signature checks and the TypeScript 7 lint check are gone. Contributors plant bad changes by hand instead ([0009](0009-typescript-skill-is-a-contract.md)).
 
 Decided by: Jason Lim and the agent.
 

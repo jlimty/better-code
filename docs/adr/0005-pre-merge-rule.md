@@ -1,6 +1,6 @@
 # 0005. The pre-merge rule goes by the behaviour at risk
 
-Status: accepted. Recorded 2026-12-13. Amended 2026-12-16 (Jason Lim).
+Status: accepted. Recorded 2026-12-13. Amended 2026-12-16 (Jason Lim). The handoff probe can't test TypeScript setups since 2026-12-22 or Go setups since 2026-12-23, so contributors plant bad changes in them instead ([0009](0009-typescript-skill-is-a-contract.md)). `go.md` is gone, so `make check` no longer covers Go snippets.
 
 Decided by: Jason Lim and the agent.
 

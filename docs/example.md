@@ -5,6 +5,8 @@
 
 ## Read-only audit
 
+This audit used the earlier, longer TypeScript skill. The [current one](adr/0009-typescript-skill-is-a-contract.md) no longer looks for rule IDs, a review log, critical modules, mutation testing or package signatures.
+
 Run on 16 December 2026 against a clean clone of [`jlimty/atrip-all-in`](https://github.com/jlimty/atrip-all-in) at commit [`01f9df5`](https://github.com/jlimty/atrip-all-in/tree/01f9df574a854ff6d08c55e5e89b65bb3bedaf51) (348 tracked files: Next.js 16, TypeScript 7.0.2, pnpm 9, Vitest 4 and Supabase, with no CI, linter or better-code files).
 
 - **Setup:** [Claude Code](contributing.md#agents) 2.1.347 (`claude-opus-5-5`, `medium` effort, sandbox on, only `better-code-typescript` installed in `.claude/skills/`) following [Audit a real repository](contributing.md#audit-a-real-repository).
@@ -78,7 +80,7 @@ Heading levels are shifted down one level to nest under this page; otherwise not
 
 ## Daily use
 
-[`jlimty/ev-bill`](https://github.com/jlimty/ev-bill) at `7ab1ff1` is a small Go billing service for EV charging. It was built and maintained with the November 2026 version of `better-code-go`. That version predates December's `rule-coverage.sh` and `needs-env.sh` templates. The service also has its own `docs-check` and `css-check` gates.
+[`jlimty/ev-bill`](https://github.com/jlimty/ev-bill) at `7ab1ff1` is a small Go billing service for EV charging. It was built and maintained with the November 2026 version of `better-code-go`. The [current skill](adr/0009-typescript-skill-is-a-contract.md) no longer sets up rule IDs, a review log or mutation testing. The service also has its own `docs-check` and `css-check` gates.
 
 ### What the review log caught
 
