@@ -49,7 +49,7 @@ The earlier Python check missed a failing test marked `xfail`. The earlier Go ch
 - **A check can block a file with only types.** In the new Python project, this happens when the file starts with a docstring and nothing imports it yet.
 - **A bare `# noqa` can hide an ignored error.** In the new Python project, the check misses `except Exception: pass` when the line ends with that comment.
 - **The new checks can end up behind a second command.** In the latest setup of the small Go service, `make check` still runs only the old checks. The new ones run with `make gates`. CI runs those, and `AGENTS.md` tells agents to run both.
-- **Developers need the tools the check uses.** [The README lists them](../README.md#what-runs).
+- **Developers need the tools the check uses.** [The README lists them](../README.md#what-you-need).
 - **A report can leave out the proof.** The skill asks the agent to say what it tried for each check. Some reports only say “Proven”.
 
 We don't reword the skills for single cases like these. We'll change one when a real project lets a bad change through or blocks real work.
