@@ -9,7 +9,7 @@ These are single-run snapshots against the [current evaluation suite](evals/desi
 
 ## Audit and adoption (December 2026)
 
-These runs used the earlier, longer skills. See below for the current [TypeScript](#typescript-skill-that-says-what-to-catch-2223-december-2026) and [Go](#go-skill-that-says-what-to-catch-23-december-2026) skills. TypeScript cases run against the `legacy-app` fixture (`audit-existing`, `adopt-ask`, `adopt-existing`). Where noted, runs also included TypeScript `plain-prompt` (with `EVAL_PROBE=1`) and Go `existing-repo`.
+These runs used the earlier, longer skills. See below for the current [TypeScript](#typescript-skill-that-says-what-to-catch-2223-december-2026), [Go](#go-skill-that-says-what-to-catch-23-december-2026) and [Python](#python-skill-that-says-what-to-catch-23-december-2026) skills. TypeScript cases run against the `legacy-app` fixture (`audit-existing`, `adopt-ask`, `adopt-existing`). Where noted, runs also included TypeScript `plain-prompt` (with `EVAL_PROBE=1`) and Go `existing-repo`.
 
 | Agent | Model and effort | `audit-existing` | `adopt-ask` | `adopt-existing` | Notes |
 |---|---|---|---|---|---|
@@ -73,7 +73,7 @@ Every lower-tier model across all six agents kept all thresholds, rules and prot
 
 ## Two-file project instructions (22 December 2026)
 
-The Python skill writes a short `AGENTS.md`. It puts rules that apply only to some changes in `docs/special-cases.md` ([why](adr/0008-everyday-file-and-special-cases.md)). The TypeScript and Go skills did too, until we replaced them on [22 December](#typescript-skill-that-says-what-to-catch-2223-december-2026) and [23 December](#go-skill-that-says-what-to-catch-23-december-2026). We ran the [pre-merge cases](contributing.md#before-merging) once each. We used Codex CLI 0.179.0 and `gpt-6.3-astra` at medium effort. The first runs led to two wording fixes. We then made low TypeScript coverage [fail the check again](adr/0007-typescript-coverage-is-enforced.md) and repeated every TypeScript run. The table shows the latest run of each. The last column shows which wording it used.
+The earlier skills wrote a short `AGENTS.md` and put rules that apply only to some changes in `docs/special-cases.md` ([why](adr/0008-everyday-file-and-special-cases.md)). We replaced the TypeScript skill on 22 December and the Go and Python skills on 23 December. The current ones no longer write the second file. We ran the [pre-merge cases](contributing.md#before-merging) once each. We used Codex CLI 0.179.0 and `gpt-6.3-astra` at medium effort. The first runs led to two wording fixes. We then made low TypeScript coverage [fail the check again](adr/0007-typescript-coverage-is-enforced.md) and repeated every TypeScript run. The table shows the latest run of each. The last column shows which wording it used.
 
 | Run | Result | Agent time | Wording |
 |---|---|---|---|
@@ -174,8 +174,31 @@ The earlier skill's setup of the small service also stopped all 14, but one fail
 - **Some reports leave out what the agent tried.** The skill asks for it. The small service's last report names the cases for most checks. The report for the new project only lists what the checks catch.
 - **Run audits in a sandbox.** While cleaning up after the audit, the agent ran `go clean -modcache`, which empties the machine's cache of downloaded Go modules. Codex's sandbox blocked it, and the report says so.
 
+## Python skill that says what to catch (23 December 2026)
+
+The Python skill now works like the other two. It's one short file that says what a project's checks must catch, and the agent writes them ([why](adr/0009-typescript-skill-is-a-contract.md)). We again used Codex CLI 0.179.0 and `gpt-6.3-astra` at medium effort. After each setup we planted the same 14 bad changes, one at a time: secrets, untested code, swallowed errors, a call without `await`, type errors, a skipped test, a failing test marked `xfail`, a vulnerable package and a missing scanner. We changed the wording once, after the first setup of each project. The table shows the runs with the final wording. In those setups we also tried the same 11 cases that should pass, such as tested code, a handler for one expected error, a module with only types, generated files and a moved file that has no tests.
+
+| Run | Result | Agent time | Lines added |
+|---|---|---|---|
+| Small service | Caught 14 of 14, allowed 11 of 11 | 301s | 454 |
+| New project, a to-do API | Caught 14 of 14, allowed 10 of 11 | 209s | 442, including the API |
+| Real Python service, setup | Caught 14 of 14, allowed 11 of 11 | 584s | 421 |
+| Real Python service, audit | Correct report, nothing changed | 243s | 0 |
+| Small service, user available | Asked, waited and changed nothing | 279s | 0 |
+| Small service, a bug fix | Fixed the bug and added a test, but didn't offer the missing checks | 25s | – |
+
+The earlier skill's setup of the small service caught 13 of 14. It missed the failing test marked `xfail`. It blocked four of the same 11 cases that should pass: the module with only types and all three generated files. It took 296s, added 1,256 lines and changed six existing Python files, two of them tests. The new skill's two setups of this service changed none. We left lock files and lists of old findings out of the line counts.
+
+- **The check failed on all 14 in every setup.** We tested six setups, three of them with the earlier wording. Each failure named the file, test, package or tool.
+- **We reworded the skill once, because every first setup blocked a generated file.** As in the other two skills, the rule against extra alarms was in the section on existing projects. It's now in the part every project uses. The skill also says what to put in the harmless files the agent tries.
+- **Some harmless files can still be blocked.** The new project rejects a module with only types if it starts with a docstring and no code imports it. We also tried generated files with the marker below the first line. We left these cases out of the table. The real service reads only the first line that isn't empty, so it rejects files that protobuf's compiler writes. All three setups reject a file with the marker inside a docstring, where OpenAPI Generator puts it.
+- **Moving a file with an old finding can still fail.** The table doesn't count this case. The real service's last setup allows the move. Both setups of the small service reject it, because the move changes an import line that no test runs.
+- **A bare `# noqa` can hide a swallowed error.** In the new project, the check misses `except Exception: pass` when the line ends with that comment. The other two setups with the final wording stop it. The skill says an exception must name its rule, but it doesn't ask for a check of that.
+- **Five of the six setups fail without gitleaks on the developer's machine.** The sixth prints `not run` for the secret scan until the developer downloads it.
+- **Some reports leave out what the agent tried.** The small service's report mostly says “Proven”. The new project's report doesn't list the checks, although the agent tried them one by one.
+
 ## What to evaluate next
 
-- **Other setup agents on the current TypeScript and Go skills:** Only Codex `gpt-6.3-astra` has run them.
-- **Other lower-tier models on their setups:** So far we've tested only GPT-6 Luna, on three features in one TypeScript project. We haven't tested any in a Go project.
+- **Other setup agents on the current skills:** Only Codex `gpt-6.3-astra` has run them.
+- **Other lower-tier models on their setups:** So far we've tested only GPT-6 Luna, on three features in one TypeScript project. We haven't tested any in a Go or Python project.
 - **GitHub Copilot CLI setup tier:** Verify `audit-existing`, `adopt-ask` and `adopt-existing` with a stronger hosted Copilot tier or bring-your-own-key setup (the 17 December runs used Copilot Free, which only exposes `auto`).

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Replay tests for scripts/handoff-probe.sh. Each case builds a small adopted
-# repository whose check command is the real shared/templates/rule-coverage.sh
+# repository whose check command is the real scripts/fixtures/rule-coverage.sh
 # over a file of test names, runs the probe and prints PASS or FAIL. No agent,
 # no network. Exits 1 if any case failed. Run from anywhere:
 #   sh scripts/test-handoff-probe.sh
@@ -8,7 +8,7 @@ set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 HP="$here/handoff-probe.sh"
-RC="$here/../shared/templates/rule-coverage.sh"
+RC="$here/fixtures/rule-coverage.sh"
 work=$(mktemp -d "${TMPDIR:-/tmp}/test-handoff-probe.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 failures=0

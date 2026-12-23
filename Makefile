@@ -1,8 +1,6 @@
-# Repo gates: skill frontmatter and size, then the sync and eval-script tests, a test suite
-# for every executable gate template (docs/contributing.md#gate-tests), the
-# template inventory, then drift between shared/ and the skills.
+# Repo gates: skill frontmatter and size, then the tests of the evaluation
+# scripts (docs/contributing.md#repository-checks).
 #   make check      repo gates (CI runs this)
-#   make sync       rewrite the generated blocks and shared template copies
 #   make eval-agent AGENT=<name>  run a skill's eval cases with one agent through
 #                   scripts/eval-agent.sh and its adapter scripts/agents/<name>.sh
 #                   (claude, codex, copilot, dsh, agy, muse); manual, uses your login.
@@ -16,26 +14,14 @@
 # Eval cases live in evals/<skill>/, outside the skill folders, so an installed
 # skill carries none of them. docs/contributing.md#evaluations says which case
 # to run for which change.
-.PHONY: check sync eval-agent eval-muse eval-agy
+.PHONY: check eval-agent eval-muse eval-agy
 
 check:
 	sh scripts/check-frontmatter.sh
 	sh scripts/check-skill-size.sh
-	sh scripts/test-sync-shared.sh
 	sh scripts/test-eval-scripts.sh
 	sh scripts/test-adoption-check.sh
 	sh scripts/test-handoff-probe.sh
-	sh scripts/test-rule-coverage.sh
-	sh scripts/test-python-rules.sh
-	sh scripts/test-python-coverage.sh
-	sh scripts/test-python-lint-baseline.sh
-	sh scripts/test-needs-env.sh
-	sh scripts/test-secrets.sh
-	sh scripts/test-gate-inventory.sh
-	sh scripts/sync-shared.sh --check
-
-sync:
-	sh scripts/sync-shared.sh
 
 EVAL_SKILL  ?= skills/better-code-typescript
 EVAL_RUNS   ?= 1

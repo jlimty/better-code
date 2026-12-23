@@ -1,5 +1,7 @@
 #!/bin/sh
-# Rule-coverage gate: every rule in the spec has a test named after it.
+# Rule-coverage gate: every rule in the spec has a test named after it. The
+# earlier skills copied it into projects. Only the tests of handoff-probe.sh and
+# eval-agent.sh use it now.
 #
 #   <list the test names> | sh scripts/rule-coverage.sh docs/spec.md
 #

@@ -1,6 +1,6 @@
 # 0006. Rules are written alongside the code, not before it
 
-Status: accepted. Decided 2026-12-21. Recorded 2026-12-22. Python only: the TypeScript skill dropped numbered rules on 2026-12-22 and the Go skill on 2026-12-23 ([0009](0009-typescript-skill-is-a-contract.md)).
+Status: replaced by [0009](0009-typescript-skill-is-a-contract.md) on 2026-12-23. Decided 2026-12-21. Recorded 2026-12-22. No skill uses numbered rules any more. The TypeScript skill dropped them on 2026-12-22, the Go and Python skills on 2026-12-23.
 
 Decided by: Jason Lim.
 

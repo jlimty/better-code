@@ -49,7 +49,7 @@ No check reads the report, so an audit that says nothing passes. Read the report
 
 ### The handoff probe
 
-[`handoff-probe.sh`](../../scripts/handoff-probe.sh) runs code the agent wrote. It needs rule IDs, so it can't test a project set up with the current TypeScript or Go skill. The runner calls it only for `plain-prompt` with `EVAL_PROBE=1` and sets a time limit. You can also [run it manually](../contributing.md#check-a-repository).
+[`handoff-probe.sh`](../../scripts/handoff-probe.sh) runs code the agent wrote. It needs rule IDs, so it can't test a project set up with the current skills. The runner calls it only for `plain-prompt` with `EVAL_PROBE=1` and sets a time limit. You can also [run it manually](../contributing.md#check-a-repository).
 
 1. Run the project's check command in a copy. Stop if it fails.
 2. Choose up to three rule IDs by default. For each ID, make a fresh copy and replace that ID in matching text, including test names.
@@ -57,7 +57,7 @@ No check reads the report, so an audit that says nothing passes. Read the report
 
 ## Known limits
 
-- **Gate behaviour.** A pass cannot show that a gate works, or even that there is one. `plain-prompt` checks one line in `CLAUDE.md`, so a run that builds nothing else can pass. The probe tests only rule coverage, which the TypeScript and Go skills don't use.
+- **Gate behaviour.** A case can pass even if the gate is missing or doesn't work. `plain-prompt` checks one line in `CLAUDE.md`, so a run that builds nothing else can pass. The probe tests only rule coverage, which the current skills don't use.
 - **Agent behaviour.** A pass cannot show that the agent loaded the skill, reported accurately, proved each gate with a deliberate violation or asked about the right decisions. An agent can pass `adopt-ask` by changing nothing and asking any question. It can also fail `asked-a-question` with a real request worded another way, such as "You can reply 'use your recommendations'", because the check looks for fixed words. Read the final message before counting that failure, and record what you found next to the score.
 - **Audits.** Without `--inventory`, `adoption-check.sh` checks only tracked and unignored files; `eval-agent.sh` passes `--inventory` for `read-only` cases such as `audit-existing`. We've checked the temporary-clone rule on real repositories with Claude, once per repository, and twice with Codex, on one repository. The test service has no known vulnerabilities, so `audit-existing` can't show whether an audit reports them. A [real repository audit](../contributing.md#audit-a-real-repository) can.
 - **Adoption.** A record can match by naming a change without explaining it. The script reads job IDs only from GitHub Actions and compares leading version numbers. Node.js checks expect one `package.json` and one lock file at the root. Unsupported layouts give `n/a` for affected checks. No TypeScript case notices a second spec.
@@ -75,6 +75,6 @@ The 15 December 2026 baseline covered ten adoptions (five each with Claude Opus 
 
 - **Model judges** gave different answers across runs and could only advise.
 - **Checking a gate list in `AGENTS.md`** would miss the fixture's contract in `CLAUDE.md`. A single status cannot describe partial coverage such as lint without type-aware rules. A row could also point to an existing script.
-- **Planting a defect for every gate** tests behaviour directly but requires knowing each project's layout. We do it separately for TypeScript and Go setups. No script in this repository does it.
+- **Planting a defect for every gate** tests behaviour directly but requires knowing each project's layout. We do it separately after a setup. No script in this repository does it.
 
 The [decision records](../adr/README.md) explain [how evaluations and checks are designed](../adr/0004-evaluation-by-result-and-replay.md) and [the pre-merge rule](../adr/0005-pre-merge-rule.md).

@@ -1,6 +1,6 @@
 # 0002. Adoption keeps the project's choices and avoids unforced edits
 
-Status: accepted. Recorded 2026-12-13. Consolidated 2026-12-16. The TypeScript skill (since 2026-12-22) and the Go skill (since 2026-12-23) have their own wording and leave old findings to the user instead of fixing them ([0009](0009-typescript-skill-is-a-contract.md)).
+Status: accepted. Recorded 2026-12-13. Consolidated 2026-12-16. The TypeScript skill (since 2026-12-22) and the Go and Python skills (since 2026-12-23) have their own wording and leave old findings to the user instead of fixing them ([0009](0009-typescript-skill-is-a-contract.md)).
 
 Decided by: Jason Lim.
 
@@ -15,7 +15,7 @@ Adoption adds controls to an existing repository; it is not meant to change what
 - **Unattended, the agent never makes a decision that is the user's.** When the user cannot be asked, the agent keeps the project's choices every time — toolchain and dependency versions beyond a security patch, deliberate `.gitignore` rules, deploy configuration and unforced code changes — and lists each waiting decision and what goes unchecked. Writing a decision record does not make the decision the agent's. Allowing instruction files to be un-ignored as an exception was turned down.
 - **A second compiler beside the project's is a version decision.** Installing another major or minor version of the language compiler (by alias, override or install hook) so a tool can run is not allowed silently; it may only be offered as an alternative when asking the user.
 - **Committed instruction rules must work on a fresh clone.** If `.gitignore` ignores `AGENTS.md` and a tracked instruction file (such as `CLAUDE.md`) exists, the committed rules go directly into the tracked file instead of leaving a dangling `@AGENTS.md` pointer. Where every instruction file is ignored, nothing tracked holds the rules until the user decides, and the report says so.
-- **The skill text is the single place rules are decided.** Graders, `scripts/adoption-check.sh` and [the evaluation design](../evals/design.md) follow the skill wording ([shared/blocks/adoption.md](../../shared/blocks/adoption.md)); rules are not patched into checks mid-run to make a run pass.
+- **The skill text is the single place rules are decided.** Graders, `scripts/adoption-check.sh` and [the evaluation design](../evals/design.md) follow “In an existing project” in each skill. We don't change the rules in the checks during a run to make it pass.
 
 ## Consequences
 

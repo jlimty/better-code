@@ -232,7 +232,7 @@ run_agent() {
   shift 2
   status=0
   stdout=$(env PATH="$work/agentbin:$PATH" HOME="$work/home" FAKE_ARGS_LOG="$work/args" \
-    FAKE_RC="$here/../shared/templates/rule-coverage.sh" \
+    FAKE_RC="$here/fixtures/rule-coverage.sh" \
     COPILOT_SANDBOX=0 "$@" \
     sh "$here/eval-agent.sh" "$ra" "$here/../skills/${RUN_SKILL:-better-code-go}" "$ro" 2>&1) || status=$?
 }

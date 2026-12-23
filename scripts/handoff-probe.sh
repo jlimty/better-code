@@ -18,7 +18,7 @@
 # THIS RUNS THE REPOSITORY'S OWN CHECK COMMAND, so it runs code an agent may
 # have written. Read the repository first. Needs no git.
 #
-# Rule IDs are read from the spec in the shapes shared/templates/rule-coverage.sh
+# Rule IDs are read from the spec in the shapes scripts/fixtures/rule-coverage.sh
 # reads, and matched in test names the way it matches them: any case, an
 # optional - or _ before the number, leading zeros, and never as part of a
 # longer number (BOOK-1 does not touch BOOK-10). Files under docs/, the spec

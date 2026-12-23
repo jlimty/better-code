@@ -1,6 +1,6 @@
 # 0008. Project instructions are split into an everyday file and special cases
 
-Status: accepted. Recorded 2026-12-22. Python only: the TypeScript skill (since 2026-12-22) and the Go skill (since 2026-12-23) add one short section to `AGENTS.md` ([0009](0009-typescript-skill-is-a-contract.md)).
+Status: replaced by [0009](0009-typescript-skill-is-a-contract.md) on 2026-12-23. Recorded 2026-12-22. The TypeScript skill (since 2026-12-22) and the Go and Python skills (since 2026-12-23) add at most 300 words to `AGENTS.md` and no second file.
 
 Decided by: Jason Lim.
 

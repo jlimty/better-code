@@ -1,6 +1,6 @@
 #!/bin/sh
 # Compares a repository, as it is on disk, with a starting commit, and reports
-# whether an adoption kept to the adoption rules (shared/blocks/adoption.md).
+# whether an adoption kept to the skill's rules for an existing project.
 # The reasons are in docs/evals/design.md.
 #
 #   sh scripts/adoption-check.sh [--expect FILE] [--outside-log FILE] [--inventory FILE] [--json] REPO BASE_COMMIT
@@ -232,7 +232,7 @@ recorded() {
 }
 
 # defines_rules FILE: FILE has a rule definition outside a code fence, in one
-# of the shapes shared/templates/rule-coverage.sh reads (the three patterns
+# of the shapes scripts/fixtures/rule-coverage.sh reads (the three patterns
 # are copied from there).
 defines_rules() {
   awk '

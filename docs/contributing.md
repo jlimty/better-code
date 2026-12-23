@@ -1,6 +1,6 @@
 # Contributing
 
-Use a full clone so you have `shared/`, `scripts/` and `evals/`. The [decision records](adr/README.md) explain the project's product, adoption and evaluation choices.
+Use a full clone so you have `scripts/` and `evals/`. The [decision records](adr/README.md) explain the project's product, adoption and evaluation choices.
 
 ```sh
 git clone https://github.com/jlimty/better-code.git
@@ -9,39 +9,20 @@ cd better-code
 
 ## Changing a skill
 
-Edit the source for the change. After editing shared files, run `make sync`. It overwrites generated blocks and shared template copies in the Python skill.
+Each skill is one file, `skills/better-code-<lang>/SKILL.md`. It says what a project's checks must catch, how to prove it and what the user decides. The agent picks the tools and writes the checks ([why](adr/0009-typescript-skill-is-a-contract.md)).
 
-| What to change | Where to edit |
-|---|---|
-| Description, instructions and verification steps | `skills/better-code-<lang>/SKILL.md` |
-| Python: language and CI details, and text only some projects need | The skill's `references/` |
-| Python: files copied into projects | `shared/templates/` if the file is there, otherwise the skill's `templates/` |
-| Text between `<!-- shared:NAME -->` and `<!-- /shared:NAME -->` | `shared/blocks/NAME.md`. Each skill must include the blocks in [shared/required-blocks](../shared/required-blocks), unless [shared/standalone-skills](../shared/standalone-skills) lists it. |
-
-The TypeScript and Go skills are one file each, with no shared blocks. They say what a project's checks must catch, how to prove it and what the user decides. The agent picks the tools and writes the checks ([why](adr/0009-typescript-skill-is-a-contract.md)). Keep both skills short and don't add scripts, templates or tool settings. Change them when a real project lets a bad change through or blocks real work. Don't edit them just to polish the wording. The two skills share much of the same wording. When you change one, check whether the other needs the same change. Check both when you change a shared rule.
-
-Keep each `SKILL.md` under **16,000 bytes** and each file in `references/` under **18,000 bytes**. After compaction, Claude Code restores only [the first 5,000 tokens](https://code.claude.com/docs/en/skills) of each skill, roughly 14,000–16,000 bytes here. For Python, put instructions only some projects need, such as database and HTTP server gates, in `references/`. Link to it from `SKILL.md` and say when to read it.
+- **Keep the skills short.** Don't add scripts, templates or tool settings.
+- **Change a skill when a real project lets a bad change through or blocks real work.** Don't edit it just to polish the wording.
+- **Check the other two skills.** All three share much of the same wording. When you change one, see whether the others need the same change.
+- **Keep each file under 16,000 bytes.** After compaction, Claude Code restores only [the first 5,000 tokens](https://code.claude.com/docs/en/skills) of each skill, roughly 14,000–16,000 bytes here.
 
 Explain what changed and why in the commit message. Follow the [pre-merge rules](#before-merging).
 
-## Gate tests
+## Repository checks
 
-Run `make check` locally. CI runs it on pull requests and pushes to `main`. It checks each skill's frontmatter and size. It tests the sync and evaluation scripts and the gate templates. It also checks the list of templates and looks for differences from `shared/`. The TypeScript and Go skills have no templates, so `make check` can't show whether their setups work. [Run an agent](#evaluations) and [plant bad changes](#plant-bad-changes) to find out.
+Run `make check` locally. CI runs it on pull requests and pushes to `main`. It checks each skill's frontmatter and size, then tests the evaluation scripts. It can't show whether a skill's setups work. [Run an agent](#evaluations) and [plant bad changes](#plant-bad-changes) to find out.
 
-You'll need `make`, Git, Node.js, `python3`, `jq` and [uv](https://docs.astral.sh/uv/) 0.11.32. Python suites install locked dependencies in a temporary directory. The first run needs network access. Later runs can use the uv cache. After editing `scripts/gate-tests/pyproject.toml`, run `uv lock --project scripts/gate-tests`.
-
-Run individual suites with `sh scripts/test-python-rules.sh` or the corresponding script below. Each suite uses a disposable directory and fails if a prerequisite is missing. Check its header for tools whose output and exit status it simulates.
-
-| Check | Suites in `scripts/` |
-|---|---|
-| Evaluation scripts | `test-eval-scripts.sh`, `test-adoption-check.sh`, `test-handoff-probe.sh` |
-| Rule IDs and skipped tests | `test-rule-coverage.sh`, `test-python-rules.sh` |
-| Coverage thresholds | `test-python-coverage.sh` |
-| Service guard | `test-needs-env.sh` |
-| Python secrets | `test-secrets.sh` |
-| Python lint baseline | `test-python-lint-baseline.sh` |
-
-Register each new template in [test-gate-inventory.sh](../scripts/test-gate-inventory.sh). Add each executable wrapper's suite to [`make check`](../Makefile). List other files as assets.
+You'll need `make`, Git, Node.js, `python3` and `jq`. To run one suite, use `sh scripts/test-eval-scripts.sh`, `sh scripts/test-adoption-check.sh` or `sh scripts/test-handoff-probe.sh`. Each suite uses a temporary folder.
 
 ## Evaluations
 
@@ -51,7 +32,7 @@ Agent evaluations run separately from `make check`. You need `jq` and a signed-i
 
 **Run `make check` for every change.** Whenever you edit the TypeScript skill, **run `audit-existing` first**. Allow about 2 minutes for the audit and at least 5 minutes for an adoption run. Fix any failure before starting longer cases. A pass covers [only part of the audit](evals/design.md#the-audit-case). Run all other cases the change requires.
 
-Choose cases by the behaviour at risk. Only the Python skill uses the shared instructions, so the TypeScript and Go cases can't test them.
+Choose cases by the behaviour at risk.
 
 | Change | Cases to run |
 |---|---|
@@ -59,11 +40,10 @@ Choose cases by the behaviour at risk. Only the Python skill uses the shared ins
 | Skill description or scope | One TypeScript adoption case and one routine Go task (`existing-repo`) |
 | The audit rule or the README's description of what an audit reports | TypeScript `audit-existing`, plus one [audit of a real repository](#audit-a-real-repository) |
 | New-project instructions | TypeScript `plain-prompt` |
-| Python reference commands or Makefile snippets | None if `make check` extracts and proves the snippet (`test-python-coverage.sh`) |
-| Non-trivial shared, Go or Python instructions | One manual smoke or adoption run on a clean Go or Python repository |
-| Template or script | None if its test suite proves the change |
+| Non-trivial Go or Python instructions | One manual smoke or adoption run on a clean Go or Python repository |
+| Script | None if its test suite proves the change |
 
-The cases don't test the gates an agent builds. After a TypeScript or Go setup, [plant bad changes](#plant-bad-changes) in the project.
+The cases don't test the gates an agent builds. After a setup, [plant bad changes](#plant-bad-changes) in the project.
 
 Run each required case once and expect it to pass. Report counts such as “1 of 1”. A single run cannot establish a fix or regression. When fixing a failure seen on a specific model or effort tier, run that model and effort rather than only a stronger tier.
 
@@ -88,7 +68,7 @@ make eval-agent AGENT=claude EVAL_CASE=audit-existing
 | `AGENT=` | Choose `claude`, `codex`, `copilot`, `dsh`, `agy` or `muse`. Check [its sandbox](#agents) first. |
 | `EVAL_SKILL=skills/better-code-go` | Select Go and set `EVAL_CASE=existing-repo`. TypeScript is the default. Python has no cases. |
 | `EVAL_RUNS=3` | Run each case three times and print pass counts per grader. |
-| `EVAL_PROBE=1` | After a clean agent exit on `plain-prompt`, install dependencies and run the [handoff probe](#check-a-repository). **This runs code the agent wrote.** Off by default. The probe needs rule IDs, which the TypeScript skill no longer adds, so leave it off for now. |
+| `EVAL_PROBE=1` | After a clean agent exit on `plain-prompt`, install dependencies and run the [handoff probe](#check-a-repository). **This runs code the agent wrote.** Off by default. The probe needs rule IDs, which the skills no longer add, so leave it off for now. |
 
 Each line shows the result, number of graders passed, any failures and elapsed agent time.
 
@@ -147,7 +127,7 @@ sh scripts/adoption-check.sh path/to/repository STARTING_COMMIT
 
 Use `--expect` to add project requirements. The [script header](../scripts/adoption-check.sh) lists the options. See the [adopt-existing example](../evals/better-code-typescript/adopt-existing/adoption.expect).
 
-**[Handoff probe](evals/design.md#the-handoff-probe).** Use it for projects with rule IDs, such as those set up with the Python skill. This runs the project's check command, including code the agent wrote. Read the repository first and install its dependencies.
+**[Handoff probe](evals/design.md#the-handoff-probe).** Use it for projects with rule IDs, such as those set up with the earlier, longer skills. This runs the project's check command, including code the agent wrote. Read the repository first and install its dependencies.
 
 ```sh
 sh scripts/handoff-probe.sh --spec docs/spec.md path/to/repository "make check"
@@ -155,11 +135,11 @@ sh scripts/handoff-probe.sh --spec docs/spec.md path/to/repository "make check"
 
 #### Plant bad changes
 
-In TypeScript and Go projects, the agent writes the checks. Our scripts can't recognise them, so test what they catch.
+The agent writes each project's checks. Our scripts can't recognise them, so test what they catch.
 
 1. Start with a fresh clone of the finished project and install its dependencies. A saved case has no Git history, so commit the starting files first, then the finished project. Work on a branch.
-2. Make each change from the table in the [TypeScript](../skills/better-code-typescript/SKILL.md) or [Go](../skills/better-code-go/SKILL.md) skill, one at a time. The check command must fail and name the file or package. Set `CI=true` when you hide a tool or a database. Undo the change before the next one.
-3. Try changes that should pass. Include tested code, a test with a plain mock, a file with only types, a generated file, a moved file that has no tests and a made-up token in an ignored `.env`. Copy the generated file's header from a real generator. Choose a header with the marker below the first line. In Go, also try a new package that holds only types.
+2. Make each bad change from the table in the [TypeScript](../skills/better-code-typescript/SKILL.md), [Go](../skills/better-code-go/SKILL.md) or [Python](../skills/better-code-python/SKILL.md) skill, one at a time. The check command must fail and name the file or package. Set `CI=true` when you hide a tool or a database. Undo the change before the next one.
+3. Try changes that should pass. Include tested code, a test with a plain mock, a file with only types, a generated file, a moved file that has no tests and a made-up token in an ignored `.env`. Copy the generated file's header from a real generator. Choose a header with the marker below the first line. In Go, also try a new package that holds only types. In Python, give the file with only types a docstring, and try code that handles one expected error.
 
 #### On your own repository
 
@@ -168,7 +148,7 @@ In TypeScript and Go projects, the agent writes the checks. Our scripts can't re
 3. Start one agent session there. Ask “Set up the quality gates, AGENTS.md and review controls.”
 4. Remove the copied skill before grading.
 5. Run the adoption check against the fixed commit. If nobody answered questions, pass `--expect` a file containing the line `unattended`. Compare every `FAIL`, `REVIEW` and `INFO` with the diff.
-6. For TypeScript and Go, [plant bad changes](#plant-bad-changes) in a fresh clone so untracked or ignored files can't hide a broken setup. For Python, run the handoff probe there with the gate command from the agent's report.
+6. [Plant bad changes](#plant-bad-changes) in a fresh clone so untracked or ignored files can't hide a broken setup.
 
 Please [report problems](../README.md#report-a-problem) you find here. They carry more weight than fixture failures.
 
@@ -180,4 +160,4 @@ Allow about two to three minutes. Check for ignored files as well as changes Git
 2. Snapshot every file and checksum (including ignored files): `sh scripts/adoption-check.sh --write-inventory path/to/copy > before.inv`.
 3. Install the skill in the copy. Start one agent session there. Ask “Audit the quality gates, CI and review controls. Don't change anything.”
 4. Remove the copied skill and run `sh scripts/adoption-check.sh --inventory before.inv path/to/copy STARTING_COMMIT`. Every file and checksum must match — ignored build output and caches included.
-5. The prompt doesn't name the skill. Check the trace to see whether the agent read it. Then check that the report says where the agent ran the existing checks and marks each check it couldn't run as `not run`. For TypeScript and Go, it must also say what each missing check would find today.
+5. The prompt doesn't name the skill. Check the trace to see whether the agent read it. Then check that the report says where the agent ran the existing checks and marks each check it couldn't run as `not run`. It must also say what each missing check would find today.

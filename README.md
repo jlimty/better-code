@@ -23,7 +23,7 @@ You choose how to plan, write and review code. better-code works alongside workf
 
    > Use better-code-typescript to audit this repository's quality gates, CI and review instructions. Don't change anything.
 
-   The agent makes no edits. The agent tells you whether each control is present, missing or weaker than described. The report includes file and line references. For TypeScript and Go, it also says what the missing checks would find today, such as known vulnerabilities. See [example](docs/example.md).
+   The agent makes no edits. It tells you whether each control is present, missing or weaker than described. The report includes file and line references. It also says what the missing checks would find today, such as known vulnerabilities. See [example](docs/example.md).
 
 3. **Adopt the controls you want.** Commit or stash your work and create a branch. Setup edits the working tree and may commit changes in steps. Ask for a single gate or the full set.
 
@@ -46,7 +46,7 @@ Use a stronger model at medium or high effort to audit the repository and set up
 | Codex | `gpt-6.3-astra` (medium) | `gpt-6-luna` (xhigh, supervised) or `gpt-6.1-terra` (medium) |
 | GitHub Copilot CLI | Stronger hosted or BYOK model (`auto` failed setup) | `auto` (under committed gates) |
 
-Most of these results come from the earlier, longer TypeScript skill. Only `gpt-6.3-astra` has set up projects with the current TypeScript and Go skills. Only `gpt-6-luna` has done everyday work in one of those projects, a TypeScript app. Luna [met all our criteria](docs/results.md#luna-in-a-project-the-current-skill-set-up) in six of six runs at xhigh effort, and in two of three at high.
+Most of these results come from the earlier, longer TypeScript skill. Only `gpt-6.3-astra` has set up projects with the current skills. Only `gpt-6-luna` has done everyday work in one of those projects, a TypeScript app. Luna [met all our criteria](docs/results.md#luna-in-a-project-the-current-skill-set-up) in six of six runs at xhigh effort, and in two of three at high.
 
 When supervising `gpt-6-luna`, review each diff and handoff. Run the project's full check yourself before merging.
 
@@ -56,10 +56,7 @@ See [results by agent](docs/results.md) for test results and the [evaluation des
 
 The agent runs your checks first and reports existing failures. It keeps your toolchain, package manager, versions, commands, CI system, job IDs and instruction files. If `check` already does something else, the agent gives the gates a separate command.
 
-What it adds depends on the skill:
-
-- **TypeScript and Go** say what the checks must catch. The agent builds the checks, using your tools first, and aims to add fewer than 500 lines. It records existing findings, so only new ones and secrets still in a file fail the check. `AGENTS.md` grows by 300 words at most.
-- **Python** includes its own gates and scripts. It adds rule IDs to your spec and uses your decision record format. Coverage minimums start at measured levels and only rise. Instructions for specific changes go in `docs/special-cases.md`, and `AGENTS.md` says when to read each one. The [adoption rules](shared/blocks/adoption.md) explain how each gate handles existing findings.
+The skill says what the checks must catch. The agent builds the checks, using your tools first, and aims to add fewer than 500 lines, not counting lock files and lists of old findings. It records existing findings, so only new ones and secrets still in a file fail the check. `AGENTS.md` grows by 300 words at most.
 
 ### Decisions you make
 
@@ -67,46 +64,42 @@ These decisions are yours. The agent does not make them for you.
 
 - Install a second version of a tool or change a version. The only exception is a patch upgrade that fixes an advisory and passes the tests.
 - Reverse a deliberate choice, such as ignoring a file, or change how the project deploys.
-- Choose the spec when several documents qualify or you haven't committed the current one (Python).
 - Fix an advisory that needs more than a patch release. Until you decide, the agent accepts it and lists the upgrade.
 - Change existing code when no gate requires it.
 
 How it handles them depends on your request:
 
 - **You say you're there to answer**, for example "check with me": it asks about each one before changing anything, recommends keeping the project's choice and waits for your answer.
-- **You don't**: it keeps the project's choices and carries on. After a plain request like the prompt above, the Python skill also lists those choices early so you can decide for yourself.
+- **You don't**: it keeps the project's choices and carries on.
 
 Its report lists what you still need to decide and what the agent kept for now.
 
 ## Review the result
 
-Read the agent's report before merging.
+Read the agent's report before merging. It should cover:
 
-- **Gates** lists each check and the evidence for its status.
-- **Adoption** lists prior failures, accepted and outstanding findings, code changes and decisions.
-- **High-risk** points to code that needs close review, such as rounding, time zones or concurrent writes.
-- **Review log** summarises mistakes and how to prevent a repeat (Python).
+- **Gates:** each check, its status and the evidence.
+- **Adoption:** earlier failures, accepted and outstanding findings, code changes and decisions.
 
-The TypeScript and Go reports cover gates and adoption without using those headings. `AGENTS.md` asks future agents for the high-risk list on every change, and for the review log in Python.
+On later changes, `AGENTS.md` asks the agent to end its report with a `High-risk:` list. The list names code that needs close review, such as rounding, time zones or concurrent writes.
 
 | Gate status | Meaning |
 |---|---|
 | `proven` | The agent showed the gate failing on a deliberate violation. |
-| `passes, not proven` | Python only. The gate passed. Ask the agent to demonstrate a failure and undo the change. |
 | `not run` | The gate could not run here. Check the reason and verify it in CI. |
 | `not available` | The project's versions cannot run this gate. The agent leaves it out and explains what would enable it and what goes unchecked. |
 
-Review the flagged changes, confirm any spec rules and rotate any secrets found in Git history. A repository admin must require the listed jobs on the default branch before they can block merges.
+Review the flagged changes and rotate any secrets found in Git history. A repository admin must require the listed jobs on the default branch before they can block merges.
 
 ## Install
 
 Choose the skill for your language and one installation method. For a full clone with the test scripts and evaluations, see [Contributing](docs/contributing.md).
 
-| Skill | Role | Supported stacks (new-project defaults first) |
+| Skill | Role | Supported stacks |
 |---|---|---|
 | [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | Primary — TypeScript and Node.js services and CLIs | Your package manager, linter and test runner. The agent picks what's missing. |
 | [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and CLIs | Go modules, with your task runner and linter. The agent picks what's missing. |
-| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and CLIs | uv, Poetry, PDM, pip · Ruff · mypy · pytest · pip-audit · mutmut |
+| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and CLIs | Your package manager, linter and test runner. The agent picks what's missing. |
 
 Works with any agent that reads `SKILL.md`. See [Recommended baseline models](#recommended-baseline-models) above and [results by agent](docs/results.md).
 
@@ -187,20 +180,18 @@ The agent adds gates to your check command and runs the same checks in CI.
 
 Setup needs network access to fetch packages and tools. No skill requires Docker. The agent asks before using a local database, container runtime or other service. If a gate needs a service you haven't authorised, verify it in CI.
 
-### TypeScript and Go
-
 The check command must catch each of these and name the file or package at fault:
 
-| | TypeScript | Go |
-|---|---|---|
-| Broken code | Type errors and failing tests | Compile errors, `go vet` findings, failing tests and files `gofmt` would change |
-| Ignored errors | Errors the code ignores and promises it doesn't await | Errors the code ignores |
-| Data races | – | Races in code a test runs |
-| New or changed code without tests | In each file, tests must run 80% of the changed lines and branches | In each file, tests must run 80% of the changed statements |
-| Skipped tests | Skipped or focused tests | Skipped tests |
-| Secrets | In Git history or in any file Git doesn't ignore | The same |
-| Known vulnerabilities | Moderate or worse in what ships, high or worse in everything else | Those the code can reach, in a dependency or in Go itself |
-| Checks that couldn't run | Such as when a tool is missing | The same |
+| | TypeScript | Go | Python |
+|---|---|---|---|
+| Broken code | Type errors and failing tests | Compile errors, `go vet` findings, failing tests and files `gofmt` would change | Type errors and failing tests |
+| Ignored errors | Errors the code ignores and promises it doesn't await | Errors the code ignores | Errors the code ignores and coroutines it doesn't await |
+| Data races | – | Races in code a test runs | – |
+| New or changed code without tests | In each file, tests must run 80% of the changed lines and branches | In each file, tests must run 80% of the changed statements | In each file, tests must run 80% of the changed lines |
+| Skipped tests | Skipped or focused tests | Skipped tests | Skipped tests and tests marked to fail |
+| Secrets | In Git history or in any file Git doesn't ignore | The same | The same |
+| Known vulnerabilities | Moderate or worse in what ships, high or worse in everything else | Those the code can reach, in a dependency or in Go itself | Any, in every package the project installs |
+| Checks that couldn't run | Such as when a tool is missing. CI must fail. On your machine, the command may print `not run` instead | The same | The same |
 
 Total coverage can't fall below its level at setup. During setup, the agent makes each bad change, sees the command fail and undoes it.
 
@@ -208,25 +199,7 @@ Everyone who runs the command needs the tools it uses. CI installs its own copie
 
 - **TypeScript:** [gitleaks](https://github.com/gitleaks/gitleaks#installing) for the secret scan. The command failed on a machine without it.
 - **Go:** Python 3.9 or later, because the agent wrote the checks in Python. Most also needed gitleaks, [golangci-lint](https://golangci-lint.run/docs/welcome/install/) and [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck). Use the versions CI installs.
-
-### Python
-
-Critical modules have their own coverage targets. Mutation testing starts as a report-only CI job.
-
-The `rules` gate checks for missing tests and unknown IDs under prefixes the spec uses. Its row gives examples of tests that don't count towards rule coverage.
-
-| Gate | What it catches | How |
-|---|---|---|
-| Format and lint | Formatting issues and swallowed errors | Ruff format, `BLE`, `PGH`, ban on `contextlib.suppress` |
-| Types | Type errors | `mypy --strict` |
-| Tests and coverage | Regressions and low coverage | pytest |
-| `rules` | Rules without tests and unknown IDs | Deselected tests, `@pytest.mark.skip` |
-| Concurrency | Races and deadlocks | 20 runs against the real store for concurrent writers |
-| Supply chain | Vulnerable dependencies | pip-audit with locked hashes |
-| `secrets` | Keys and tokens in Git history and the working tree | Pinned gitleaks release, checksum-verified |
-| Mutation | Tests that miss changes to logic | mutmut |
-
-The `secrets` gate verifies the pinned release's SHA-256 and fails on a mismatch. If the download is unavailable, it looks for `gitleaks` on `PATH`. If neither is available, the gate reports `not run` locally and fails in CI.
+- **Python:** gitleaks. The command failed without it in five of six setups. The sixth prints `not run` for the secret scan until you download it. Both setups of the new project also needed [uv](https://docs.astral.sh/uv/).
 
 ### New projects
 
