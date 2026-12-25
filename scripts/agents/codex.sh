@@ -8,8 +8,8 @@
 # every skill in ~/.agents/skills and ~/.codex/skills (system skills included)
 # is turned off through skills.config.
 # CODEX_MODEL is passed only when set: on a ChatGPT account in December 2026
-# Codex refused gpt-6.2-sol (the model in docs/results.md) and gpt-6.1-terra, so the
-# default is the account's own model.
+# Codex refused gpt-6.2-sol and gpt-6.1-terra, so the default is the account's
+# own model.
 AGENT_BIN=codex
 AGENT_SKILLS=.agents/skills
 AGENT_MODEL=${CODEX_MODEL:-}

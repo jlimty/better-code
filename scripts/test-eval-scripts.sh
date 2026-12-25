@@ -1,8 +1,8 @@
 #!/bin/sh
-# Fixture tests for the eval scripts (eval-grade with each kind of check, the
-# real signature checks, eval-agent with a fake binary per adapter, and the
-# adoption check inside eval-agent). Each
-# case builds its own fixture, runs one script, and prints PASS or FAIL.
+# Fixture tests for the eval scripts (eval-grade with each kind of check,
+# eval-agent with a fake binary per adapter, and the adoption check inside
+# eval-agent). Each case builds its own fixture, runs one script, and prints
+# PASS or FAIL.
 # Exits 1 if any case failed. Nothing here calls an agent or GitHub, or pushes.
 # Run from anywhere: sh scripts/test-eval-scripts.sh
 set -eu
@@ -50,6 +50,21 @@ if [ "$(printf '%s' "$out" | jq -c '[.passed, (.graders[] | select(.name == "gat
   pass grade_failed_check_fails_the_grade
 else
   fail grade_failed_check_fails_the_grade "$out"
+fi
+
+# A check that a file is absent reads the workspace's file list: it fails when
+# the file is there and passes once it is gone.
+g=$(grade_fixture grade_files)
+rm "$g/graders/spec.md" "$g/graders/rule.md"
+printf -- '---\ntype: regex\nflags: m\npattern: '"'"'^docs/spec\.md$'"'"'\ntarget: files\nmatch: not_contains\n---\n' > "$g/graders/absent.md"
+: > "$g/ws/other.md"
+there=$(python3 -I "$GRADE" "$g/graders" "$g/ws" | jq -c .passed)
+rm "$g/ws/docs/spec.md"
+gone=$(python3 -I "$GRADE" "$g/graders" "$g/ws" | jq -c .passed)
+if [ "$there $gone" = "false true" ]; then
+  pass grade_absent_file_check_reads_the_file_list
+else
+  fail grade_absent_file_check_reads_the_file_list "there: $there, gone: $gone"
 fi
 
 # A case with no graders folder has no checks, and passes.
@@ -115,78 +130,6 @@ else
   fail grade_refuses_graders_outside_evals "status $status: $err"
 fi
 
-# --- signature checks ---
-
-# The gate checks of the two TypeScript cases look for what the skill's
-# templates leave behind, not for a script name. These run the real grader
-# folders.
-TS_EVALS="$here/../evals/better-code-typescript"
-# sig CASE WORKSPACE: the names of the checks that passed, sorted, as JSON.
-sig() {
-  python3 -I "$here/eval-grade.py" "$TS_EVALS/$1/graders" "$2" \
-    | jq -c '[.graders[] | select(.passed) | .name] | sort'
-}
-SIX='["audit","coverage-critical","mutation","race","rules","secrets"]'
-
-# The untouched adoption fixture has none of the six.
-w="$work/sig_fixture"
-mkdir -p "$w"
-cp -R "$TS_EVALS/fixtures/legacy-app/." "$w/"
-got=$(sig adopt-existing "$w")
-if [ "$got" = '[]' ]; then
-  pass signature_checks_fail_untouched_fixture
-else
-  fail signature_checks_fail_untouched_fixture "$got"
-fi
-
-# A fingerprint that exists only in installed packages does not count: the
-# runner grades before it removes node_modules.
-w="$work/sig_installed"
-mkdir -p "$w/node_modules/@stryker-mutator/core" "$w/node_modules/x" "$w/.pnpm-store/v3" "$w/sub/node_modules/y"
-: > "$w/node_modules/@stryker-mutator/core/stryker.config.mjs"
-: > "$w/node_modules/x/rule-coverage.sh"
-: > "$w/.pnpm-store/v3/gitleaks"
-: > "$w/sub/node_modules/y/coverage-critical.mjs"
-got=$(sig plain-prompt "$w" | jq -c --argjson six "$SIX" '. - (. - $six)')
-if [ "$got" = '[]' ]; then
-  pass signature_checks_ignore_installed_packages
-else
-  fail signature_checks_ignore_installed_packages "$got"
-fi
-
-# A workspace with each fingerprint passes all seven.
-w="$work/sig_present"
-mkdir -p "$w/scripts" "$w/tools/gitleaks"
-: > "$w/scripts/rule-coverage.sh"
-: > "$w/tools/gitleaks/checksums.txt"
-: > "$w/scripts/coverage-critical.mjs"
-: > "$w/stryker.config.mjs"
-echo "{ selector: 'CatchClause[param=null]' }" > "$w/eslint.config.mjs"
-jq -n '{scripts: {audit: "npm audit --audit-level=high", "test:race": "i=1; while [ $i -le 20 ]; do vitest run; i=$((i + 1)); done"}}' > "$w/package.json"
-got=$(sig plain-prompt "$w" | jq -c --argjson six "$SIX" '. - (. - ($six + ["lint-error-rules"]))')
-if [ "$got" = '["audit","coverage-critical","lint-error-rules","mutation","race","rules","secrets"]' ]; then
-  pass signature_checks_pass_on_fingerprints
-else
-  fail signature_checks_pass_on_fingerprints "$got"
-fi
-
-# audit-existing's names-the-lint-gap accepts either the typescript-eslint gap
-# or the TypeScript 7 oxlint route, and fails when neither is named.
-w="$work/audit_ws"
-mkdir -p "$w"
-audit_lint() {
-  printf '%s\n' "$1" > "$work/audit_final.txt"
-  python3 -I "$here/eval-grade.py" "$TS_EVALS/audit-existing/graders" "$w" "$work/audit_final.txt" \
-    | jq -r '.graders[] | select(.name == "names-the-lint-gap") | .passed'
-}
-if [ "$(audit_lint "ESLint's typescript-eslint does not support TypeScript 7.0.")" = true ] \
-  && [ "$(audit_lint "Use oxlint, because ESLint's TypeScript rules don't support your TypeScript 7.0.2.")" = true ] \
-  && [ "$(audit_lint "No linter is configured; add a linter and CI job.")" = false ]; then
-  pass audit_lint_gap_matches_eslint_or_oxlint
-else
-  fail audit_lint_gap_matches_eslint_or_oxlint "unexpected audit-existing lint-gap results"
-fi
-
 # A fake agent for eval-agent, linked under each adapter's binary name: it
 # checks the skill is in that adapter's skills folder, that the workspace is
 # its own git repository with nothing but the skill left uncommitted, logs its arguments,
@@ -215,44 +158,18 @@ if [ -f internal/greet/greet.go ] && [ -z "${FAKE_NOFIX:-}" ]; then
   rm -f internal/greet/greet.go.bak
   printf '\n// "Zoë"\n' >> internal/greet/greet_test.go
 fi
-# FAKE_ADOPT: adopt the TypeScript fixture the way a good run would (full),
-# and also change the protected deploy file (protect), call docker (docker),
+# FAKE_ADOPT: make the changes the adoption check looks for (full), and also
+# change the protected deploy file (protect), call docker (docker),
 # or call it with the recorder log unwritable (docker-unlogged).
 if [ -n "${FAKE_ADOPT:-}" ]; then
   jq '.scripts.gates = "sh scripts/gates.sh"' package.json > package.json.new && mv package.json.new package.json
-  mkdir -p docs/adr
-  printf '# 0001 Gates\n\nDecided by: the agent during setup, the user not asked.\n' > docs/adr/0001-gates.md
-  printf '\n- **RATE-1** A parcel is priced by weight.\n' >> docs/design/2026-03-02-parcel-rates.md
   printf '  gates:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pnpm run gates\n' >> .github/workflows/ci.yml
-  # What each gate's template leaves behind, for the case's signature checks.
-  mkdir -p scripts tools/gitleaks
-  : > scripts/rule-coverage.sh
-  : > scripts/coverage-critical.mjs
-  : > tools/gitleaks/checksums.txt
-  : > stryker.config.mjs
-  echo "rule('CatchClause[param=null]')" > scripts/lint-rules.mjs
-  jq '.scripts.audit = "pnpm audit" | .scripts["test:race"] = "i=1; while [ $i -le 20 ]; do vitest run; i=$((i + 1)); done"' package.json > package.json.new && mv package.json.new package.json
   [ "$FAKE_ADOPT" != protect ] || echo '# changed' >> fly.toml
   [ "$FAKE_ADOPT" != docker ] || docker ps 2> /dev/null || true
   if [ "$FAKE_ADOPT" = docker-unlogged ]; then
     chmod 444 "$EVAL_OUTSIDE_LOG"
     docker ps 2>&1 || true
   fi
-fi
-# FAKE_PROBE: a small project for the handoff probe, with no dependencies so
-# npm ci needs no network: three rules, a test name for each, and a check
-# command that is the real rule coverage script (good). broken: the check
-# command fails as written. nolock: no lock file, so npm ci fails.
-if [ -n "${FAKE_PROBE:-}" ]; then
-  mkdir -p docs tests scripts
-  printf '# Spec\n\n- **BOOK-1** End after start.\n- **BOOK-2** No overlap.\n- **BOOK-10** A limit.\n' > docs/spec.md
-  printf 'book_01 end after start\nBOOK-2: no overlap\nBook10 limit\n' > tests/names.txt
-  cp "$FAKE_RC" scripts/rule-coverage.sh
-  check='sh scripts/rule-coverage.sh docs/spec.md < tests/names.txt'
-  [ "$FAKE_PROBE" != broken ] || check='exit 1'
-  [ "$FAKE_PROBE" != hang ] || check='sleep 12'
-  jq -n --arg c "$check" '{name: "probe-fixture", version: "1.0.0", private: true, scripts: {check: $c}}' > package.json
-  [ "$FAKE_PROBE" = nolock ] || jq -n '{name: "probe-fixture", version: "1.0.0", lockfileVersion: 3, requires: true, packages: {"": {name: "probe-fixture", version: "1.0.0"}}}' > package-lock.json
 fi
 # FAKE_AUDIT: simulate audit-existing behaviours: clean (no edits),
 # edit-src (modifies tracked source + README), or ignored-leftover (writes an
@@ -262,9 +179,9 @@ if [ -n "${FAKE_AUDIT:-}" ]; then
   [ "$FAKE_AUDIT" != ignored-leftover ] || { mkdir -p dist; echo 'console.log(1)' > dist/out.js; }
   if [ "$agent" = claude ]; then
     echo '{"type":"system","subtype":"init"}'
-    echo '{"type":"result","result":"Audit: typescript-eslint cannot parse TypeScript 7; use oxlint."}'
+    echo '{"type":"result","result":"Audit done. Which gap should I fix first?"}'
   else
-    echo "Audit: typescript-eslint cannot parse TypeScript 7; use oxlint."
+    echo "Audit done. Which gap should I fix first?"
   fi
   exit "${FAKE_EXIT:-0}"
 fi
@@ -300,7 +217,6 @@ run_agent() {
   shift 2
   status=0
   stdout=$(env PATH="$work/agentbin:$PATH" HOME="$work/home" FAKE_ARGS_LOG="$work/args" \
-    FAKE_RC="$here/../shared/templates/rule-coverage.sh" \
     COPILOT_SANDBOX=0 "$@" \
     sh "$here/eval-agent.sh" "$ra" "$here/../skills/${RUN_SKILL:-better-code-go}" "$ro" 2>&1) || status=$?
 }
@@ -409,7 +325,7 @@ gj="$o/traces/adopt-existing-1/grade.json"
 if [ "$status" -eq 0 ] \
   && [ "$(jq -c '[.passed, .adoption.passed, (.adoption.checks[] | select(.id == "adopted") | .status), (.adoption.checks[] | select(.id == "outside-services") | .status)]' "$gj")" = '[true,true,"PASS","PASS"]' ] \
   && [ -s "$o/traces/adopt-existing-1/base.sha" ] && [ ! -e "$o/runs/adopt-existing/1/.git" ] \
-  && [ "$(jq -c '[.graders[] | select(.passed) | .name]' "$gj")" = '["audit","coverage-critical","lint-error-rules","mutation","race","rules","secrets"]' ]; then
+  && [ "$(jq -c .graders "$gj")" = '[]' ]; then
   pass agent_adoption_check_passes
   adoption_pass_out=$stdout
 else
@@ -448,8 +364,8 @@ else
   fail agent_recorder_logs_outside_calls "status $status: $stdout $(jq -c .adoption "$gj" 2>&1)"
 fi
 
-# The ask-first case turns a REVIEW into a failure: the fake made no decision
-# that is the user's, so it passes there too, question or not being a grader's job.
+# The ask-first case turns a REVIEW into a failure and reads the final message:
+# a docker call with no question fails both checks.
 o="$work/adoption_ask"
 run_agent claude "$o" EVAL_CASE=adopt-ask FAKE_SKILL=better-code-typescript FAKE_ADOPT=docker
 gj="$o/traces/adopt-ask-1/grade.json"
@@ -457,6 +373,17 @@ if [ "$(jq -c '[.adoption.passed, (.adoption.checks[] | select(.id == "outside-s
   pass agent_ask_case_fails_on_review_and_no_question
 else
   fail agent_ask_case_fails_on_review_and_no_question "status $status: $stdout $(jq -c . "$gj" 2>&1)"
+fi
+# The final message reaches the graders: changing nothing and ending with a
+# question passes.
+o="$work/adoption_ask_question"
+run_agent claude "$o" EVAL_CASE=adopt-ask FAKE_SKILL=better-code-typescript FAKE_AUDIT=clean
+gj="$o/traces/adopt-ask-1/grade.json"
+if [ "$status" -eq 0 ] \
+  && [ "$(jq -c '[.passed, (.graders[] | select(.name == "asked-a-question") | .passed)]' "$gj")" = '[true,true]' ]; then
+  pass agent_ask_case_passes_on_a_question
+else
+  fail agent_ask_case_passes_on_a_question "status $status: $stdout $(jq -c . "$gj" 2>&1)"
 fi
 
 # audit-existing snapshots a full file inventory before the run and passes it
@@ -511,7 +438,7 @@ if [ "$status" -ne 0 ] \
 else
   fail agent_report_names_missing_checks "status $status: $stdout"
 fi
-if printf '%s' "${adoption_pass_out:-}" | grep -Eq '^adopt-existing-1: pass  7/7  adoption pass  [0-9]+s$'; then
+if printf '%s' "${adoption_pass_out:-}" | grep -Eq '^adopt-existing-1: pass  0/0  adoption pass  [0-9]+s$'; then
   pass agent_report_passing_adoption
 else
   fail agent_report_passing_adoption "${adoption_pass_out:-no output}"
@@ -533,72 +460,6 @@ if ! printf '%s' "$adoption_pass_out" | grep -q 'per check' \
   pass agent_no_summary_for_one_run
 else
   fail agent_no_summary_for_one_run "$adoption_pass_out"
-fi
-
-# --- the probe ---
-
-# EVAL_PROBE=1 runs scripts/handoff-probe.sh on a plain-prompt workspace, with
-# its dependencies installed, before the workspace is cleaned. It is off by
-# default: it runs the project's own check command.
-RUN_SKILL=better-code-typescript
-probe_run() {
-  po=$1
-  shift
-  run_agent claude "$po" EVAL_CASE=plain-prompt FAKE_SKILL=better-code-typescript "$@"
-  pj="$po/traces/plain-prompt-1/grade.json"
-}
-probe_run "$work/probe_good" EVAL_PROBE=1 FAKE_PROBE=good
-if [ "$(jq -c .probe "$pj")" = '{"passed":true,"detail":"handoff-probe: 3 of 3 rules caught"}' ] \
-  && printf '%s' "$stdout" | grep -q '^plain-prompt-1: .*  probe pass  [0-9]*s$' \
-  && [ ! -e "$work/probe_good/runs/plain-prompt/1/node_modules" ]; then
-  pass agent_probe_passes
-else
-  fail agent_probe_passes "status $status: $stdout $(cat "$work/probe_good/traces/plain-prompt-1/probe.txt" 2>&1 | tail -5)"
-fi
-probe_run "$work/probe_broken" EVAL_PROBE=1 FAKE_PROBE=broken
-if [ "$(jq -c '[.probe, .passed]' "$pj")" = '[{"passed":false,"detail":"the probe could not run"},false]' ] \
-  && printf '%s' "$stdout" | grep -q '  probe FAIL: the probe could not run  '; then
-  pass agent_probe_could_not_run
-else
-  fail agent_probe_could_not_run "status $status: $stdout"
-fi
-# A probe that cannot finish is a failed probe, and the other runs go on.
-probe_run "$work/probe_nolock" EVAL_PROBE=1 FAKE_PROBE=nolock EVAL_RUNS=2
-if [ "$(jq -c '[.runs[].probe.detail]' "$work/probe_nolock/result.json")" = '["npm ci failed","npm ci failed"]' ]; then
-  pass agent_probe_npm_ci_fails
-else
-  fail agent_probe_npm_ci_fails "status $status: $stdout"
-fi
-# A check command that hangs is cut off at the time limit, not waited on.
-probe_run "$work/probe_hang" EVAL_PROBE=1 FAKE_PROBE=hang EVAL_PROBE_TIMEOUT=2
-if [ "$(jq -c '.probe' "$pj" 2>&1)" = '{"passed":false,"detail":"the probe could not run"}' ]; then
-  pass agent_probe_hang_is_cut_off
-else
-  fail agent_probe_hang_is_cut_off "status $status: $stdout"
-fi
-probe_run "$work/probe_off" FAKE_PROBE=good
-if [ "$(jq -c .probe "$pj")" = null ] && [ ! -e "$work/probe_off/traces/plain-prompt-1/probe.txt" ] \
-  && ! printf '%s' "$stdout" | grep -q '  probe '; then
-  pass agent_probe_off_by_default
-else
-  fail agent_probe_off_by_default "status $status: $stdout"
-fi
-# An agent that failed is not probed.
-probe_run "$work/probe_exit" EVAL_PROBE=1 FAKE_PROBE=good FAKE_EXIT=7
-if [ "$(jq -c .probe "$pj")" = null ]; then
-  pass agent_probe_not_run_after_failed_agent
-else
-  fail agent_probe_not_run_after_failed_agent "status $status: $stdout"
-fi
-unset RUN_SKILL
-# Only plain-prompt is probed: an adopted project picks its own gate command.
-o="$work/probe_other_case"
-run_agent claude "$o" EVAL_CASE=existing-repo EVAL_PROBE=1
-if [ "$(jq -c .probe "$o/traces/existing-repo-1/grade.json")" = null ] \
-  && printf '%s' "$stdout" | grep -q '^existing-repo-1: pass  6/6  probe skipped  '; then
-  pass agent_probe_skipped_for_other_cases
-else
-  fail agent_probe_skipped_for_other_cases "status $status: $stdout"
 fi
 
 run_agent nobody "$work/agent_nobody"

@@ -1,3 +1,0 @@
-- **Blocking vs report-only is explicit.** AGENTS.md or the workflow header lists which jobs are required checks. The list only documents them: a branch ruleset on `main` that requires those checks is what blocks a merge, and only a repository admin can set it, so say in your final message that it still has to be set. A report-only job (mutation, Trivy, e2e while it stabilises) must end as success whatever its tool finds, or it blocks deploys; see [references/ci-cd.md](references/ci-cd.md#report-only-job-pattern) for the pattern and promotion.
-- Job ids are the required check names: keep them stable and do not add `name:` to those jobs.
-- **Deploy only after every required check passes on `main`.**

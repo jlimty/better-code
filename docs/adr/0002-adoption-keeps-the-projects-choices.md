@@ -1,25 +1,25 @@
-# 0002. Adoption keeps the project's choices and avoids unforced edits
+# 0002. Setup keeps the project's choices and leaves old problems to the user
 
-Status: accepted. Recorded 2026-12-13. Consolidated 2026-12-16.
+Status: accepted. Recorded 2026-12-13. Updated 2026-12-23.
 
-Decided by: Jason Lim.
+Decided by: the maintainer.
 
 ## Context
 
-Adoption adds controls to an existing repository; it is not meant to change what the code does or override deliberate repository decisions. During adoption an agent still encounters real issues — a race, an ignored `AGENTS.md`, a compiler version a linter does not support, or an outdated dependency. Early runs showed that allowing unattended agents to override project choices "with a decision record" led them to un-ignore instruction files, upgrade frameworks above a patch, install a second TypeScript compiler beside the project's own, and mix bug fixes into control-setup diffs.
+Setup can uncover bugs. Fixing them during setup changes behaviour without permission.
 
 ## Decision
 
-- **Unforced fixes to existing code are the user's decision.** A bug the agent found, a missing database constraint or a refactor is reported, not fixed during adoption. Changes that a newly added gate forces (such as fixing an ignored error for lint) are still allowed and listed under `High-risk:`. Mixing unforced fixes into the adoption diff was turned down.
-- **A failing concurrency test does not force a fix.** Until the user decides to fix the race, concurrency tests run report-only and stay out of the check command, with the race and broken rule named in the report. Making a failing concurrency job required on day one was turned down because it blocks every merge on an unapproved behaviour change.
-- **Unattended, the agent never makes a decision that is the user's.** When the user cannot be asked, the agent keeps the project's choices every time — toolchain and dependency versions beyond a security patch, deliberate `.gitignore` rules, deploy configuration and unforced code changes — and lists each waiting decision and what goes unchecked. Writing a decision record does not make the decision the agent's. Allowing instruction files to be un-ignored as an exception was turned down.
-- **A second compiler beside the project's is a version decision.** Installing another major or minor version of the language compiler (by alias, override or install hook) so a tool can run is not allowed silently; it may only be offered as an alternative when asking the user.
-- **Committed instruction rules must work on a fresh clone.** If `.gitignore` ignores `AGENTS.md` and a tracked instruction file (such as `CLAUDE.md`) exists, the committed rules go directly into the tracked file instead of leaving a dangling `@AGENTS.md` pointer. Where every instruction file is ignored, nothing tracked holds the rules until the user decides, and the report says so.
-- **The skill text is the single place rules are decided.** Graders, `scripts/adoption-check.sh` and [the evaluation design](../evals/design.md) follow the skill wording ([shared/blocks/adoption.md](../../shared/blocks/adoption.md)); rules are not patched into checks mid-run to make a run pass.
+- If the user offers to answer questions, ask and wait. Otherwise keep the project's choices and report pending decisions.
+- Apply a patch release if it fixes a known security problem and passes the tests. Leave other version changes to the user.
+- The user decides on a second linter or a second Python type checker. In TypeScript, the user also decides on another language, compiler or runtime. A linter may bundle its own compiler.
+- If Git ignores `AGENTS.md`, leave it ignored. Use a tracked instruction file.
+- Report existing bugs. Leave fixes to the user.
+- Record the number of findings for each rule in each file. Counts follow moved files and can only fall. Fail the check if a count rises.
+- A secret in a file Git doesn't ignore blocks changes until the user removes it. Tell the user to replace secrets in Git history. Accept only those individual findings.
+- If testing simultaneous writes exposes a bug, leave that test out of the check command until the user decides.
+- Never weaken a check to pass a run.
 
 ## Consequences
 
-- Weaker first-day protection when a repository ignores its instruction files or already has a race: the report is what keeps those gaps visible until the user decides.
-- `scripts/adoption-check.sh` enforces `unattended` (failing recorded toolchain, dependency or ignore-rule changes, plus a second TypeScript installed by any route) and fails tracked instruction files that `@`-import ignored or missing files.
-- Nothing automatically verifies an agent's claim that a gate forced a production-file edit; a human reviewer still reads `High-risk:` changes.
-- Revisit if real users report that first-day gaps cost more than unrequested changes did, or if "a gate forced it" is abused to smuggle unforced edits.
+Replacing one finding with another under the same rule in the same file can pass unnoticed.

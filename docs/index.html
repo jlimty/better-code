@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Just one more rule | better-code</title>
+  <meta name="description" content="We kept adding rules for our coding agent. A missing feature and a payment schedule that crashed showed us what to do instead.">
+  <link rel="stylesheet" href="assets/field-notes.css">
+</head>
+<body>
+  <header class="site">
+    <a href="https://github.com/jlimty/better-code">better-code</a>
+    <time datetime="2026-12-25">25 December 2026</time>
+  </header>
+
+  <main>
+    <article>
+      <header class="opening">
+        <h1>Just one more rule</h1>
+        <p class="subtitle">We kept adding rules for our coding agent. Then we checked whether they helped.</p>
+        <p>Your agent says “all tests pass” and the app crashes when you open it. You add another “never do this again” to the instructions file.</p>
+        <p>We did the same for weeks.</p>
+        <figure>
+          <img src="assets/story/one-more-rule.webp" width="1360" height="907" alt="A person sticks another yellow note on a small desk robot already covered in notes.">
+          <figcaption>Our list of rules kept growing.</figcaption>
+        </figure>
+      </header>
+
+      <div class="story">
+        <section>
+          <time class="note" datetime="2026-11">November</time>
+          <h2>How our instructions grew</h2>
+          <p>In November we wrote our first skill, a file of instructions that a coding agent reads. That was the start of better-code. The idea was to have a strong AI model set up automatic checks once per project. Those checks would catch mistakes when a cheaper model did the everyday work.</p>
+
+          <p>By <time datetime="2026-12-05">5 December</time> we’d even made the cheaper model write rules of its own. Before any code, it had to list everything the feature should do as numbered rules and put each number in the name of a test. A script checked that every number was there.</p>
+
+          <p>We decided to run a comparison, hoping to show that better-code helped.</p>
+        </section>
+
+        <section>
+          <time class="note" datetime="2026-12-19">19 December</time>
+          <h2>We tried it without our rules</h2>
+          <p>We made two copies of a travel app. One kept just the app’s own instructions. We set up the other with better-code, which added our rules. Then we gave GPT-6 Luna, the cheaper model, the same tasks in both and left it to work alone.</p>
+
+          <p>Afterwards we ran 61 tests Luna had never seen. It passed 48 without our rules and just 9 with them.</p>
+
+          <figure class="chart">
+            <figcaption>Tests Luna passed, out of 61</figcaption>
+            <div class="scores">
+              <div>
+                <div class="score">Without our rules <strong>48 of 61</strong></div>
+                <div class="dots" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><b></b><b></b><b></b><b></b>
+                  <b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b>
+                </div>
+              </div>
+              <div>
+                <div class="score">With our rules <strong>9 of 61</strong></div>
+                <div class="dots" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><b></b><b></b><b></b><b></b>
+                  <b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b>
+                  <b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b>
+                  <b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b>
+                  <b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b>
+                </div>
+              </div>
+            </div>
+          </figure>
+
+          <p>One task helped explain the gap. We’d asked Luna to let travellers split the cost of a trip. In the copy with our rules, Luna wrote down what the feature should do, then stopped.</p>
+
+          <figure>
+            <img src="assets/story/note-on-a-plate.webp" width="1360" height="907" alt="Like a waiter, the robot lifts the lid off a plate. The only thing on it is a yellow sticky note." loading="lazy">
+            <figcaption>We asked for a feature and got a note.</figcaption>
+          </figure>
+
+          <p>Luna started each task with no memory of the last one. Three later tasks needed the missing feature. All Luna found was its old note, and it changed no code on any of them.</p>
+
+          <p>So we rewrote our rules and tried again.</p>
+        </section>
+
+        <section>
+          <time class="note" datetime="2026-12-21">21 December</time>
+          <h2>We gave Luna someone to talk to</h2>
+          <p>With the rewritten rules, Luna passed far more tests. But it still didn’t reliably beat the copy without them. It even ended one task after just 16 seconds, although it had 30 minutes. It said it couldn’t finish the review and checks we’d asked for in one go.</p>
+
+          <p>We wouldn’t usually leave that message unanswered. So we asked another AI model to read Luna’s work and reply as a developer would. Even then, the copy without our rules usually came out ahead.</p>
+
+          <p>Next we raised the setting for how long Luna thinks, and the result flipped. We ran both copies eight more times. Luna did better with our rules five times and equally well the other three.</p>
+
+          <p>Those scores came from tests Luna had never seen. The checks we’d set up in the app were another matter.</p>
+
+          <h2>Every check passed and the feature crashed</h2>
+          <p>In one run, Luna built a payment schedule that expected a date like <code>2026-10-23</code>. It used dashes in its own test examples too, so its tests agreed with its code and all seven checks passed. But the app stores that date as <code>20261023</code>. The schedule crashed every time we asked for one.</p>
+
+          <figure>
+            <img src="assets/story/tick-and-crash.webp" width="1360" height="907" alt="The robot proudly holds up a big green tick next to a broken laptop." loading="lazy">
+            <figcaption>A green tick doesn’t mean the app works.</figcaption>
+          </figure>
+
+          <p>In another run, Luna’s test for payment amounts only did a sum. It split a number into parts and added them back together, and it never touched the app. Our script accepted it anyway, because all it looked for was the rule’s number in the test’s name.</p>
+
+          <p>We decided to test the checks themselves.</p>
+        </section>
+
+        <section>
+          <time class="note" datetime="2026-12-22">22 December</time>
+          <h2>We wanted to see the checks fail</h2>
+          <p>We turned the job around. Instead of explaining how to build checks, we’d name the mistakes they had to catch, such as a skipped test, a hidden error or a leaked password. Then we’d ask for proof.</p>
+
+          <figure class="steps">
+            <figcaption>How better-code works now</figcaption>
+            <ol>
+              <li>
+                <img src="assets/story/one-list.webp" width="640" height="640" alt="The robot holds up a sheet with a short list of bugs." loading="lazy">
+                <span>One file lists the mistakes to catch.</span>
+              </li>
+              <li>
+                <img src="assets/story/smoke-test.webp" width="640" height="640" alt="The robot holds a smoking match under a ringing smoke alarm." loading="lazy">
+                <span>The strong model builds the checks. It makes each mistake on purpose and undoes it, as you’d test a smoke alarm with smoke.</span>
+              </li>
+              <li>
+                <img src="assets/story/real-smoke.webp" width="640" height="640" alt="A smaller robot works at a laptop that starts to smoke. The alarm rings." loading="lazy">
+                <span>When the cheaper model makes one of those mistakes for real, a check should go off.</span>
+              </li>
+            </ol>
+          </figure>
+
+          <p>We could skip the explaining because strong models already knew the basics. We’d let them set up the same small project ten times without better-code. Each time they added tests and one command to run every check. But seven times there was no check for leaked passwords. And not once would the checks have stopped code that hits an error, hands back an empty answer and tells nobody.</p>
+
+          <p>So we dropped the numbered rules, most of our instructions, and the ready-made scripts the agent had been copying into projects.</p>
+
+          <figure class="chart">
+            <figcaption>How our instructions grew and shrank
+              <span>What the strong model reads for a TypeScript project. Each note stands for about 500 words.</span>
+            </figcaption>
+            <div class="history">
+              <div>
+                <div class="stack" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                </div>
+                <time datetime="2026-12-02">2 Dec</time>
+                <strong>4,300</strong> words
+              </div>
+              <div>
+                <div class="stack" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                </div>
+                <time datetime="2026-12-06">6 Dec</time>
+                <strong>5,900</strong> words
+              </div>
+              <div>
+                <div class="stack" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                </div>
+                <time datetime="2026-12-13">13 Dec</time>
+                <strong>10,500</strong> words
+              </div>
+              <div>
+                <div class="stack" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                </div>
+                <time datetime="2026-12-22">22 Dec</time>
+                <strong>12,100</strong> words
+              </div>
+              <div>
+                <div class="stack" aria-hidden="true">
+                  <i></i><i></i><i></i>
+                </div>
+                <time datetime="2026-12-25">Now</time>
+                <strong>1,700</strong> words
+              </div>
+            </div>
+          </figure>
+
+          <p>Setup also leaves a short note for the cheaper model on how the app stores things like dates and money, when that isn’t obvious. That’s the detail Luna got wrong in the payment schedule.</p>
+        </section>
+
+        <section>
+          <time class="note" datetime="2026-12-25">Today</time>
+          <h2>What the checks caught</h2>
+          <p>GPT-6.3 Astra, our stronger model, used the shorter instructions to set up seven existing projects. In each one we planted 13 or 14 mistakes from our list, one at a time. The checks <a href="https://github.com/jlimty/better-code/blob/main/docs/results.md">caught them all</a>. We also made 87 harmless changes, and the checks let every one through.</p>
+
+          <p>Then we went back to the travel app, set it up the same way and had Luna build three new features, six times over. After each run we ran 57 tests it had never seen.</p>
+
+          <figure class="chart">
+            <figcaption>With the shorter instructions</figcaption>
+            <div class="scores">
+              <div>
+                <div class="score">Planted mistakes caught <strong>93 of 93</strong></div>
+                <div class="dots" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i>
+                </div>
+              </div>
+              <div>
+                <div class="score">Tests Luna passed, in each of six runs <strong>57 of 57</strong></div>
+                <div class="dots" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i>
+                </div>
+              </div>
+            </div>
+          </figure>
+
+          <p>The shorter file can’t take all the credit. The job was smaller, Luna had longer to think and another model was replying.</p>
+
+          <p>And two of those six weren’t quite right. We’d asked Luna to use the trip’s first travel date, and it used the date on the price quote. In our tests those two dates were the same, so they couldn’t tell the difference. The other model didn’t notice either. It took a separate review of the code to find it.</p>
+
+          <h2>More rules didn’t mean better code</h2>
+          <p>For weeks we answered every mistake with another rule or script. Then we compared Luna’s work with and without our rules, and they often got in the way. They weren’t all bad. With longer to think, Luna did better with them more often than not.</p>
+
+          <p>But a rule only tells the agent what to do. It can’t tell you whether the work is right. So now we list the mistakes that matter and watch a check catch each one.</p>
+
+          <figure>
+            <img src="assets/story/one-note.webp" width="1360" height="907" alt="The person drops a stack of yellow notes into a full bin. The robot works at its desk with a single note on its laptop." loading="lazy">
+            <figcaption>One file per programming language is left. The rest went in the bin.</figcaption>
+          </figure>
+
+          <h2>Try it on your project</h2>
+          <p><a href="https://github.com/jlimty/better-code#quick-start">Install better-code</a> for TypeScript, Go or Python. If you’re not sure which one your app uses, ask your agent. Then ask it for an audit, which changes nothing. It tells you which checks are weak, which are missing and what the missing ones would find today.</p>
+
+          <p>When you’re ready, ask it to add the checks. It makes each mistake on the list on purpose, so you know that a check catches it. Three things still need you:</p>
+          <ul>
+            <li>Give your agent a real example for its tests, such as a date exactly as your app stores it.</li>
+            <li>If it stops early, reply and say what’s missing.</li>
+            <li>Try the finished feature. The checks can’t tell whether it does what you asked.</li>
+          </ul>
+          <p>So next time your agent says “all tests pass”, open the app before you add another rule.</p>
+        </section>
+      </div>
+    </article>
+  </main>
+</body>
+</html>

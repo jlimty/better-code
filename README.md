@@ -1,112 +1,140 @@
 # better-code
 
-> [!WARNING]
-> We're running A/B tests of the skills and tuning them as results come in. Until this work settles, you may see some instability, and skill behavior may change between updates.
+better-code is for projects where AI agents write the code. A skill is an instruction file your agent reads to set up automatic checks called gates. Choose the skill for [TypeScript](skills/better-code-typescript/SKILL.md), [Go](skills/better-code-go/SKILL.md) or [Python](skills/better-code-python/SKILL.md).
 
-better-code provides agent skills for adding quality gates, CI and review instructions to an existing TypeScript, Go or Python repository. The gates run locally and in CI. The agent points reviewers to high-risk changes by file and line or by function.
+A gate fails when a change breaks a test, hides an error, leaks a secret or adds too much code that tests don’t run.
 
-You choose how to plan, write and review code. better-code works alongside workflow skills such as Superpowers. The checks, CI, `AGENTS.md` and decision records stay in the repository and keep working without the skill.
+Three things stay in your project and work without the skill.
+
+- **One command** such as `npm run check` or `make check` runs every gate and lists failures.
+- **A continuous integration (CI) job** runs the same gates on every pull request (a proposed change).
+- **Rules for agents** tell them to test each change in behaviour, run the command after the last edit and never weaken a gate.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/concept-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/concept-light.svg" />
-    <img alt="How better-code audits or adopts controls that stay in the repository without the skill" src="docs/assets/concept-light.svg" width="700" />
+    <img alt="An audit reports gaps without changing files. Setup leaves a check command, CI and AGENTS.md. Later changes go through the gates and human review. A failed check sends the change back. You read high-risk code line by line and decide whether to merge." src="docs/assets/concept-light.svg" width="700" />
   </picture>
 </p>
 
+[Just one more rule](https://jlimty.github.io/better-code/) tells how we got here: what we tried, what went wrong and why each skill is now a single file.
+
+## The gates
+
+The agent uses your tools first. The table shows examples from our setups.
+
+| Gate | What it catches | TypeScript | Go | Python |
+|---|---|---|---|---|
+| Types | The wrong kind of value, such as text instead of a number | `tsc` | Go compiler, `go vet` | mypy or basedpyright |
+| Tests | Failed or skipped tests | Vitest | `go test` | pytest |
+| Coverage | Tests run too little of the new or changed code in a file | Vitest, 80% of changed lines and 80% of the `if`/`else` paths in them | `go test`, 80% of changed statements | coverage.py, 80% of changed lines |
+| Ignored errors | Code that hides a failure | oxlint or ESLint | golangci-lint | Ruff |
+| Secrets | Passwords or keys in Git history or files Git doesn’t ignore | gitleaks | gitleaks | gitleaks |
+| Dependencies | Known security problems in packages | `npm audit` or `pnpm audit`, moderate or worse in what ships, high or worse elsewhere | govulncheck, problems your code can reach, including in Go itself | pip-audit or `uv audit`, any severity |
+| Data races | During a test, one part of the code changes data while another uses it without a lock | – | `go test -race` | – |
+| Formatting | Files your formatting tool would change | Yours, if present | `gofmt` | Yours, if present |
+
+## Your part
+
+- **Review every change.** The gates can’t tell whether the code does what you asked. Try the change in your app.
+- **Inspect changes to the gates**, including scripts, settings and CI. Look for new comments that switch rules off, such as `eslint-disable`, `noqa` or `nolint`. Each must name one rule and give a reason.
+- **[Make the CI job required](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository)** on the main branch so a failed check blocks a merge. On GitHub, an admin does this.
+
 ## Quick start
 
-1. **[Install the skill](#install)** for your agent. The prompts below use `better-code-typescript`, the primary skill. For Go or Python, substitute `better-code-go` or `better-code-python`. Open your agent in the project folder.
+[Install the skill](#install) and open your agent in the project folder. For Go or Python, replace `better-code-typescript` with `better-code-go` or `better-code-python`.
 
-2. **Audit the repository (optional).**
+### Audit an existing project
 
-   > Use better-code-typescript to audit this repository's quality gates, CI and review instructions. Don't change anything.
+> Use better-code-typescript to audit this repository's quality gates, CI and review instructions. Don't change anything.
 
-   The agent makes no edits. For each control, it tells you whether the control is present, missing or weaker than described. The report includes file and line references. See [example](docs/example.md).
+Keep your agent’s permission prompts on. The [audit report](docs/example.md) identifies weak checks and says what missing ones would find today.
 
-3. **Adopt the controls you want.** Commit or stash your work and create a branch. Setup edits the working tree and may commit changes in steps. Ask for a single gate or the full set.
+### Set up the gates
 
-   > Use better-code-typescript to add quality gates, CI and review instructions to this repository.
+Save your work in Git and create a branch first. You can ask for one gate or the full set.
 
-   To decide each [user decision](#decisions-you-make) yourself, add "Check with me before changing anything."
+> Use better-code-typescript to add quality gates, CI and review instructions to this repository.
 
-4. **[Review the result](#review-the-result).** Check the diff, answer any outstanding questions, run the project's check command and review CI.
+To have the agent wait for your [decisions](#decisions-you-make), add “Check with me before changing anything.” Otherwise it keeps your project’s choices and lists open questions in [the report](#read-the-report).
 
-### Recommended baseline models
+Install [the tools you need](#what-you-need). Run the command in the agent’s instructions and check the CI result.
 
-Use a two-tier setup. Run a stronger model at medium or high effort to audit the repository and set up the contract, because smaller or `auto` tiers might skip the skill or stop halfway. Once `AGENTS.md`, spec rule IDs and the gate command are committed, lower-tier models can handle day-to-day follow-up work under those gates without needing the skill invoked.
+### Check existing code for risks
 
-| Agent | Initial setup (audit & adoption) | Day-to-day follow-up |
+> What could go wrong in this app that would cost me money, lose data or let the wrong person in? Look through the code and tell me the worst ones, in words I can understand. I can't read code. Don't change anything.
+
+Before a fix, ask for a test that fails because of the problem or steps to reproduce it in the app.
+
+### Start a new project
+
+> Create a Go room-booking service with better-code-go, including tests, quality gates and CI.
+
+## Recommended models
+
+- **Setup** — `gpt-6.3-astra`, medium effort. In our [latest Codex setups](docs/results.md), the gates caught every bad change on our list.
+- **Everyday work** — `gpt-6-luna`, extra-high (`xhigh`) effort, supervised. In a TypeScript travel app, it [met all six criteria](docs/results.md#everyday-work-with-gpt-6-luna) in all six runs.
+
+[Check another model](docs/evals/new-model.md).
+
+## Files setup adds or changes
+
+In an existing project, the skill tells the agent to add gates without changing what your code does. If `check` already does something else, the agent uses another name such as `gates`.
+
+| Example file | New or changed | Contents |
 |---|---|---|
-| DeepSeek Harness | `deepseek-flash` (high) | `deepseek-flash` (low) |
-| Claude Code | `claude-opus-5-5` (medium) | `claude-haiku-5-5` (medium) |
-| Antigravity | `gemini-4-neon-high` (high) | `gemini-4-hydrogen-medium` (medium) |
-| Muse Code | `muse-wonder-1.0` (medium) | `muse-spark-1.3` (medium) |
-| Codex | `gpt-6.3-astra` (medium) | `gpt-6-luna` or `gpt-6.1-terra` (medium) |
-| GitHub Copilot CLI | Stronger hosted or BYOK model (`auto` failed setup) | `auto` (under committed gates) |
+| `package.json` or `Makefile` | Changed | The check command |
+| `scripts/check.mjs` | New | Code that runs the gates |
+| `scripts/findings.json` | New | A count of existing problems for each rule in each file. The gate fails if any count rises |
+| `vitest.config.ts` or `pyproject.toml` | New or changed | Settings for the gates |
+| A file in `.github/workflows/` | New or changed | The CI job on GitHub |
+| `.github/dependabot.yml` | New | Instructions for GitHub to propose package updates |
+| `AGENTS.md`, `CLAUDE.md` or both | New or changed | Rules for agents or a link to them |
+| A note in `docs/adr/` or with other project decisions | New | Decisions later work depends on |
+| `package.json`, `pyproject.toml` or `go.mod` and the lock file | Changed | Tools for the gates or security updates |
+| `concurrent_test.go` | New or changed | A test for lost updates when requests change the same data at once |
+| Optional files such as `README.md`, `.gitignore`, a pull request template or `CODEOWNERS` | New or changed | How to run checks, which files Git ignores or who reviews changes |
 
-See [results by agent](docs/results.md) for test results and the [evaluation design](docs/evals/design.md) for how runs are checked.
+### What you need
 
-## What changes during adoption
+Setup needs network access to fetch tools and packages. Install the tools your command uses, matching the versions in CI.
 
-The agent runs your checks first and reports existing failures. It keeps your toolchain, package manager, versions, commands, CI system, job IDs and instruction files. If `check` already does something else, the agent gives the gates a separate command.
-
-The agent adds rule IDs to your spec and uses your decision record format. Coverage minimums start at measured levels and only rise. The [adoption rules](shared/blocks/adoption.md) explain how each gate handles existing findings.
+- **All three languages** used [gitleaks](https://github.com/gitleaks/gitleaks#installing) in our setups. On a Mac, run `brew install gitleaks`.
+- **Go** setups used Python 3.9 or later for the check script. Most also needed [golangci-lint](https://golangci-lint.run/docs/welcome/install/) and [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck).
+- **New Python projects** also used [uv](https://docs.astral.sh/uv/).
 
 ### Decisions you make
 
-These decisions are yours. The agent does not make them for you.
+In an existing project, you decide whether to make these changes.
 
-- Install a second version of a tool or change a version. The only exception is a patch upgrade that fixes an advisory and passes the tests.
-- Reverse a deliberate choice, such as ignoring a file, or change how the project deploys.
-- Choose the spec when several documents could qualify or the current one is uncommitted.
-- Accept an advisory instead of fixing it.
-- Change existing code when no gate requires it.
+- Change tools, ignored files or how you release the app.
+- Change versions. The agent applies a patch release if it fixes a known security problem and passes the tests. Otherwise it lets that problem through and reports the upgrade you need.
+- Add a second linter (a tool that spots code mistakes) in any of the three languages.
+- In Python, add a second type checker.
+- In TypeScript, add another language, compiler or runtime. A linter can include its own compiler.
+- Fix existing bugs or recorded problems. When you fix a recorded problem, ask the agent to lower the count too.
+- Rewrite Git history, for example to remove a leaked key.
 
-How it handles them depends on your request:
+## Read the report
 
-- **You say you're there to answer**, for example "check with me": it asks about each one before changing anything, recommends keeping the project's choice and waits for your answer.
-- **You make a plain request**, like the prompt above: it keeps the project's choices, tells you early which ones it is keeping so you can take any of them over, and carries on.
-- **You tell it not to ask**, or nobody is there: it keeps the project's choices without asking.
+Check what failed before setup, which problems the agent recorded and what code it changed.
 
-Whenever it keeps a choice, its report lists the pending decision, the alternative and what goes unchecked in the meantime.
-
-## Review the result
-
-Read the agent's report before merging.
-
-- **Adoption** lists prior failures, starting thresholds, accepted and outstanding findings, code changes, decisions and gaps in the spec.
-- **Gates** lists each check and the evidence for its status.
-- **High-risk** points to code that needs close review, such as rounding, time zones or concurrent writes.
-- **Review log** summarises mistakes and how to prevent a repeat.
-
-`AGENTS.md` asks future agents for the high-risk list and review log on every change.
-
-| Gate status | Meaning |
+| Gate status | What to look for |
 |---|---|
-| `proven` | The agent showed the gate failing on a deliberate violation. |
-| `passes, not proven` | The gate passed. Ask the agent to demonstrate a failure and undo the change. |
-| `not run` | The gate could not run here. Check the reason and verify it in CI. |
-| `not available` | The project's versions cannot run this gate. The agent leaves it out and explains what would enable it and what goes unchecked. |
+| `proven` | The agent tried a bad change and saw the gate fail. Ask what changed and what failed if the report omits either. |
+| `not run` | The agent set up the gate but couldn’t run it here. Check the reason and the CI result. |
+| `not available` | The project can’t support the gate. Check what it needs and what goes unchecked. |
 
-Confirm the spec rules, review the flagged changes and rotate any secrets found in Git history. A repository admin must require the listed jobs on the default branch before they can block merges.
+At the end of the setup report, `Still at risk:` lists ways an undetected mistake could cost money, lose data or let the wrong person in. If the agent saw no such risk, it writes `none`. You decide whether to add the extra check it offers.
+
+Replace any password or key the agent finds, even in Git history. Remove it from current files too.
+
+On later changes, `High-risk:` lists files and functions to read line by line, or says `none`. If you can’t read code, ask a developer to review them.
 
 ## Install
 
-Choose the skill for your language and one installation method. For a full clone with the test scripts and evaluations, see [Contributing](docs/contributing.md).
-
-| Skill | Role | Supported stacks (new-project defaults first) |
-|---|---|---|
-| [`better-code-typescript`](skills/better-code-typescript/SKILL.md) | Primary — TypeScript and Node.js services and CLIs | npm, pnpm, Yarn, Bun · ESLint (TS ≤ 6) or oxlint (TS 7+) · Vitest · StrykerJS |
-| [`better-code-go`](skills/better-code-go/SKILL.md) | Go services and CLIs | Go modules (`go tool`) · golangci-lint · `go test -race` · govulncheck · Gremlins |
-| [`better-code-python`](skills/better-code-python/SKILL.md) | Python services and CLIs | uv, Poetry, PDM, pip · Ruff · mypy · pytest · pip-audit · mutmut |
-
-Works with any agent that reads `SKILL.md`. See [Recommended baseline models](#recommended-baseline-models) above and [results by agent](docs/results.md).
-
-### Plugin or CLI install
-
-The plugin manifests are [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) and [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json).
+Your agent needs only the `SKILL.md` file for your language.
 
 **Claude Desktop or Claude Code UI**
 
@@ -137,9 +165,7 @@ copilot plugin marketplace add jlimty/better-code
 copilot plugin install better-code@better-code
 ```
 
-**Skills CLI (requires Node.js)**
-
-Select individual skills and target agents interactively. This installs only the selected skills from `skills/`.
+**Other agents via Skills CLI (requires Node.js)**
 
 ```sh
 npx skills add jlimty/better-code
@@ -147,7 +173,7 @@ npx skills add jlimty/better-code
 
 ### Manual install
 
-Use a sparse checkout to leave out `evals/` and the repository scripts. For a personal install, link the skill folder so `git pull` updates it. Set `skill` and `dest` for your language and [agent](#skills-folder-by-agent).
+Set `skill` for your language and `dest` for [your agent](#skills-folder-by-agent).
 
 ```sh
 git clone --filter=blob:none --sparse https://github.com/jlimty/better-code.git ~/GitHub/better-code
@@ -158,7 +184,7 @@ mkdir -p "$dest"
 ln -s ~/GitHub/better-code/skills/"$skill" "$dest/$skill"
 ```
 
-For a shared team install, copy `~/GitHub/better-code/skills/<skill>` into the project skills folder and commit it. A link to your personal clone breaks for teammates and CI.
+Run `git pull` in the clone to update the linked skill. For a team, copy `skills/<skill>` into the project skills folder and commit it.
 
 ### Skills folder by agent
 
@@ -173,41 +199,16 @@ For a shared team install, copy `~/GitHub/better-code/skills/<skill>` into the p
 | DeepSeek Harness | `~/.dsh/skills/` or `~/.agents/skills/` | `.dsh/skills/` or `.agents/skills/` |
 | Muse Code | `~/.agents/skills/` (it also reads `~/.claude/skills/` and `~/.codex/skills/`) | `.agents/skills/`, once the workspace is trusted |
 
-You can name the skill in a request or invoke it directly. For Go, use `/better-code-go` in Claude Code, Copilot or Antigravity, `/better-code:better-code-go` with the Claude Code plugin, or `$better-code-go` in Codex. If your agent can't load skills, ask it to read and apply `~/GitHub/better-code/skills/better-code-go/SKILL.md`.
+Here’s how to call the Go skill by name.
 
-## What runs
+- `/better-code-go` in Claude Code, Copilot or Antigravity
+- `/better-code:better-code-go` with the Claude Code plugin
+- `$better-code-go` in Codex
 
-The agent adds gates to your check command and runs the same checks in CI. Critical modules have their own coverage targets. Mutation testing starts as a report-only CI job.
-
-Setup needs network access to fetch packages and tools. No skill requires Docker. The agent asks before using a local database, container runtime or other service. If a gate needs a service you haven't authorised, verify it in CI.
-
-### Gates by language
-
-The `rules` gate checks for missing tests and unknown IDs under prefixes the spec uses. Its row gives examples of tests that don't count towards rule coverage.
-
-| Gate | What it catches | Go | Python | TypeScript |
-|---|---|---|---|---|
-| Format and lint | Formatting issues and swallowed errors | gofmt, golangci-lint with `errcheck`, `errorlint`, `contextcheck` | Ruff format, `BLE`, `PGH`, ban on `contextlib.suppress` | Formatter, ESLint `strictTypeChecked`, SonarJS and error rules (oxlint on TypeScript 7) |
-| Types | Type errors | Go compiler | `mypy --strict` | `tsc` with `strict` |
-| Tests and coverage | Regressions and low coverage | `go test -race` | pytest | Vitest |
-| `rules` | Rules without tests and unknown IDs | First statement is `t.Skip` | Deselected tests, `@pytest.mark.skip` | `it.skip`, `it.todo` |
-| Concurrency | Races and deadlocks | `go test -race`, plus `-count=20` against the real database for concurrent writers | 20 runs against the real store for concurrent writers | 20 runs against the real store for concurrent writers |
-| Supply chain | Vulnerable dependencies | govulncheck | pip-audit with locked hashes | Package-manager audit (`moderate` runtime, `high` all) plus registry signatures (npm, pnpm ≥ 11.1) |
-| `secrets` | Keys and tokens in Git history and the working tree | gitleaks | Pinned gitleaks release, checksum-verified | Pinned gitleaks release, checksum-verified |
-| Mutation | Tests that miss changes to logic | Gremlins | mutmut | StrykerJS |
-
-For `secrets`, Go builds gitleaks from a pinned module. Python and TypeScript verify the pinned release's SHA-256 and fail on a mismatch. If the download is unavailable, they look for `gitleaks` on `PATH`. If neither is available, the gate reports `not run` locally and fails in CI.
-
-### New projects
-
-> Create a Go room-booking service with better-code-go, including tests, quality gates and CI.
-
-New projects use `make check` for Go and Python or `npm run check` for TypeScript, with GitHub Actions and Dependabot.
+If your agent can’t load skills, ask it to read and apply the file directly.
 
 ## Report a problem
 
-[Open an issue](https://github.com/jlimty/better-code/issues/new?template=problem.md) with the skill, agent, model and request you used. Describe what the agent changed or reported incorrectly. Include its final message if you can share it.
+[Open an issue](https://github.com/jlimty/better-code/issues/new?template=problem.md) with the skill, agent, model and request. Describe what the agent changed or reported incorrectly. Leave out secrets and private code.
 
-Leave out secrets and private code. Describe the language, package manager, test runner and CI system instead.
-
-See [Contributing](docs/contributing.md) to change a skill or run evaluations.
+[Contributing](docs/contributing.md) covers changing skills and running evaluations.
