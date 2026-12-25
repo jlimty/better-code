@@ -1,17 +1,17 @@
-# NNNN. <Decision as a short noun phrase>
+# NNNN. The decision in one line
 
-Status: accepted. Recorded <YYYY-MM-DD>.
+Status: accepted. Recorded YYYY-MM-DD.
 
-Decided by: <the user | the user and the agent together | the agent during setup, the user not asked>.
+Decided by: [the maintainer | the maintainer and the agent].
 
 ## Context
 
-<The forces at play: the problem, the constraints, what made a decision necessary. Facts, not advocacy.>
+What problem did we need to solve?
 
 ## Decision
 
-<What was decided, in a few bullets. Name the alternatives that were considered and why they lost.>
+What did we decide and why?
 
 ## Consequences
 
-<What becomes easier, what becomes harder, and what must now be maintained or watched. Include the conditions under which this decision should be revisited.>
+What changes for contributors? When should we reconsider?
