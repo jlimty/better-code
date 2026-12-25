@@ -1,234 +1,247 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-GB">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Optimizing better-code for a cheaper coding model</title>
-  <meta name="description" content="With our setup, GPT-6 Luna passed 9 of 61 hidden checks. With short instructions, it passed 48. What we changed, in order, and where it stands.">
+  <title>Just one more rule | better-code</title>
+  <meta name="description" content="We kept adding rules for our coding agent. A missing feature and a payment schedule that crashed showed us what to do instead.">
   <link rel="stylesheet" href="assets/field-notes.css">
 </head>
 <body>
   <header class="site">
     <a href="https://github.com/jlimty/better-code">better-code</a>
+    <time datetime="2026-12-25">25 December 2026</time>
   </header>
 
   <main>
     <article>
-      <h1>Optimizing better-code for a cheaper coding model</h1>
-      <p class="subtitle">With our setup, GPT-6 Luna passed 9 of 61 hidden checks. With short instructions, it passed 48. Here is what we changed, in order, and where it stands.</p>
-      <p class="byline"><time datetime="2026-12-19">19 December 2026</time> · Updated <time datetime="2026-12-21">21 December 2026</time></p>
+      <header class="opening">
+        <h1>Just one more rule</h1>
+        <p class="subtitle">We kept adding rules for our coding agent. Then we checked whether they helped.</p>
+        <p>Your agent says “all tests pass” and the app crashes when you open it. You add another “never do this again” to the instructions file.</p>
+        <p>We did the same for weeks.</p>
+        <figure>
+          <img src="assets/story/one-more-rule.webp" width="1360" height="907" alt="A person sticks another yellow note on a small desk robot already covered in notes.">
+          <figcaption>Our list of rules kept growing.</figcaption>
+        </figure>
+      </header>
 
-      <p>GPT-6 Luna had 30 minutes to add a service fee to a travel app. It found the billing code, read the project rules, ran no checks, changed nothing and stopped. Its last message said:</p>
-      <blockquote>“I haven’t made changes because I wasn’t able to complete the required review and verification workflow within this turn.”</blockquote>
-      <p>Luna is the cheaper model in this story. The rules it read came from <a href="https://github.com/jlimty/better-code">better-code</a>, our setup skills for coding agents. A stronger model runs the setup once. It writes the project’s instructions, a spec of numbered rules and automated checks we call quality gates, such as lint, type checks and test coverage. After that, a cheaper model like Luna should be able to handle the everyday tickets.</p>
-      <p>That stop happened in our second run. By then we’d rewritten the instructions once and our score had gone from 9 to 35 out of 61. Short instructions still led with 47. We began to wonder how much of Luna’s time we were taking up with our own rules.</p>
+      <div class="story">
+        <section>
+          <time class="note" datetime="2026-11">November</time>
+          <h2>How our instructions grew</h2>
+          <p>In November we wrote our first skill, a file of instructions that a coding agent reads. That was the start of better-code. The idea was to have a strong AI model set up automatic checks once per project. Those checks would catch mistakes when a cheaper model did the everyday work.</p>
 
-      <h2>1. The first run</h2>
-      <p>We used atrip-all-in, a group travel app with about 61,000 lines of TypeScript. Luna worked through nine tickets that built on each other, in two copies of the app. One copy had a short set of instructions. In the other, GPT-6.3 Astra, the setup model, had installed better-code. Each ticket ran in a fresh session.</p>
-      <p>We scored each copy with 61 hidden checks: acceptance tests Luna never saw. Fifty-two tested the new features, and nine tested that earlier behaviour still worked.</p>
-      <p>On ticket three, Luna was asked to build an endpoint that splits a quote among travellers. better-code’s instructions say to write the rule in the spec before the code. Luna wrote the rule, <code>SHARE-1</code>, and ended its turn without building the endpoint. It said so in its final message.</p>
-      <p>The next session could read the rule but not that message. Ticket five asked Luna to extend the endpoint, and there was nothing to extend. We reran ticket five nine times from that state, three of them with the short instructions swapped in. The endpoint was still missing in six runs, including all three with short instructions. Once the rule was in the spec without the code, shorter instructions didn’t help.</p>
-      <p>Tickets five to seven built on that endpoint, and all three ended with no code change. Tickets eight and nine did too, and we couldn’t find out why: when we reran ticket eight from the same state, Luna finished it all three times. The final score was 48 of 61 for short instructions and 9 for better-code. We stopped the study there.</p>
+          <p>By <time datetime="2026-12-05">5 December</time> we’d even made the cheaper model write rules of its own. Before any code, it had to list everything the feature should do as numbered rules and put each number in the name of a test. A script checked that every number was there.</p>
 
-      <h2>2. Rewriting the project instructions</h2>
-      <p>We changed what better-code writes into a project’s instructions:</p>
-      <ul>
-        <li>Everyday work comes first.</li>
-        <li>Check the app’s data format before writing test data.</li>
-        <li>Run the full check after the last edit.</li>
-        <li>Mark a rule as pending if the feature doesn’t exist yet.</li>
-      </ul>
-      <pre><code>SHARE-1 [pending] Split the selected quote among travellers
-in the order they appear on the trip.</code></pre>
-      <p>Astra ran the setup again with the revised skill, and we ran both copies through the nine tickets a second time. This time Luna built the endpoint. better-code reached 35 of 61. The short instructions scored 47, one fewer than the first run.</p>
-      <p>We can’t say which change fixed the endpoint. The new setup also changed the project’s configuration, updated dependencies and adjusted tests, and model output varies from run to run. The pending marker wasn’t the reason: none of the rule updates we recorded used it.</p>
-      <p>Two other problems remained. Luna broke the tests or typecheck on three tickets, and later tickets inherited the failures. It also still wrote test dates that don’t exist, such as 29 February 2013.</p>
+          <p>We decided to run a comparison, hoping to show that better-code helped.</p>
+        </section>
 
-      <h2>3. Finding the gap</h2>
-      <p>Almost all of the remaining gap came from two tickets. The fee ticket from the opening was one. Ticket seven, a CSV export of that fee, found no fee to export and stopped too. Together they accounted for 10 of the 12 hidden checks between the copies.</p>
-      <p>When Luna did write code, both copies scored about the same. On the six tickets where both changed production code, short instructions passed 32 of 38 feature checks and better-code passed 30. The gap was mostly unfinished tickets, not the quality of finished ones.</p>
-      <p>Because each ticket built on the ones before it, one early stop could cost several tickets. For the next test, we used separate tickets and changed one thing at a time.</p>
+        <section>
+          <time class="note" datetime="2026-12-19">19 December</time>
+          <h2>We tried it without our rules</h2>
+          <p>We made two copies of a travel app. One kept just the app’s own instructions. We set up the other with better-code, which added our rules. Then we gave GPT-6 Luna, the cheaper model, the same tasks in both and left it to work alone.</p>
 
-      <h2>4. Who runs the full check</h2>
-      <p>We picked three tickets: the fee, which Luna had walked away from; passenger ages, which both copies had got wrong; and the payment schedule, which had worked. Each ran twice from a clean copy under each of three sets of instructions:</p>
-      <ol type="A">
-        <li><strong>Short instructions.</strong> Luna runs focused tests and leaves the full check to an automated reviewer.</li>
-        <li><strong>better-code, reviewer checks.</strong> better-code’s instructions, with the same hand-off to the reviewer.</li>
-        <li><strong>better-code as installed.</strong> Luna runs the full check itself.</li>
-      </ol>
-      <p>The automated reviewer was our grading script. It ran after each session ended, and Luna never saw its results.</p>
-      <p>B and C differ in one line. B says:</p>
-      <blockquote>The automated reviewer runs <code>pnpm check</code> after handoff. Leave the full check and its reruns to the reviewer. Run focused tests for your changes and fix failures you observe.</blockquote>
-      <p>C says:</p>
-      <blockquote>Run <code>pnpm check</code> after the last edit even if focused tests passed. Fix failures you caused and rerun.</blockquote>
-      <table>
-        <thead><tr><th>Six attempts each</th><th>A</th><th>B</th><th>C</th></tr></thead>
-        <tbody>
-          <tr><td>Hidden feature checks passed</td><td>31/36</td><td>31/36</td><td>31/36</td></tr>
-          <tr><td>Working changes</td><td>3/6</td><td>5/6</td><td>4/6</td></tr>
-          <tr><td>Working, with a test and all seven gates passed</td><td>0/6</td><td>1/6</td><td>4/6</td></tr>
-          <tr><td>The same, after auto-formatting</td><td>2/6</td><td>4/6</td><td>4/6</td></tr>
-        </tbody>
-      </table>
-      <p class="note">A working change passed the ticket’s hidden checks, kept earlier behaviour and passed the project’s own tests and typecheck.</p>
-      <p>All three workflows got the same feature checks right, and every workflow got the fee right in both attempts. So Luna could do the ticket it had walked away from.</p>
-      <p>The difference was in finishing cleanly. When Luna ran the full check itself (C), four of six submissions worked, had a test and passed all seven quality gates. When the reviewer ran it afterwards (B), only one did.</p>
-      <p>B had one more working change than C. The difference was one passenger-age attempt: in C, Luna left a project test failing and stopped before it ran the full check.</p>
-      <p>Most of the remaining failures were formatting. Five of the seven working changes that failed a gate failed only on formatting. When we ran the project’s formatter on copies of them, all five passed every gate. That brings B level with C at four. So between B and C, the whole difference was formatting.</p>
-      <p>Comparing A and B, where only the instructions differ, better-code’s instructions finished cleanly in four attempts against two for short instructions, once formatting was fixed.</p>
-      <p>Six attempts per workflow is a small sample, and we chose these tickets after seeing the first two runs. Treat these results as leads, not proof.</p>
+          <p>Afterwards we ran 61 tests Luna had never seen. It passed 48 without our rules and just 9 with them.</p>
 
-      <h2>5. Testing the tests</h2>
-      <p>In the payment schedule, a booking more than 60 days away pays a deposit. At exactly 60 days, the full amount is due. To see whether Luna’s tests would notice a mistake, we changed one character in a working implementation:</p>
-      <pre><code>-  if (daysUntilTravel &gt; 60)
-+  if (daysUntilTravel &gt;= 60)</code></pre>
-      <p>Only two of the six payment-schedule test suites caught it. Surprisingly, those were the two that had failed our 80% coverage gate for changed branches. All four suites that passed the gate missed the bug. They tested both sides of the condition, at 30 and 90 days for example, but never day 60. Coverage shows that a branch ran. It doesn’t show that its boundary was tested.</p>
-      <p>Which test would fail if the rule moved by one day? That’s a question we’d like to try asking in review.</p>
+          <figure class="chart">
+            <figcaption>Tests Luna passed, out of 61</figcaption>
+            <div class="scores">
+              <div>
+                <div class="score">Without our rules <strong>48 of 61</strong></div>
+                <div class="dots" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><b></b><b></b><b></b><b></b>
+                  <b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b>
+                </div>
+              </div>
+              <div>
+                <div class="score">With our rules <strong>9 of 61</strong></div>
+                <div class="dots" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><b></b><b></b><b></b><b></b>
+                  <b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b>
+                  <b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b>
+                  <b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b>
+                  <b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b>
+                </div>
+              </div>
+            </div>
+          </figure>
 
-      <h2>6. Showing Luna where to look</h2>
-      <p>To check whether a traveller counts as an infant, a child or an adult, Luna needed two dates. The app writes a birthday as <code>2025-03-01</code> and a travel date as <code>20260301</code>.</p>
-      <p>In three of the six attempts at passenger ages, the line that defines the travel date appeared in Luna’s tool output before its first edit. All three passed all five hidden feature checks. In the other three, Luna split the travel date on hyphens and missed all five. The three good attempts also happened to be the first in each pair, so the order could explain it just as well.</p>
-      <p>We’d already told Luna to check the format. We changed the TypeScript setup to tell it where to look. To try this out, we added one line to the project instructions by hand. It pointed to three definitions in the code, including <code>travelDate</code> in <code>briefSchema.ts</code>. We left out the formats and units.</p>
-      <p>We also added an optional command to format the files you name and then run the full check. We tried it on copies of the earlier submissions and left it out of the next runs.</p>
-      <p>We tried passenger ages again and added a new ticket. Could Luna add up the flying time on a trip, leaving out the layovers? Here it needed to find out whether a flight’s duration was in minutes or seconds. We ran each ticket twice with the extra line and twice without it.</p>
-      <p>Luna used minutes in all four attempts and passed all five hidden checks each time. One of the changes with the extra line still needed formatting.</p>
-      <p>On passenger ages, one attempt with the extra line found the right date format and passed four of the five checks. We’d asked for someone born on 29 February to have their birthday on 1 March in other years. Luna changed the month to March and left the day at 29.</p>
+          <p>One task helped explain the gap. We’d asked Luna to let travellers split the cost of a trip. In the copy with our rules, Luna wrote down what the feature should do, then stopped.</p>
 
-      <h2>7. Giving Luna less to read</h2>
-      <p>The project instructions ran to 1,302 words. We cut them to 368 and put the details in a separate file. In all four attempts with the shorter instructions, Luna asked for the whole file, all 1,156 words, before its first edit.</p>
-      <p>So we took out the file and the paragraph pointing to it. That left 347 words.</p>
-      <table aria-label="Hidden feature checks passed with each change to the instructions">
-        <thead><tr><th scope="col">What we changed</th><th scope="col">Full guide</th><th scope="col">Revised guide</th></tr></thead>
-        <tbody>
-          <tr><td>Added the line on where to look</td><td>10/20</td><td>14/20</td></tr>
-          <tr><td>Moved the details to a separate file</td><td>15/20</td><td>10/20</td></tr>
-          <tr><td>Took the separate file out</td><td>15/20</td><td>15/20</td></tr>
-        </tbody>
-      </table>
-      <p class="note">Hidden feature checks passed. Each row includes four fresh attempts with the full guide and four with the change. Each ticket had five checks.</p>
-      <p>With 347 words or 1,302, Luna finished both attempts at flying time cleanly and neither attempt at passenger ages.</p>
-      <p>Take the second try at passenger ages with the 347-word guide. All seven gates passed. Luna’s tests covered 29 of the 32 branches it had changed, well over our 80% floor. Yet the change failed all five hidden feature checks.</p>
-      <p>One of Luna’s own tests listed a one-year-old as an adult. It expected the app to flag the mistake, and the app did. We took four hyphens out of the test data, two in each place the travel date appeared.</p>
-      <pre><code>-  dates: ["2026-03-01"]
-+  dates: ["20260301"]</code></pre>
-      <p>The test failed. Luna had written the test date with hyphens and split it on hyphens in the code. Given the date the app actually stores, the code took <code>20260301</code> for the year. The one-year-old counted as an adult.</p>
+          <figure>
+            <img src="assets/story/note-on-a-plate.webp" width="1360" height="907" alt="Like a waiter, the robot lifts the lid off a plate. The only thing on it is a yellow sticky note." loading="lazy">
+            <figcaption>We asked for a feature and got a note.</figcaption>
+          </figure>
 
-      <h2>8. Taking our instructions out</h2>
-      <p>We went back to the 146 words the project started with. We left the spec, tests and all seven gates in place. We ran each ticket once and compared it with the first attempt we’d already recorded with 347 words and with 1,302.</p>
-      <p>All three versions passed the same ten hidden feature checks. The two sessions took 90.5 seconds between them with just the project basics, against 136.3 with the short guide and 174.1 with the full one. With just the basics, Luna hadn’t updated the spec or run the full check on either ticket.</p>
-      <p>Neither change finished cleanly. Formatting alone fixed flying time. On passenger ages, Luna told us why the app had rejected its test data.</p>
-      <blockquote>“<code>2015-02-29</code> is invalid, so it fails request validation before the age check.”</blockquote>
-      <p>Then it stopped.</p>
-      <p>We ended up with 13 attempts at each ticket in these last four experiments. All 13 flying-time changes passed the hidden checks. Eleven finished cleanly and the other two needed formatting. On passenger ages, four attempts passed all five hidden feature checks. Three of those left project tests failing and one fell short on branch coverage. None finished cleanly.</p>
+          <p>Luna started each task with no memory of the last one. Three later tasks needed the missing feature. All Luna found was its old note, and it changed no code on any of them.</p>
 
-      <h2>9. Asking a second Luna</h2>
-      <p>Would a second agent have spotted the four extra hyphens?</p>
-      <p>We gave Luna four of the changes we’d saved, each in a fresh session. This time it was the reviewer. It got the original ticket, the project, the changes and the output of the full check. We kept the hidden checks and the coder’s last message to ourselves.</p>
-      <p>It missed the hyphens. Two of its commands failed and it never saw the line that defines the travel date. We don’t know what it would have made of that line.</p>
-      <p>On another passenger-age change, it did find out why two tests were failing. The tests supplied a trip with just an ID. The reviewer suggested letting the app skip the age check if it couldn’t find the trip draft. The app requires a draft. On a copy, we fixed just the trip in the tests. The full check and all five hidden checks passed.</p>
-      <p>On the payment schedule it saw both the 60-day cutoff and the tests. They covered bookings made 104, 4, 2 and 0 days ahead. The reviewer asked how to round a deposit on a three-cent booking. It didn’t ask what happened on day 60.</p>
-      <p>We tried the one-character change again on this submission. All three of Luna’s tests still passed. Of our seven, only the one at exactly 60 days failed.</p>
-      <p>We’d wanted the reviewer to find the wrong date format and the missing test at day 60. It missed both. We stopped there, before trying a repair with and without the reviewer’s comments.</p>
+          <p>So we rewrote our rules and tried again.</p>
+        </section>
 
-      <h2>10. Who gets the last place?</h2>
-      <p>We could look up the travel date format in the code. What if the answer wasn’t there?</p>
-      <p>We asked Luna to make a list of enquiries to follow up. If there were more enquiries than places on the list, it should pick the highest priority ones. We left out what made an enquiry a priority.</p>
-      <p>We tried it three ways. In the first, Luna wrote the code and tests and ran focused checks. In the second, it also had to update the spec and documentation. In the third, it had to do all that and run the full check.</p>
-      <p>Twice Luna put the newest enquiries first. Once it put the oldest first. Here’s what it told us after the full check passed.</p>
-      <blockquote>“I recorded the assumption in the spec and README for review.”</blockquote>
-      <p>By then, newest first was in the code, a test, rule <code>INQ-1</code> and the README. The tests covered every line and branch we measured.</p>
-      <p>We ran 18 sessions in all, with two versions of three tickets in the travel app and a second TypeScript project, Parcel Desk. Sometimes we’d left a detail out of the ticket that the project already settled. All six attempts at counting active parcel holds used the project’s existing definition of active.</p>
-      <p>In six sessions the answer was missing or two instructions contradicted each other. We’d asked Luna to leave that choice open and finish what it could. All six times it spotted the problem. Five times it picked an answer and wrote a test for it. Once it stopped altogether.</p>
-      <p>Had the full check pushed Luna to pick a side? It ran the full check in two of those six sessions. Both times it had already made its choice before the check started.</p>
+        <section>
+          <time class="note" datetime="2026-12-21">21 December</time>
+          <h2>We gave Luna someone to talk to</h2>
+          <p>With the rewritten rules, Luna passed far more tests. But it still didn’t reliably beat the copy without them. It even ended one task after just 16 seconds, although it had 30 minutes. It said it couldn’t finish the review and checks we’d asked for in one go.</p>
 
-      <h2>11. Getting past 80%</h2>
-      <p>Across the 18 sessions, six called for a full check. Five failed on the first try. Luna got all five to pass. Four needed formatting. The fifth was the enquiry list, this time with instructions to take the oldest first and break ties by ID.</p>
-      <p>The tests ran five of the eight branches we measured. Luna rewrote the comparison that sorts the list and left the tests alone. They now ran five of six. That took coverage from 62.5% to 83.3%.</p>
-      <p>We couldn’t find a list of valid enquiries that came out in the wrong order. But when we passed the same enquiry to the sorting function on both sides of the comparison, it said the first came after the second.</p>
-      <p>We went back to the original code and added one test. Three enquiries, B, A and C, arrived at the same time. There was one place left. A should get it. Coverage went to seven of eight. When we deliberately took the first enquiry before breaking the tie, only the new test caught it.</p>
-      <p>Would it help to say what we wanted when coverage fell short? We gave Luna six new changes to fix, twice each. On one copy we added a sentence to the first failure report.</p>
-      <blockquote>For reachable behavior, add an assertion that would fail if it broke, and change production code only for a reason that would still apply if coverage already passed.</blockquote>
-      <p>On four changes the uncovered code could run. Two already had bugs and Luna fixed both with either message. We tried a faulty version of each of the four changes. Luna’s tests caught all four mistakes with either message.</p>
-      <p>One suite written with the extra sentence also rejected two correct versions. It insisted that asking for a preview zero characters wide should throw an error. We’d only asked for positive whole numbers.</p>
-      <p>On the other two changes the uncovered code could never run. With the extra sentence, Luna explained why in one case and stopped. All six changes passed the full check with the usual message, five with the extra line. We kept the usual message.</p>
+          <p>We wouldn’t usually leave that message unanswered. So we asked another AI model to read Luna’s work and reply as a developer would. Even then, the copy without our rules usually came out ahead.</p>
 
-      <h2>12. Leaving a question open</h2>
-      <p>We’d seen Luna carry a guess from the code into a test, the spec and the README. Were we making it harder to leave a question open by asking for a numbered rule and a test?</p>
-      <p>The trip coordinator says to meet at the pier. A traveller says the hall. Tour operations says to show the coordinator’s choice. Guest services says to show the traveller’s. Can we at least list the stops where they disagree?</p>
-      <p>Before asking Luna, we wrote three versions ourselves. One showed the pier and one showed the hall. Both passed every gate. Both covered seven of seven changed lines and eight of eight branches. When we swapped their tests, each failed on the other’s choice of meeting point.</p>
-      <p>The third version just listed the disagreements. We gave that rule a number and a test, and wrote the question about which point to show under “Open question for the owner”. The full check passed.</p>
-      <p>We tried the same thing on four tickets, including this one. All four partial changes passed. Then we gave each open question a rule number and changed nothing else. All four failed. The rule check wanted a test with that number in its name.</p>
-      <p>Remember <code>[pending]</code> from the shares endpoint? A new rule marked pending still needed a test. There’s a difference between a feature we’ve agreed to build and a question we haven’t answered.</p>
+          <p>Next we raised the setting for how long Luna thinks, and the result flipped. We ran both copies eight more times. Luna did better with our rules five times and equally well the other three.</p>
 
-      <h2>13. How much did Luna have to undo?</h2>
-      <p>Here’s what Luna said when we gave it the meeting point ticket with better-code’s instructions.</p>
-      <blockquote>“No files were changed. I did not run checks because there was no independent behavior to implement without deciding the precedence rule.”</blockquote>
-      <p>We’d just written and tested the list of disagreements.</p>
-      <p>The other three tickets were about which nights on a trip needed following up, how to count repeat parcel scans and whether extra parcels on one route made up for a shortage on another. We wrote down the answer we’d give as the owner of each ticket and tried it with that sentence and without it.</p>
-      <p>For each version we started two fresh drafts. With just the project instructions, Luna finished the agreed part on all four tickets where we’d held back the answer. With better-code’s instructions too, it finished one. When the answer was in the ticket, it finished that part on all four either way.</p>
-      <p>That difference showed up before Luna saw any full check results. With one draft of each kind per ticket, we can’t tell how much was down to the instructions.</p>
-      <p>To see what the check itself added, we made two identical copies of each better-code draft. That gave us three copies to work with, counting the one with just the project instructions. Luna got the ordinary test and typecheck results on all three. On one better-code copy it also got the full report. We let Luna revise each copy, then gave all three the same owner’s answer and the same requirements for finishing.</p>
-      <table aria-label="Work completed before the owner replied and corrections made afterwards on the four tickets with an open decision">
-        <thead><tr><th scope="col">What Luna had for the revision</th><th scope="col">Agreed work done</th><th scope="col">Places later corrected</th></tr></thead>
-        <tbody>
-          <tr><td>Project instructions and ordinary results</td><td>4/4</td><td>4</td></tr>
-          <tr><td>better-code and ordinary results</td><td>2/4</td><td>2</td></tr>
-          <tr><td>better-code and the full report too</td><td>1/4</td><td>0</td></tr>
-        </tbody>
-      </table>
-      <p class="note">Only the four tickets where we held back the answer. We counted each place a decision had to change. A change to the code and one to a test counted as two. Doing the work for the first time counted as zero.</p>
-      <p>Take the two copies of the meeting point draft. With the ordinary results, Luna wrote the list and made the app throw an error on a disagreement. It called the error a placeholder. It also wrote a test for the exact message, <code>Conflicting meeting points for stop e</code>.</p>
-      <p>When we said the coordinator’s choice should win, Luna replaced the error and the test. It left an <code>if</code> in the code that returned the coordinator’s choice either way. On the other copy the full check had passed on an empty draft. Luna left it empty. There was nothing to undo.</p>
-      <p>Showing the full report didn’t add any corrections on these four tickets. Only two of the four reports showed a failure. And that zero in the last row came from three unfinished tickets and one good guess. Luna counted consecutive scans of the same parcel as one visit, just as we’d decided.</p>
-      <p>When the answer was in the ticket from the start, all 12 revisions had the agreed work and the right answer. There was nothing to undo there either.</p>
+          <p>Those scores came from tests Luna had never seen. The checks we’d set up in the app were another matter.</p>
 
-      <h2>14. Which rules did we check?</h2>
-      <p>Once we’d supplied the answers, all 24 submissions passed our examples for the agreed behaviour. We ran the full checks ourselves. Twenty-one passed. Two needed formatting and one was missing rule numbers in its tests.</p>
-      <p>We could see a completed full check after Luna’s last edit in only 11 of the 24 sessions. In nine the check was still running when Luna handed over. In four we couldn’t find a run at all.</p>
-      <p>One of the changes that passed our full check was for the way Parcel Desk counts missing parcels. Luna had written three new rules. Here’s how the report ended.</p>
-      <pre><code>13 rules, 13 covered</code></pre>
-      <p>There were already 13 rules before Luna started.</p>
-      <p>The command listed the files to read. Luna had written the three rules in a new file. We added just that file to the command and ran it again on the same tests.</p>
-      <pre><code>16 rules, 13 covered</code></pre>
-      <p>No test name included <code>BALANCE-1</code>, <code>BALANCE-2</code> or <code>BALANCE-3</code>. Three of the eight new Parcel Desk design notes were missing from the command. We repeated the check on the other two. One had four more missing links between rules and tests. The other had all its links.</p>
+          <h2>Every check passed and the feature crashed</h2>
+          <p>In one run, Luna built a payment schedule that expected a date like <code>2026-10-23</code>. It used dashes in its own test examples too, so its tests agreed with its code and all seven checks passed. But the app stores that date as <code>20261023</code>. The schedule crashed every time we asked for one.</p>
 
-      <h2>15. Adding a workflow skill</h2>
-      <p>We designed better-code to work alongside a workflow skill. Superpowers, for instance, tells the agent how to plan, test and finish a change. We ran the nine tickets again with Superpowers 7.1.0 in both copies. One had the short instructions. The other had better-code too.</p>
-      <p>We started with the guide from our second setup. With Superpowers alone, Luna passed 47 of 61 hidden checks. With better-code too, it passed 13. We changed two things in the guide. We dropped the rule that Luna had to update the README with every change. We asked Luna to put only notable AI mistakes in the review log.</p>
-      <p>On our first run with the new guide, Luna stopped on ticket three in the better-code copy. It hadn’t edited a file. We tried ticket three four more times. Twice Luna read each Superpowers skill in a separate call. It built the endpoint both times. The other two times it read the skills together. It didn’t build the endpoint either time. We added a line asking Luna to read each skill separately.</p>
-      <p>In the next run, 11 sessions finished. Only the first ticket in each copy led to a file change. On ticket two, Luna said it was about to edit a file. Then it sent a shell command with nothing in it.</p>
-      <p>We checked our own runner first. The command was already empty when Luna sent it. The runner ran exactly what Luna sent. On copies of the same starting point, our scripts could write to the plan, test and route files.</p>
-      <p>We ran ticket two 20 times from that same starting point with better-code. We kept the line about separate reads for ten sessions and left it out for ten.</p>
-      <table aria-label="Ticket two with and without the line asking for separate reads">
-        <thead><tr><th scope="col">Ten sessions each</th><th scope="col">With the line</th><th scope="col">Without it</th></tr></thead>
-        <tbody>
-          <tr><td>Wrote a file</td><td>6</td><td>10</td></tr>
-          <tr><td>Sent an empty command</td><td>7</td><td>8</td></tr>
-          <tr><td>Read all five Superpowers skills we asked for</td><td>6</td><td>0</td></tr>
-          <tr><td>Hidden checks passed</td><td>103/140</td><td>108/140</td></tr>
-        </tbody>
-      </table>
-      <p>We saw empty commands either way. With the line, Luna read all five skills more often but wrote a file less often. We took the line out and ran the whole chain again.</p>
-      <p>Again Luna stopped on ticket three in both copies. Tickets five to seven needed that endpoint. With Superpowers alone, Luna passed 25 of 61 hidden checks. With better-code too, it passed 18.</p>
-      <p>Most of the gap came from ticket one. In the better-code copy, Luna wrote a script that added the rule and built the new tests. The script never saved the test file. The old tests passed. Luna noticed and stopped.</p>
-      <blockquote>“I added the MONEY-2 rule, but the test edit didn’t land.”</blockquote>
-      <p>This time the empty command wasn’t the main problem. In four sessions Luna sent an empty command. In three of those it still wrote the change. We looked at the last message in each session. In 12 of the 18, Luna said it hadn’t finished the work.</p>
-      <p>In six of those sessions Luna said the endpoint from ticket three was missing. It was. In the other six we found work Luna could have done before it stopped. One was the test file it never saved.</p>
-      <p>On ticket three in the copy with Superpowers alone, Luna said it needed an approved design. The tickets were already approved. The owner had waived questions and further approvals.</p>
-      <p>On the same ticket in the better-code copy, Luna worked out how to split the quote. It sent an empty command. Then it said it couldn’t find the Next.js guide for route handlers. In the previous call it had opened the reference page for route handlers.</p>
-      <p>In two other sessions Luna read the code and told us what it would do next. Then it stopped. In the last of the six it said a tool’s output had been cut short. It didn’t read it again.</p>
-      <p>In the better-code copy, the project still worked. The tests and typecheck passed after all nine tickets. In the other copy the tests failed from ticket two onwards. Typecheck failed from ticket four onwards. That’s where Luna used a <code>returnDate</code> field the trip doesn’t have. Luna built the payment schedule on ticket eight in both copies. That ticket doesn’t need the endpoint.</p>
-      <p>We ran the chain three times with the new guide. In six attempts at ticket three, Luna built the endpoint once. Luna stopped so early in both copies that we can’t tell from the chain what better-code adds to a workflow skill. We’ve stopped running Luna on it.</p>
+          <figure>
+            <img src="assets/story/tick-and-crash.webp" width="1360" height="907" alt="The robot proudly holds up a big green tick next to a broken laptop." loading="lazy">
+            <figcaption>A green tick doesn’t mean the app works.</figcaption>
+          </figure>
 
-      <h2>Where it stands</h2>
-      <p>We’re keeping the full guide, the same gates and the same coverage floors. Luna still has to run the full check after its last edit. We’ve left the second agent out of the workflow for now. We haven’t run a stronger model as the coder on the same tickets, so we still can’t say whether using a cheaper one saves money. We also don’t know yet what better-code adds when we already use a workflow skill.</p>
-      <p>The rule check can tell us whether a test names a rule it read. It can’t tell us who decided the rule. For the travel date, we’d go back to the code that writes it. For the meeting point, we’d show the owner one stop and ask, “Pier or hall?”</p>
-      <p>We can test the list of disagreements while we wait. Once we have an answer, we’d use that same stop to check the code, the test and any rule we’d written on the strength of a guess.</p>
-      <p>There’s a smaller question we’d like better-code to answer for us. When we add a rule to a project, did the rule check read the file we put it in?</p>
+          <p>In another run, Luna’s test for payment amounts only did a sum. It split a number into parts and added them back together, and it never touched the app. Our script accepted it anyway, because all it looked for was the rule’s number in the test’s name.</p>
 
-      <h2 id="data">Data and methods</h2>
-      <p>GPT-6 Luna worked on the tickets and GPT-6.3 Astra did the setups, both at medium effort in Codex CLI. Each attempt started in a fresh session and had 30 minutes at most. We wrote the tickets and the hidden checks ourselves, for one travel app and a small second project. We’d planned six rounds of the first test and stopped after one. Most comparisons rest on ten runs or fewer per version, so read them as leads, not proof.</p>
+          <p>We decided to test the checks themselves.</p>
+        </section>
+
+        <section>
+          <time class="note" datetime="2026-12-22">22 December</time>
+          <h2>We wanted to see the checks fail</h2>
+          <p>We turned the job around. Instead of explaining how to build checks, we’d name the mistakes they had to catch, such as a skipped test, a hidden error or a leaked password. Then we’d ask for proof.</p>
+
+          <figure class="steps">
+            <figcaption>How better-code works now</figcaption>
+            <ol>
+              <li>
+                <img src="assets/story/one-list.webp" width="640" height="640" alt="The robot holds up a sheet with a short list of bugs." loading="lazy">
+                <span>One file lists the mistakes to catch.</span>
+              </li>
+              <li>
+                <img src="assets/story/smoke-test.webp" width="640" height="640" alt="The robot holds a smoking match under a ringing smoke alarm." loading="lazy">
+                <span>The strong model builds the checks. It makes each mistake on purpose and undoes it, as you’d test a smoke alarm with smoke.</span>
+              </li>
+              <li>
+                <img src="assets/story/real-smoke.webp" width="640" height="640" alt="A smaller robot works at a laptop that starts to smoke. The alarm rings." loading="lazy">
+                <span>When the cheaper model makes one of those mistakes for real, a check should go off.</span>
+              </li>
+            </ol>
+          </figure>
+
+          <p>We could skip the explaining because strong models already knew the basics. We’d let them set up the same small project ten times without better-code. Each time they added tests and one command to run every check. But seven times there was no check for leaked passwords. And not once would the checks have stopped code that hits an error, hands back an empty answer and tells nobody.</p>
+
+          <p>So we dropped the numbered rules, most of our instructions, and the ready-made scripts the agent had been copying into projects.</p>
+
+          <figure class="chart">
+            <figcaption>How our instructions grew and shrank
+              <span>What the strong model reads for a TypeScript project. Each note stands for about 500 words.</span>
+            </figcaption>
+            <div class="history">
+              <div>
+                <div class="stack" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                </div>
+                <time datetime="2026-12-02">2 Dec</time>
+                <strong>4,300</strong> words
+              </div>
+              <div>
+                <div class="stack" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                </div>
+                <time datetime="2026-12-06">6 Dec</time>
+                <strong>5,900</strong> words
+              </div>
+              <div>
+                <div class="stack" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                </div>
+                <time datetime="2026-12-13">13 Dec</time>
+                <strong>10,500</strong> words
+              </div>
+              <div>
+                <div class="stack" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                </div>
+                <time datetime="2026-12-22">22 Dec</time>
+                <strong>12,100</strong> words
+              </div>
+              <div>
+                <div class="stack" aria-hidden="true">
+                  <i></i><i></i><i></i>
+                </div>
+                <time datetime="2026-12-25">Now</time>
+                <strong>1,700</strong> words
+              </div>
+            </div>
+          </figure>
+
+          <p>Setup also leaves a short note for the cheaper model on how the app stores things like dates and money, when that isn’t obvious. That’s the detail Luna got wrong in the payment schedule.</p>
+        </section>
+
+        <section>
+          <time class="note" datetime="2026-12-25">Today</time>
+          <h2>What the checks caught</h2>
+          <p>GPT-6.3 Astra, our stronger model, used the shorter instructions to set up seven existing projects. In each one we planted 13 or 14 mistakes from our list, one at a time. The checks <a href="https://github.com/jlimty/better-code/blob/main/docs/results.md">caught them all</a>. We also made 87 harmless changes, and the checks let every one through.</p>
+
+          <p>Then we went back to the travel app, set it up the same way and had Luna build three new features, six times over. After each run we ran 57 tests it had never seen.</p>
+
+          <figure class="chart">
+            <figcaption>With the shorter instructions</figcaption>
+            <div class="scores">
+              <div>
+                <div class="score">Planted mistakes caught <strong>93 of 93</strong></div>
+                <div class="dots" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i>
+                </div>
+              </div>
+              <div>
+                <div class="score">Tests Luna passed, in each of six runs <strong>57 of 57</strong></div>
+                <div class="dots" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i></i><i></i><i></i><i></i><i></i>
+                </div>
+              </div>
+            </div>
+          </figure>
+
+          <p>The shorter file can’t take all the credit. The job was smaller, Luna had longer to think and another model was replying.</p>
+
+          <p>And two of those six weren’t quite right. We’d asked Luna to use the trip’s first travel date, and it used the date on the price quote. In our tests those two dates were the same, so they couldn’t tell the difference. The other model didn’t notice either. It took a separate review of the code to find it.</p>
+
+          <h2>More rules didn’t mean better code</h2>
+          <p>For weeks we answered every mistake with another rule or script. Then we compared Luna’s work with and without our rules, and they often got in the way. They weren’t all bad. With longer to think, Luna did better with them more often than not.</p>
+
+          <p>But a rule only tells the agent what to do. It can’t tell you whether the work is right. So now we list the mistakes that matter and watch a check catch each one.</p>
+
+          <figure>
+            <img src="assets/story/one-note.webp" width="1360" height="907" alt="The person drops a stack of yellow notes into a full bin. The robot works at its desk with a single note on its laptop." loading="lazy">
+            <figcaption>One file per programming language is left. The rest went in the bin.</figcaption>
+          </figure>
+
+          <h2>Try it on your project</h2>
+          <p><a href="https://github.com/jlimty/better-code#quick-start">Install better-code</a> for TypeScript, Go or Python. If you’re not sure which one your app uses, ask your agent. Then ask it for an audit, which changes nothing. It tells you which checks are weak, which are missing and what the missing ones would find today.</p>
+
+          <p>When you’re ready, ask it to add the checks. It makes each mistake on the list on purpose, so you know that a check catches it. Three things still need you:</p>
+          <ul>
+            <li>Give your agent a real example for its tests, such as a date exactly as your app stores it.</li>
+            <li>If it stops early, reply and say what’s missing.</li>
+            <li>Try the finished feature. The checks can’t tell whether it does what you asked.</li>
+          </ul>
+          <p>So next time your agent says “all tests pass”, open the app before you add another rule.</p>
+        </section>
+      </div>
     </article>
   </main>
 </body>
