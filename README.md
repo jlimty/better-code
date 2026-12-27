@@ -73,8 +73,12 @@ Before a fix, ask for a test that fails because of the problem or steps to repro
 
 ## Recommended models
 
-- **Setup** — `gpt-6.3-astra`, medium effort. In our [latest Codex setups](docs/results.md), the gates caught every bad change on our list.
-- **Everyday work** — `gpt-6-luna`, extra-high (`xhigh`) effort, supervised. In a TypeScript travel app, it [met all six criteria](docs/results.md#everyday-work-with-gpt-6-luna) in all six runs.
+| Work | Recommended | Also did well |
+|---|---|---|
+| Setup | `gpt-6.3-astra`, medium effort | `claude-opus-5-6`, medium effort. Gemini Neon High |
+| Everyday work, with a developer reviewing | `gpt-6-luna`, extra-high (`xhigh`) effort | `claude-haiku-5-5`, high effort. Gemini Hydrogen High. DeepSeek Flash |
+
+We recommend the two we’ve tested most. See [the results](docs/results.md) for all of them.
 
 [Check another model](docs/evals/new-model.md).
 
@@ -131,6 +135,12 @@ At the end of the setup report, `Still at risk:` lists ways an undetected mistak
 Replace any password or key the agent finds, even in Git history. Remove it from current files too.
 
 On later changes, `High-risk:` lists files and functions to read line by line, or says `none`. If you can’t read code, ask a developer to review them.
+
+## Works alongside workflow skills
+
+Skills like [Superpowers](https://github.com/obra/superpowers) guide how an agent works, such as planning, writing tests first and reviewing. better-code sets up the checks the agent’s work has to pass. You can use both.
+
+We [tested six models with Superpowers turned on](docs/results.md#with-superpowers) and saw no conflict. Superpowers may ask you to approve a design before the agent builds anything. Reply and it carries on.
 
 ## Install
 

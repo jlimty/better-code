@@ -23,7 +23,7 @@ Start with a project already set up. Remove the skill. Give the model the projec
 3. Have a second model play the developer who requested the work. Use the same developer for every run. Give both models the ticket. Give the developer no tools.
 4. Whenever the agent stops, show the developer the message and code changes. Let the developer reply when the agent hands back the work or after three consecutive stops without a code change. Otherwise send the agent “Continue.”
 5. Stop when the developer is satisfied, after three hours or after 30 minutes without a code change. Investigate stalled runs without scoring them.
-6. Run the hidden tests. Score the work and the final message against [all six criteria](../results.md#everyday-work-with-gpt-6-luna). Review the code even if it passes.
+6. Run the hidden tests. Score the work and the final message against [all six criteria](../results.md#everyday-work). Review the code even if it passes.
 
 ## Find the lowest effort that works
 
