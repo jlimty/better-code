@@ -30,7 +30,7 @@ The agent uses your tools first. The table shows examples from our setups.
 | Tests | Failed or skipped tests | Vitest | `go test` | pytest |
 | Coverage | Tests run too little of the new or changed code in a file | Vitest, 80% of changed lines and 80% of the `if`/`else` paths in them | `go test`, 80% of changed statements | coverage.py, 80% of changed lines |
 | Ignored errors | Code that hides a failure | oxlint or ESLint | golangci-lint | Ruff |
-| Secrets | Passwords or keys in Git history or files Git doesn’t ignore | gitleaks | gitleaks | gitleaks |
+| Secrets | Passwords or keys of the kinds the scanner knows, in Git history or files Git doesn’t ignore | gitleaks | gitleaks | gitleaks |
 | Dependencies | Known security problems in packages | `npm audit` or `pnpm audit`, moderate or worse in what ships, high or worse elsewhere | govulncheck, problems your code can reach, including in Go itself | pip-audit or `uv audit`, any severity |
 | Data races | During a test, one part of the code changes data while another uses it without a lock | – | `go test -race` | – |
 | Formatting | Files your formatting tool would change | Yours, if present | `gofmt` | Yours, if present |
@@ -38,6 +38,8 @@ The agent uses your tools first. The table shows examples from our setups.
 ## Your part
 
 - **Review every change.** The gates can’t tell whether the code does what you asked. Try the change in your app.
+- **If your app deals with money, private data, passwords or keys, have a developer confirm that only the right people can reach them.** The skills don’t look for dangers already in your app’s code, so passing gates don’t mean the app is safe.
+- **Ask for the old problems in the report to be fixed.** They are still in your app. Start with packages that have known security problems.
 - **Inspect changes to the gates**, including scripts, settings and CI. Look for new comments that switch rules off, such as `eslint-disable`, `noqa` or `nolint`. Each must name one rule and give a reason.
 - **[Make the CI job required](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository)** on the main branch so a failed check blocks a merge. On GitHub, an admin does this.
 
@@ -51,6 +53,10 @@ The agent uses your tools first. The table shows examples from our setups.
 
 Keep your agent’s permission prompts on. The [audit report](docs/example.md) identifies weak checks and says what missing ones would find today.
 
+If you can’t read code, type this in the same chat when the audit is done:
+
+> I own this app and I can't read code. In a few sentences, what does this report mean for me, what didn't it check, and what should I ask for first?
+
 ### Set up the gates
 
 Save your work in Git and create a branch first. You can ask for one gate or the full set.
@@ -60,12 +66,6 @@ Save your work in Git and create a branch first. You can ask for one gate or the
 To have the agent wait for your [decisions](#decisions-you-make), add “Check with me before changing anything.” Otherwise it keeps your project’s choices and lists open questions in [the report](#read-the-report).
 
 Install [the tools you need](#what-you-need). Run the command in the agent’s instructions and check the CI result.
-
-### Check existing code for risks
-
-> What could go wrong in this app that would cost me money, lose data or let the wrong person in? Look through the code and tell me the worst ones, in words I can understand. I can't read code. Don't change anything.
-
-Before a fix, ask for a test that fails because of the problem or steps to reproduce it in the app.
 
 ### Start a new project
 
@@ -130,7 +130,9 @@ Check what failed before setup, which problems the agent recorded and what code 
 | `not run` | The agent set up the gate but couldn’t run it here. Check the reason and the CI result. |
 | `not available` | The project can’t support the gate. Check what it needs and what goes unchecked. |
 
-At the end of the setup report, `Still at risk:` lists ways an undetected mistake could cost money, lose data or let the wrong person in. If the agent saw no such risk, it writes `none`. You decide whether to add the extra check it offers.
+Near the end of the setup report, `Can still go wrong:` lists ways an undetected mistake could cost money, lose data or let the wrong person in. If the agent saw no such risk, it writes `none`. You decide whether to add the extra check it offers.
+
+The report ends with `Not checked:`. Setup didn’t look for dangers already in your app’s code, and any old problems it recorded are still there. [Your part](#your-part) says what to do about both.
 
 Replace any password or key the agent finds, even in Git history. Remove it from current files too.
 

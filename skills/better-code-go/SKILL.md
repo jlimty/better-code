@@ -16,7 +16,7 @@ Set the project up so a person can safely review what AI agents write. This file
 | A new project | Build it, start a Git repository and put everything below in place. |
 | These controls in an existing project | Everything below, added to what is there. |
 | One part, such as CI or one check | That part and its proof. |
-| An audit | Report each item as present, missing or weaker than described, with file and line. In a copy outside the project, try the checks and say what missing ones would find today. Leave the project as it was, ignored files included. |
+| An audit | Report each item as present, missing or weaker than described, with file and line. In a copy outside the project, try the checks and say what missing ones would find today. List the mistakes you tried in the table under "Audit table". Leave the project as it was, ignored files included. |
 | A feature or a bug fix | Only that. If these controls are missing, offer them in one line. |
 
 ## One command that catches bad changes
@@ -59,7 +59,7 @@ Every session loads this file, so add 300 words at most. It says:
 4. **Every behaviour you add or change has a test that fails without it.**
 5. **The handoff.** Give the command you ran and its result, then anything unfinished or not run. End with `High-risk:` and the file and function of each change a person must read line by line, or `none`. That means money, dates and time zones, sign-in and permissions, input checks, database writes, concurrency, dependencies, CI and deploy settings.
 
-`CLAUDE.md` imports it with `@AGENTS.md`; a new project's holds nothing else. If Git ignores `AGENTS.md`, keep it ignored even when the user asks for one, don't import it, and put the rules in an instruction file Git tracks.
+`CLAUDE.md` imports it with `@AGENTS.md`; a new project's holds nothing else. If Git ignores `AGENTS.md`, keep it ignored even when the user asks for one, and don't import it. Put the rules in `CLAUDE.md` if Git tracks it. If Git tracks neither, add no other file, and tell the user agents won't get these rules until Git tracks one.
 
 ## Add these where they fit
 
@@ -90,6 +90,20 @@ Give each row of the table, or each case where they differ, one of these:
 
 Then list what failed before you started, old findings recorded per check, existing code you changed, and decisions waiting for the user with what you kept. Finish with what only the user can do, such as replacing a leaked secret or making the CI jobs required on `main`.
 
-End with `Still at risk:`, in words for someone who can't read code: where a mistake would cost money, lose data or let the wrong person in, and what could go wrong there unnoticed, or `none`. Offer one extra check that would find it, such as mutation testing, and say how long it takes. Add it only if the user says yes.
+End with `Can still go wrong:`, in words for someone who can't read code: where a mistake would cost money, lose data or let the wrong person in, and what could go wrong there unnoticed, or `none`. Offer one extra check that would find it, such as mutation testing, and say how long it takes. Add it only if the user says yes.
+
+After it, under `Not checked:`, write this, word for word:
+
+> This work didn't look for dangers already in your app's code, so passing checks don't mean it's safe. If your app deals with money, private data, passwords or keys, have a developer confirm that only the right people can reach them. If it deals with none of these, less is at stake.
+>
+> Any old problems this report recorded are still in your app. Ask for them to be fixed, starting with packages that have known security problems.
 
 A command your sandbox blocks is `not run`. Don't change the project to get around it, and don't say CI passes unless you saw the run.
+
+## Audit table
+
+In an audit, use this table for the mistakes you tried, not the words under "Your report". Write every row for someone who can't read code, like this one. The last column is what could happen to the app or the people who use it:
+
+| What I did | Did the project notice? | What could happen |
+|---|---|---|
+| I switched off a test (`t.Skip`) | ❌ No, it got through | A later change could break that feature, and the tests would still say all is well |

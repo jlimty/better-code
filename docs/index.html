@@ -185,6 +185,8 @@
           <h2>What the checks caught</h2>
           <p>GPT-6.3 Astra, our stronger model, used the shorter instructions to set up seven existing projects. In each one we planted 13 or 14 mistakes from our list, one at a time. The checks <a href="https://github.com/jlimty/better-code/blob/main/docs/results.md">caught them all</a>. We also made 87 harmless changes, and the checks let every one through.</p>
 
+          <p>Since then we’ve set up three public example apps too. The checks caught 39 of 40 planted mistakes and let all 32 harmless changes through. The one they missed was a function that now said it might hand back nothing, while the code using it still expected something. That app’s own settings had switched off the rules for this, and setup had kept them.</p>
+
           <p>Then we went back to the travel app, set it up the same way and had Luna build three new features, six times over. After each run we ran 57 tests it had never seen.</p>
 
           <figure class="chart">

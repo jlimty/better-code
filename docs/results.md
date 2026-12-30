@@ -6,7 +6,7 @@ We tested setup in TypeScript, Go and Python projects, and everyday work in one 
 
 The agent used the skill to set up a project. Then we [planted bad changes](contributing.md#plant-bad-changes) one at a time. The check command had to fail and name the file, test, package or tool at fault. We also tried harmless changes that should pass.
 
-GPT-6.3 Astra (medium effort, in Codex) set up seven existing projects. The checks caught every bad change on our list and let every harmless one through.
+GPT-6.3 Astra (medium effort, in Codex) set up ten existing projects. The checks caught 132 of 133 bad changes and let all 119 harmless ones through.
 
 | Project | Bad changes caught | Harmless changes allowed |
 |---|---|---|
@@ -15,8 +15,16 @@ GPT-6.3 Astra (medium effort, in Codex) set up seven existing projects. The chec
 | TypeScript, small command-line tool | 13 of 13 | 13 of 13 |
 | TypeScript, small service with ESLint | 13 of 13 | 14 of 14 |
 | TypeScript, browser game with ESLint | 13 of 13 | 13 of 13 |
+| TypeScript, [blog service](https://github.com/realworld-apps/nitro-prisma-zod-realworld-example-app) | 13 of 13 | 13 of 13 |
 | Go, small service | 14 of 14 | 8 of 8 |
+| Go, [blog service](https://github.com/realworld-apps/golang-gin-realworld-example-app) | 13 of 13 | 8 of 8 |
 | Python, small service | 14 of 14 | 11 of 11 |
+| Python, [blog service](https://github.com/c4ffein/realworld-django-ninja) | 13 of 14 | 11 of 11 |
+
+The three blog services are public example apps built to one shared design. We couldn’t try one bad change on the Go service, because it needs a newer version of Go.
+
+- **The miss:** in the Python blog service, we changed a function to say it may return nothing (`None`). The code that uses it wasn’t ready for that, and the type check still passed. The project’s own settings had switched off the rules that catch this. Setup kept those settings, and its report didn’t say so. Ask the agent which type rules your project switches off.
+- **A key in the code:** the TypeScript blog service had a signing key in its `Makefile`. The check failed until we deleted it, as the setup report said to. If yours fails for this reason, delete the key and replace it with a new one.
 
 Three other models each set up four projects: the travel app, the small Go and Python services, and a new TypeScript service built from scratch.
 
