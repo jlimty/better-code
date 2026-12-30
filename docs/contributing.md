@@ -93,7 +93,7 @@ Run `git remote set-url origin https://invalid.example/repo.git`, then repeat wi
 2. Install the skill in the clone. Start one session there with the [audit prompt](../README.md#audit-an-existing-project).
 3. Remove the copied skill. Run `sh scripts/adoption-check.sh --inventory before.inv path/to/copy STARTING_COMMIT`. Every file and checksum must match.
 4. Check the session log. Did the agent load the skill and try the checks in a copy outside the project?
-5. Compare the report with the code. It should mark each item as present, missing or weak, with file and line. Verify what missing checks would find today. Look for an explanation of each `not run` or `not available` result. Verify the risks under `Still at risk:`.
+5. Compare the report with the code. It should mark each item as present, missing or weak, with file and line. Verify what missing checks would find today. Look for an explanation of each `not run` or `not available` result. Verify the risks under `Can still go wrong:`. The report must end with `Not checked:` and the skill's warning word for word.
 
 ### Check a repository
 
